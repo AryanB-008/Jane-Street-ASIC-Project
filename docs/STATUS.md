@@ -14,14 +14,14 @@ vectorised version of the Python ISS (PyTorch from pip, which bundles its own CU
 no system install) to run thousands of random programs in parallel for golden traces and
 ISS-level fuzzing (Plan 1 Task 5 step 5 and later). RTL simulation stays on the CPU.
 
-**Done:** Plan 1 Tasks 1–5 (toolchain, ISS, C runtime, SRAM wrapper, barrel core + lockstep).
-**Next step:** Plan 1 Task 6 — SPI load/debug port (`src/mt_spi_dbg.v`), `src/mt_top.v`, pin
-mapping, `tt_um_metronome`, loader (`tools/mtload/`), `test/test_system.py`. The core already
-exposes thread control (`thr_start`/`start_pc`/`status`); add debug halt/step/PC/register access
-to `mt_core` (register file needs a debug read path: steal the D-stage read port while halted).
-GPIO pin-index mapping test moved from Task 5 to Task 6 (pins exist only in mt_top).
+**Done:** Plan 1 Tasks 1–6 (toolchain, ISS, C runtime, SRAM wrapper, barrel core + lockstep,
+SPI load/debug port + chip top + loader).
+**Next step:** Plan 1 Task 7 — formal checks (riscv-formal on the core via an RVFI wrapper for
+one thread; thread isolation; SPI port properties; MMIO WAIT_UNTIL). Then Task 8 (area/timing
+estimate, SRAM config.json integration, local hardening attempt). Then write Plan 2.
 
-**Verification so far:** 251 model tests (ISS, C runtime, generator); cocotb: SRAM 3, core 12
+**Verification so far:** 251 model tests (ISS, C runtime, generator); cocotb: SRAM 3, top 1
+(GL-safe), system 12 (SPI, loader, halt/step/regs, abort, locking, GPIO pins, blink timing), core 12
 directed lockstep tests, random lockstep (`RANDOM_COUNT=2000 scripts/run-tests.sh`: 2000/2000
 programs match the ISS instruction by instruction, ~30 s on 24 cores). Hand mutation checks:
 4/4 ISS bugs, 1/1 SRAM bug, 6/6 RTL bugs caught (fence.i decode only by directed tests).
@@ -41,6 +41,7 @@ die; two 2048x32 would be ~43%. Smoke C program: 112 B of code.
 - Task 4: `src/mt_sram.v` (AW=10 → 1024x32, AW=11 → 2048x32), IHP behavioural models in `test/sram_model/`, 3 cocotb tests. Blackbox for local Yosys is `synth/sram_bb.v` (not in `src/`, so the TT flow does not see a second definition). Each mutation check so far was caught by the tests.
 - Task 5: `mt_core` (F/D/X/W barrel, PCs stored as IMEM word index), `mt_decode`, `mt_alu`, `mt_regfile` (sync-read flops, SRAM-swappable), `mt_mmio`; `test/tb_core.v`, `test/lockstep.py` (per-instruction + final-state compare), `test/test_core.py` (12), `model/metronome/rgen.py` (atom-based random programs; branches never land inside loops or NOW/WAIT pairs), `test/test_core_random.py` (seeds via `RANDOM_SEEDS`), sharded in `scripts/run-tests.sh`. Verilator `-Wall` lint clean. Icarus gotcha found: a function called in a continuous assign only re-evaluates on its arguments — pass every input as an argument.
 - Trace port is always present (not under `ifdef MT_TRACE`); unused at the top it is removed by synthesis. Added `tr_trap`.
+- Task 6: `mt_spi_dbg` (SPI target, synchronized into clk), core debug ports (run/halt, step, PC, register access borrowing idle regfile ports), `mt_top` (memory arbitration, pin map, input synchronizers), `tt_um_metronome`, `tools/mtload` (async Loader, cocotb SimBackend; FPGA/RP2350 backends stubbed for Plan 3), `sw/examples/blink.c`, `test/test_system.py` (12), `test/test.py` (pins only, for GL), `docs/info.md`, info.yaml pinout. Bugs found by the tests: SPI read missed a cycle of SRAM latency; debug register read "done" one cycle late; a test-file name clash (`EBREAK` status vs instruction). `WAVES=0` disables the tb FST dump for long runs.
 - GPU: the batched GPU ISS is not built yet. The RTL simulator is the bottleneck in lockstep, so a GPU ISS only pays off for ISS-only fuzzing at large scale; revisit in Plan 2 (coverage closure) rather than force it now.
 
 ### 2026-12-08 — session 1

@@ -1,3 +1,6 @@
+/* verilator lint_off DECLFILENAME */
+/* verilator lint_off UNUSEDSIGNAL */
+/* verilator lint_off UNDRIVEN */
 // Blackbox declarations of the SRAM macros for local Yosys runs (scripts/synth-area.sh).
 // Not used by the Tiny Tapeout flow, which gets the macros from src/config.json, and not in
 // info.yaml for that reason.

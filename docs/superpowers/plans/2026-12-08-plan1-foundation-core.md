@@ -61,6 +61,13 @@ IMEM and DMEM: `RM_IHPSG13_1P_1024x32_c2_bm_bist` each (4 KB) for Plan 1, behind
 - `GPIO_OUT` keeps 20 bits; `GPIO_OE` 8 bits; `GPIO_IN` reads 20 bits.
 - Encoders live in `model/metronome/enc.py` (shared by tests and `rgen.py`), not in the test file.
 
+**Refinements pinned during Task 6 (session 2)**
+- Debug halt stops fetching at once; an in-flight instruction still completes (≤3 cycles). A thread blocked in `WAIT_UNTIL` halts with PC on the store. An ebreak/fault committing in the same cycle as a halt keeps its status. Run (`DBG_CTRL` bit = 1) restarts any stopped thread from its PC; bit = 0 halts only RUNNING threads (EBREAK/error statuses are kept).
+- `DBG_STEP` fetches exactly one instruction of a HALTED thread (a replayed blocking store counts as the step; step again).
+- Debug register access borrows regfile read port 1 when D is empty and the write port when W does not write; done pulse the cycle after the grant.
+- SPI: MISO changes right after each detected SCK rising edge (so SCK up to clk/4 works); memory written byte by byte; debug registers written as whole words on byte lane 3; added `DBG_ID` at `0x80_0030` = `0x4D54_0001`. IMEM/DMEM access requires no running thread and an empty pipeline.
+- GPIO_IN bits 0–6 read back the driven `uo_out[6:0]` (output-only pads).
+
 **SPI load/debug protocol (mode 0, MSB first, CS_n frames)**
 - `0x02` WRITE: cmd, addr[23:16], addr[15:8], addr[7:0], then data bytes; words little-endian, address auto-increments by 1 byte.
 - `0x03` READ: cmd, 3 address bytes, 1 dummy byte, then MISO streams bytes.

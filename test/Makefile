@@ -9,7 +9,8 @@ SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(CURDIR)/../src
-PROJECT_SOURCES = project.v mt_sram.v mt_core.v mt_decode.v mt_alu.v mt_regfile.v mt_mmio.v
+PROJECT_SOURCES = project.v mt_top.v mt_spi_dbg.v mt_sram.v mt_core.v mt_decode.v mt_alu.v \
+                  mt_regfile.v mt_mmio.v
 TB ?= tb
 TESTS ?= test
 
@@ -19,6 +20,10 @@ SRAM_MODELS = $(CURDIR)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v \
               $(CURDIR)/sram_model/RM_IHPSG13_1P_2048x32_c2_bm_bist.v
 VERILOG_SOURCES += $(SRAM_MODELS)
 COMPILE_ARGS    += -DSIM -DFUNCTIONAL
+WAVES ?= 1
+ifeq ($(WAVES),0)
+COMPILE_ARGS    += -DNO_WAVES
+endif
 
 ifneq ($(GATES),yes)
 

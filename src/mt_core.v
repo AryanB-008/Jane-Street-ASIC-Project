@@ -39,6 +39,21 @@ module mt_core #(
     input  wire [4*IAW-1:0] start_pc,        // word index per thread
     output wire [3:0]       running,
     output wire [11:0]      status,          // 3 bits per thread
+    output wire             busy,            // an instruction is in the pipeline
+    // debug (from the SPI port)
+    input  wire             dbg_run_we,      // run mask write: 1 = run, 0 = halt
+    input  wire [3:0]       dbg_run_mask,
+    input  wire [3:0]       dbg_step,        // pulse: one instruction on a HALTED thread
+    input  wire [3:0]       dbg_pc_we,       // write PC of a stopped thread
+    input  wire [IAW-1:0]   dbg_pc_wdata,
+    output wire [4*IAW-1:0] dbg_pc,
+    input  wire             dbg_rf_req,      // pulse: register access, done pulses later
+    input  wire             dbg_rf_we,
+    input  wire [1:0]       dbg_rf_hart,
+    input  wire [3:0]       dbg_rf_idx,
+    input  wire [31:0]      dbg_rf_wdata,
+    output reg              dbg_rf_done,
+    output wire [31:0]      dbg_rf_rdata,
     // retirement trace (one record per committed or trapped instruction)
     output wire             tr_valid,
     output wire [1:0]       tr_hart,
@@ -64,11 +79,15 @@ module mt_core #(
         for (g = 0; g < 4; g = g + 1) begin : g_thr
             assign running[g] = stat[g] == S_RUNNING;
             assign status[3*g +: 3] = stat[g];
+            assign dbg_pc[g*IAW +: IAW] = pc[g];
         end
     endgenerate
 
     // ---------------------------------------------------------------- F
-    wire f_fetch = stat[slot] == S_RUNNING;
+    // A HALTED thread with a pending single step fetches once.
+    reg  [3:0] step_pend;
+    wire f_step  = stat[slot] == S_HALTED & step_pend[slot];
+    wire f_fetch = stat[slot] == S_RUNNING | f_step;
     assign imem_en   = f_fetch;
     assign imem_addr = pc[slot];
 
@@ -84,11 +103,25 @@ module mt_core #(
     reg  [1:0]  w_hart;
     reg  [31:0] w_insn;
 
+    // Debug register access borrows read port 1 in a cycle with no instruction in D, and the
+    // write port in a cycle with no register write in W, so running threads never notice.
+    reg        rf_pend, rf_pend_we;
+    reg [1:0]  rf_pend_hart;
+    reg [3:0]  rf_pend_idx;
+    reg [31:0] rf_pend_wdata;
+    wire       rf_dbg_rd = rf_pend & ~rf_pend_we & ~d_valid;
+    wire       rf_dbg_wr = rf_pend & rf_pend_we & ~w_rf_we;
+
     mt_regfile u_rf (
-        .clk(clk), .r_hart(d_hart), .r_idx1(d_insn[18:15]), .r_idx2(d_insn[23:20]),
+        .clk(clk),
+        .r_hart(rf_dbg_rd ? rf_pend_hart : d_hart),
+        .r_idx1(rf_dbg_rd ? rf_pend_idx : d_insn[18:15]), .r_idx2(d_insn[23:20]),
         .r_data1(x_rs1), .r_data2(x_rs2),
-        .w_en(w_rf_we), .w_hart(w_hart), .w_idx(w_insn[10:7]), .w_data(w_rf_wdata)
+        .w_en(w_rf_we | rf_dbg_wr), .w_hart(rf_dbg_wr ? rf_pend_hart : w_hart),
+        .w_idx(rf_dbg_wr ? rf_pend_idx : w_insn[10:7]),
+        .w_data(rf_dbg_wr ? rf_pend_wdata : w_rf_wdata)
     );
+    assign dbg_rf_rdata = x_rs1;      // valid while dbg_rf_done is high after a read
 
     // ---------------------------------------------------------------- X
     reg           x_valid;
@@ -243,6 +276,9 @@ module mt_core #(
     always @(posedge clk) begin
         if (!rst_n) begin
             slot    <= 2'd0;
+            step_pend <= 4'd0;
+            rf_pend <= 1'b0;
+            dbg_rf_done <= 1'b0;
             d_valid <= 1'b0;
             x_valid <= 1'b0;
             w_valid <= 1'b0;
@@ -278,6 +314,33 @@ module mt_core #(
             w_maddr   <= maddr;
             w_smask   <= smask;
             w_sdata   <= sdata & sbits;
+            // debug: register access handshake
+            // done the cycle after the grant: for a read, that is when the regfile output
+            // holds the value (the next cycle's read overwrites it)
+            dbg_rf_done  <= rf_dbg_rd | rf_dbg_wr;
+            if (rf_dbg_rd | rf_dbg_wr) rf_pend <= 1'b0;
+            if (dbg_rf_req) begin
+                rf_pend       <= 1'b1;
+                rf_pend_we    <= dbg_rf_we;
+                rf_pend_hart  <= dbg_rf_hart;
+                rf_pend_idx   <= dbg_rf_idx;
+                rf_pend_wdata <= dbg_rf_wdata;
+            end
+            // debug: step, run/halt, PC write (before W below, so an ebreak or fault that
+            // commits in the same cycle keeps its status)
+            if (f_step) step_pend[slot] <= 1'b0;
+            for (i = 0; i < 4; i = i + 1) begin
+                if (dbg_step[i] && stat[i] == S_HALTED) step_pend[i] <= 1'b1;
+                if (dbg_run_we) begin
+                    if (dbg_run_mask[i] && stat[i] != S_RUNNING) begin
+                        stat[i] <= S_RUNNING;
+                        step_pend[i] <= 1'b0;
+                    end else if (!dbg_run_mask[i] && stat[i] == S_RUNNING) begin
+                        stat[i] <= S_HALTED;
+                    end
+                end
+                if (dbg_pc_we[i] && stat[i] != S_RUNNING) pc[i] <= dbg_pc_wdata;
+            end
             // W: commit
             if (w_good) begin
                 pc[w_hart] <= w_next_pc;
@@ -293,6 +356,8 @@ module mt_core #(
                 end
         end
     end
+
+    assign busy = d_valid | x_valid | w_valid;
 
     // ---------------------------------------------------------------- trace
     wire w_mem = w_load | w_store;

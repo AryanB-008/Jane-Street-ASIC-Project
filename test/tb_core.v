@@ -36,7 +36,11 @@ module tb_core ();
         .mmio_wdata(mmio_wdata), .mmio_wmask(mmio_wmask), .mmio_rdata(mmio_rdata),
         .mmio_ready(mmio_ready), .now(now),
         .thr_start(thr_start | tb_start), .start_pc(start_pc), .running(running),
-        .status(status),
+        .status(status), .busy(),
+        .dbg_run_we(1'b0), .dbg_run_mask(4'd0), .dbg_step(4'd0), .dbg_pc_we(4'd0),
+        .dbg_pc_wdata(10'd0), .dbg_pc(), .dbg_rf_req(1'b0), .dbg_rf_we(1'b0),
+        .dbg_rf_hart(2'd0), .dbg_rf_idx(4'd0), .dbg_rf_wdata(32'd0), .dbg_rf_done(),
+        .dbg_rf_rdata(),
         .tr_valid(tr_valid), .tr_hart(tr_hart), .tr_pc(tr_pc), .tr_insn(tr_insn),
         .tr_rd(tr_rd), .tr_rd_wdata(tr_rd_wdata), .tr_mem_addr(tr_mem_addr),
         .tr_mem_wmask(tr_mem_wmask), .tr_mem_wdata(tr_mem_wdata), .tr_trap(tr_trap)
