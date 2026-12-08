@@ -15,3 +15,5 @@ test/gate_level_netlist.v
 # Local tool installs (recreate with scripts/setup-tools.sh)
 tools/
 .venv/
+CLAUDE.local.md
+!tools/mtload/

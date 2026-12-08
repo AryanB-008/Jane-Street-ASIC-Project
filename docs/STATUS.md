@@ -3,15 +3,18 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## Current state (2026-12-08)
+## Current state (2026-12-08, end of session 1)
 
-**Phase:** design doc written, **awaiting owner approval**. No RTL yet.
+**Phase:** design doc written and owner's open questions answered (section 13). Plan 1
+written. No tools installed, no RTL yet.
 
-**Next step:** owner reviews
-`docs/superpowers/specs/2026-12-08-protocol-emulator-design.md` and answers its section 13
-(GitHub username/repo, solo or team, logic analyzer). After approval: write the
-implementation plan in `docs/superpowers/plans/`, then start week 1 (local toolchain, core,
-ISS, SPI loader, early GDS run with SRAM).
+**Next step (start of session 2):**
+1. Ask the owner to confirm the design doc and Plan 1
+   (`docs/superpowers/plans/2026-12-08-plan1-foundation-core.md`), and to choose the
+   execution method: subagent-driven, or native (recommended: the tasks depend tightly on
+   each other's interfaces).
+2. Execute Plan 1 starting with Task 1 (local toolchain into `tools/`, no sudo).
+3. Later: write Plan 2 (timed ports + protocols) and Plan 3 (physical, FPGA, write-up).
 
 ## Log
 
@@ -29,3 +32,10 @@ ISS, SPI loader, early GDS run with SRAM).
   approach A (barrel RV32E, 4 threads, XMOS-style timed ports); SPI load port; maximum
   verification; resumable across accounts.
 - Wrote design doc, `CLAUDE.md`, this file.
+- Owner answers: has a team; no logic analyzer for now; local git only (no GitHub yet);
+  top module placeholder `tt_um_metronome`; work as early as possible.
+- Wrote Plan 1 (foundation + core): toolchain, Python ISS, C runtime, SRAM wrappers, barrel
+  core with lockstep + random tests, SPI load/debug + top, formal, area/timing + local
+  hardening attempt.
+- Registration: only the Jane Street sign-up form (for updates); the final submission form
+  will appear on the blog post near the deadline.

@@ -333,10 +333,13 @@ the must-ship goals.
 - MMIO (not custom instructions) for the port interface, to keep the stock compiler.
 - Order of stretch goals.
 
-## 13. Open questions for the owner
+## 13. Owner answers (2026-12-08)
 
-- GitHub username / repo name (needed for `top_module` = `tt_um_<user>_metronome` and for
-  GitHub Actions GDS runs).
-- Solo or team?
-- OK to buy an inexpensive USB logic analyzer (~US$10–20, sigrok-compatible) for FPGA and
-  silicon tests?
+The owner answered the open questions below and asked to proceed as early as possible. They
+have not yet explicitly confirmed the document as a whole; ask at the start of the next session.
+
+- GitHub: not yet. **Local git only, no pushes** until the owner says so. Top module is the
+  placeholder `tt_um_metronome`; rename once the GitHub username is known.
+- Team: yes, the owner has a team (one entry per team).
+- Logic analyzer: **not available now**; may be added later. Until then, sigrok decoders run
+  on simulated waveforms and FPGA captures use the Vivado ILA.
