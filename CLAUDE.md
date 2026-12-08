@@ -1,0 +1,46 @@
+# CLAUDE.md — Metronome protocol emulator ASIC
+
+Read this first in every new session. All project state lives in this repo, because the owner
+switches between Claude Code accounts (config profiles) and per-account memory does not carry
+over. **Before ending any session, update `docs/STATUS.md`.**
+
+## What this is
+Entry for the Jane Street protocol emulator ASIC competition
+(<https://blog.janestreet.com/protocol-emulator-asic-competition/>), deadline
+**2027-01-18 23:59 AoE**. A C-programmable protocol emulator on IHP SG13CMOS5L via Tiny
+Tapeout, 8x4 tiles.
+
+- Design doc (source of truth for architecture):
+  `docs/superpowers/specs/2026-12-08-protocol-emulator-design.md`
+- Progress, decisions log, next steps: `docs/STATUS.md`
+- Implementation plans: `docs/superpowers/plans/`
+
+## Owner preferences (must follow)
+- **C only** for user programs. The owner is not comfortable with assembly. The only assembly
+  in the repo is `sw/lib/crt0.S`.
+- **No system-wide installs.** Tools go under `tools/` (git-ignored) via
+  `scripts/setup-tools.sh`; activate with `source scripts/env.sh`. Never `sudo`.
+- Verification is judged heavily: every feature needs tests; prefer multiple independent
+  checks (see design doc section 9).
+- Vivado runs on the owner's laptop, not on this machine. FPGA board: Real Digital Boolean
+  Board (Spartan-7 XC7S50).
+- Plain language in explanations.
+
+## Rules of the road
+- RTL in `src/` must be vendor-neutral, synthesizable Verilog-2005/SystemVerilog subset that
+  Yosys and Icarus accept. No `initial` values, no FPGA primitives; everything resets from
+  `rst_n`. FPGA-only code lives in `fpga/`.
+- Every new source file must be added to `info.yaml` `source_files` **and**
+  `test/Makefile` `PROJECT_SOURCES`.
+- Paths must not contain spaces (cocotb's Makefile breaks).
+- Do not edit the "DO NOT CHANGE" part of `src/config.json` except as the
+  `ttihp-cmos5l-sram-example` integration requires.
+- Commit in small steps with clear messages. Update `docs/STATUS.md` with what changed and
+  what's next.
+
+## Common commands
+```bash
+source scripts/env.sh          # once per shell (after setup-tools.sh has run)
+make -C test                   # cocotb RTL tests (Icarus)
+```
+(Extend this list as new flows are added.)
