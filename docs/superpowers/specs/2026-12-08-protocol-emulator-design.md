@@ -1,6 +1,6 @@
 # Metronome — a C-programmable protocol emulator ASIC
 
-Design document, 2026-12-08. Status: **draft, awaiting owner approval**.
+Design document, 2026-12-08. Status: **approved by the owner (2026-12-08, session 2)**.
 
 Competition: Jane Street protocol emulator ASIC competition
 (<https://blog.janestreet.com/protocol-emulator-asic-competition/>).

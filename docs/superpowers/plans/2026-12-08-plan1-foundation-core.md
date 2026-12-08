@@ -51,6 +51,16 @@ IMEM and DMEM: `RM_IHPSG13_1P_1024x32_c2_bm_bist` each (4 KB) for Plan 1, behind
 - Replay: an MMIO access that is not ready leaves PC unchanged and has no side effect; the thread re-fetches the same PC in its next slot.
 - Trace port (under `` `ifdef MT_TRACE ``): `tr_valid, tr_hart[1:0], tr_pc[31:0], tr_insn[31:0], tr_rd[3:0], tr_rd_wdata[31:0], tr_mem_addr[31:0], tr_mem_wmask[3:0], tr_mem_wdata[31:0]`, one pulse per retired (committed) instruction in the W stage. Replayed attempts do not retire.
 
+**Refinements pinned during Task 2 (session 2)** — the ISS implements these; the RTL must match:
+- Every architectural effect (register write, DMEM/MMIO write, status change, the `now` value seen by `NOW`, `cycle`/`time` CSRs and `WAIT_UNTIL`) happens in the W cycle = fetch + 3. A change made in cycle c affects fetch decisions from cycle c+1. In the RTL, DMEM loads **and** stores use the SRAM port in the X stage, so the single-port SRAM never sees two requests in the same cycle.
+- `cycle` and `time` CSRs both read the one 32-bit `NOW` counter.
+- `THREAD_ENABLE` is **write-1-to-start**: a 1 starts that thread at `START_PC[h]` if it is not RUNNING; 0 bits do nothing. Reads return the RUNNING mask. `mt_thread_start` writes `1<<h` (no read-modify-write race).
+- A faulting instruction commits nothing; PC stays on it; status = error code; the trace emits one record with **`tr_trap` = 1** (extra trace/`Retire` field, also maps to RVFI `rvfi_trap`). `ebreak` retires normally with PC staying on it.
+- Next-PC checks at W: target bit 1 set → `ERR_MISALIGNED`; target outside IMEM → `ERR_ACCESS` (includes falling off the end).
+- Data accesses outside DMEM and the 64 KB MMIO window → `ERR_ACCESS`. Unmapped MMIO addresses read 0 and ignore writes. Sub-word MMIO writes merge by byte lanes; a sub-word `WAIT_UNTIL` waits on the value with the unwritten bytes as 0.
+- `GPIO_OUT` keeps 20 bits; `GPIO_OE` 8 bits; `GPIO_IN` reads 20 bits.
+- Encoders live in `model/metronome/enc.py` (shared by tests and `rgen.py`), not in the test file.
+
 **SPI load/debug protocol (mode 0, MSB first, CS_n frames)**
 - `0x02` WRITE: cmd, addr[23:16], addr[15:8], addr[7:0], then data bytes; words little-endian, address auto-increments by 1 byte.
 - `0x03` READ: cmd, 3 address bytes, 1 dummy byte, then MISO streams bytes.
