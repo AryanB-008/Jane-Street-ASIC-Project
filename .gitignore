@@ -18,3 +18,5 @@ tools/*
 CLAUDE.local.md
 !tools/mtload/
 sw/build/
+__pycache__/
+*.pyc
