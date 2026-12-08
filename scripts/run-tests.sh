@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Runs every test suite, in parallel. Usage: scripts/run-tests.sh [JOBS]   (default: all cores)
+# Set NICE=1 to run at lowest priority when the machine is busy.
+set -uo pipefail
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$REPO/scripts/env.sh"
+JOBS=${1:-$(nproc)}
+[ "${NICE:-0}" = 1 ] && renice -n 19 $$ >/dev/null
+LOG="$REPO/test/sim_build/logs"; mkdir -p "$LOG"
+
+# name | command   (one suite per line; cocotb benches each have their own build dir)
+SUITES=$(cat <<'S'
+model|python -m pytest -q -n auto model/tests 2>/dev/null || python -m pytest -q model/tests
+tt_top|make -s -C test TB=tb TESTS=test
+sram|make -s -C test TB=tb_sram TESTS=test_sram
+S
+)
+
+run_suite() {
+  local name=${1%%|*} cmd=${1#*|}
+  if (cd "$REPO" && eval "$cmd") >"$LOG/$name.log" 2>&1 \
+     && ! grep -qE 'FAIL=[1-9]|[0-9]+ failed' "$LOG/$name.log"; then
+    echo "PASS  $name"
+  else
+    echo "FAIL  $name   (log: test/sim_build/logs/$name.log)"; return 1
+  fi
+}
+export -f run_suite; export REPO LOG
+echo "$SUITES" | xargs -P "$JOBS" -I{} bash -c 'run_suite "$@"' _ {}
+rc=$?
+[ $rc -eq 0 ] && echo "All suites passed." || echo "Some suites FAILED."
+exit $rc

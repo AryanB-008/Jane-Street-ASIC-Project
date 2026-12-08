@@ -3,20 +3,34 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## Current state (2026-12-08, end of session 1)
+## Current state (2026-12-08, session 2)
 
-**Phase:** design doc written and owner's open questions answered (section 13). Plan 1
-written. No tools installed, no RTL yet.
+**Phase:** design doc and Plan 1 **approved by the owner**. Executing Plan 1, Task 1.
 
-**Next step (start of session 2):**
-1. Ask the owner to confirm the design doc and Plan 1
-   (`docs/superpowers/plans/2026-12-08-plan1-foundation-core.md`), and to choose the
-   execution method: subagent-driven, or native (recommended: the tasks depend tightly on
-   each other's interfaces).
-2. Execute Plan 1 starting with Task 1 (local toolchain into `tools/`, no sudo).
-3. Later: write Plan 2 (timed ports + protocols) and Plan 3 (physical, FPGA, write-up).
+**Execution method (owner, session 2):** native (one agent, tasks in order, interfaces kept
+consistent). Owner wants the GPU (RTX 4060, 8 GB, driver 580) used where it can carry load,
+because the CPU is often busy. The EDA tools are CPU-only, so the GPU plan is: a batched,
+vectorised version of the Python ISS (PyTorch from pip, which bundles its own CUDA runtime, so
+no system install) to run thousands of random programs in parallel for golden traces and
+ISS-level fuzzing (Plan 1 Task 5 step 5 and later). RTL simulation stays on the CPU.
+
+**Done:** Plan 1 Tasks 1–4 (toolchain, ISS, C runtime, SRAM wrapper).
+**Next step:** Plan 1 Task 5 — barrel RV32E core RTL (`src/mt_core.v` etc.) in lockstep with the
+ISS. The timing rules the RTL must match are in Plan 1 "Refinements pinned during Task 2".
+
+**Facts measured:** SRAM macro sizes (LEF): `1P_1024x32` 416.64 × 336.46 µm; `1P_2048x32`
+416.64 × 626.70 µm; `2P_1024x32` 685.49 × 385.37 µm. Two 1024x32 = ~23% of the 1724 × 710 µm
+die; two 2048x32 would be ~43%. Smoke C program: 112 B of code.
 
 ## Log
+
+### 2026-12-08 — session 2
+- Owner approved the design doc and Plan 1; chose native execution; asked for GPU offload where possible (see above).
+- Owner said CPU/RAM are free this session: setup-tools.sh now runs its installs in parallel and resumes downloads; scripts/run-tests.sh runs all suites in parallel.
+- Task 1: tools in `tools/` — OSS CAD Suite 2026-12-08 (Yosys 0.71+, Icarus 14 devel, Verilator 5.055, sby, eqy), xPack GCC 15.2.0-1 (has rv32e/ilp32e libgcc), venv (cocotb 2.1.0, pytest 8.4.2, pyelftools, numpy, ciel 3.3, torch 2.15+cu132 with CUDA working), riscv-formal, IHP PDK `e73adb40…` via ciel (the hash LibreLane 3.1.0rc1 validates; ttihp27a uses that LibreLane for sg13cmos5l). Found and fixed: OSS CAD `vvp` wrapper breaks cocotb (see CLAUDE.md); template Makefile used `$(PWD)` (now `$(CURDIR)`).
+- Task 2: ISS + 46 tests; refinements pinned in Plan 1 (W-cycle effects, write-1-to-start THREAD_ENABLE, trap flag, fault rules).
+- Task 3: crt0/link.ld/hart.c/metronome.h/sw Makefile/elf.py; stacks are 512 B each (plan said 1 KB, which would fill 4 KB DMEM).
+- Task 4: `src/mt_sram.v` (AW=10 → 1024x32, AW=11 → 2048x32), IHP behavioural models in `test/sram_model/`, 3 cocotb tests. Blackbox for local Yosys is `synth/sram_bb.v` (not in `src/`, so the TT flow does not see a second definition). Each mutation check so far was caught by the tests.
 
 ### 2026-12-08 — session 1
 - Read the competition post; listed requirements and tools for the owner.

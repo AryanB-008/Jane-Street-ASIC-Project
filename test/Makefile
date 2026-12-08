@@ -1,26 +1,36 @@
 # Makefile
 # See https://docs.cocotb.org/en/stable/quickstart.html for more info
+#
+# Default: the Tiny Tapeout top-level test (tb.v + test.py).
+# Other benches: make TB=tb_sram TESTS=test_sram   (see scripts/run-tests.sh for all suites)
 
 # defaults
 SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
-SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = project.v
+SRC_DIR = $(CURDIR)/../src
+PROJECT_SOURCES = project.v mt_sram.v
+TB ?= tb
+TESTS ?= test
+
+# Behavioural SRAM models (IHP), used by RTL and gate-level simulation alike
+SRAM_MODELS = $(CURDIR)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v \
+              $(CURDIR)/sram_model/RM_IHPSG13_1P_1024x32_c2_bm_bist.v \
+              $(CURDIR)/sram_model/RM_IHPSG13_1P_2048x32_c2_bm_bist.v
+VERILOG_SOURCES += $(SRAM_MODELS)
+COMPILE_ARGS    += -DSIM -DFUNCTIONAL
 
 ifneq ($(GATES),yes)
 
 # RTL simulation:
-SIM_BUILD				= sim_build/rtl
+SIM_BUILD				= sim_build/rtl_$(TB)
 VERILOG_SOURCES += $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES))
 
 else
 
 # Gate level simulation:
-SIM_BUILD				= sim_build/gl
+SIM_BUILD				= sim_build/gl_$(TB)
 COMPILE_ARGS    += -DGL_TEST
-COMPILE_ARGS    += -DFUNCTIONAL
-COMPILE_ARGS    += -DSIM
 # Cell models for the PDK in $(PDK) (ihp-sg13cmos5l or ihp-sg13g2), e.g. sg13cmos5l_stdcell.v
 PDK ?= ihp-sg13cmos5l
 PDK_CELL_PREFIX = $(patsubst ihp-%,%,$(PDK))
@@ -31,7 +41,7 @@ VERILOG_SOURCES += $(wildcard $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_stdcell/verilog
 VERILOG_SOURCES += $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_stdcell/verilog/$(PDK_CELL_PREFIX)_stdcell.v
 
 # this gets copied in by the GDS action workflow
-VERILOG_SOURCES += $(PWD)/gate_level_netlist.v
+VERILOG_SOURCES += $(CURDIR)/gate_level_netlist.v
 
 endif
 
@@ -39,11 +49,14 @@ endif
 COMPILE_ARGS 		+= -I$(SRC_DIR)
 
 # Include the testbench sources:
-VERILOG_SOURCES += $(PWD)/tb.v
-TOPLEVEL = tb
+VERILOG_SOURCES += $(CURDIR)/$(TB).v
+TOPLEVEL = $(TB)
+COCOTB_TOPLEVEL = $(TB)
 
 # List test modules to run, separated by commas and without the .py suffix:
-COCOTB_TEST_MODULES = test
+COCOTB_TEST_MODULES = $(TESTS)
+# Per-bench results file so several benches can run in parallel
+COCOTB_RESULTS_FILE = $(SIM_BUILD)/results.xml
 
 # include cocotb's make rules to take care of the simulator setup
 include $(shell cocotb-config --makefiles)/Makefile.sim

@@ -40,7 +40,15 @@ Tapeout, 8x4 tiles.
 
 ## Common commands
 ```bash
-source scripts/env.sh          # once per shell (after setup-tools.sh has run)
-make -C test                   # cocotb RTL tests (Icarus)
+scripts/setup-tools.sh         # once per machine: all tools into tools/ (parallel, resumable)
+source scripts/env.sh          # once per shell
+scripts/check-tools.sh         # verify the toolchain
+scripts/run-tests.sh           # every test suite, in parallel (NICE=1 when the machine is busy)
+python -m pytest model/tests   # golden-model (ISS) + C runtime tests only
+make -C test TB=tb_sram TESTS=test_sram   # one cocotb bench (default TB=tb TESTS=test)
+make -C sw build/<name>.elf    # build a C program from sw/tests or sw/examples
 ```
 (Extend this list as new flows are added.)
+
+Gotcha: OSS CAD Suite's own `vvp` wrapper forces its bundled Python and breaks cocotb.
+`tools/bin/vvp` (made by setup-tools.sh, first on PATH) runs the same binary without that.
