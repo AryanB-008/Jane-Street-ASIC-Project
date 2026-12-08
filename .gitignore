@@ -17,3 +17,4 @@ tools/
 .venv/
 CLAUDE.local.md
 !tools/mtload/
+sw/build/

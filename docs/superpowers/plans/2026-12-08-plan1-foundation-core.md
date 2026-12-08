@@ -72,7 +72,7 @@ IMEM and DMEM: `RM_IHPSG13_1P_1024x32_c2_bm_bist` each (4 KB) for Plan 1, behind
   - `0x80_0100 + 0x40*h + 4*r` `DBG_REG[h][r]` (RW while halted; r = 1..15).
 - IMEM/DMEM SPI access only while all threads are halted (else write ignored / read returns 0).
 
-**C runtime:** all threads enter `_start` (crt0) → `sp = __stack_top - 1024*mhartid` → `hart_main(mhartid)`. Weak default `hart_main`: hart 0 calls `main()`, others `ebreak`. Return → `ebreak`. The loader writes a full DMEM image (.data + zeroed .bss), so crt0 copies nothing.
+**C runtime:** all threads enter `_start` (crt0) → `sp = __stack_top - 512*mhartid` (4 stacks × **512 B**, not 1 KB: 4×1 KB would fill the whole 4 KB DMEM; link.ld asserts data never overlaps the stacks) → `__mt_start(mhartid)` → the function registered by `mt_thread_start` if any, else weak `hart_main(mhartid)` (default: hart 0 calls `main()`, others return). Return → `ebreak`. `mt_thread_start(h, fn)` stores `fn` in `__mt_entry[h]`, sets `START_PC[h] = _start`, writes `THREAD_ENABLE = 1<<h`. The loader writes a full DMEM image (.data + zeroed .bss), so crt0 copies nothing.
 
 ## Review Focus
 
