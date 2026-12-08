@@ -104,8 +104,13 @@ class Machine:
         THREAD_ENABLE write, but taking effect immediately, before the next step)."""
         for h in range(NTHREADS):
             if mask >> h & 1 and self.status[h] != RUNNING:
-                self.pc[h] = self.start_pc[h] & M32
+                self.pc[h] = self.start_pc[h] & self._pc_mask
                 self.status[h] = RUNNING
+
+    @property
+    def _pc_mask(self):
+        """PCs and START_PC hold only an IMEM word address (the RTL stores no more bits)."""
+        return (self.imem_bytes - 1) & ~3
 
     # ---- clocking ----------------------------------------------------------------------
     def step(self):
@@ -280,7 +285,7 @@ class Machine:
         if a == THREAD_ENABLE:
             return sum(1 << h for h in range(NTHREADS) if self.status[h] == RUNNING)
         if START_PC0 <= a < START_PC0 + 4 * NTHREADS:
-            return self.start_pc[(a - START_PC0) // 4]
+            return self.start_pc[(a - START_PC0) // 4] & self._pc_mask
         if a == GPIO_OUT:
             return self.gpio_out
         if a == GPIO_OE:
@@ -306,12 +311,13 @@ class Machine:
 
             def do():
                 for h in starts:
-                    self.pc[h] = self.start_pc[h] & M32
+                    self.pc[h] = self.start_pc[h] & self._pc_mask
                     self.status[h] = RUNNING
             self._pending = do
         elif START_PC0 <= a < START_PC0 + 4 * NTHREADS:
             i = (a - START_PC0) // 4
-            self._pending = lambda: self.start_pc.__setitem__(i, merge(self.start_pc[i]))
+            self._pending = lambda: self.start_pc.__setitem__(
+                i, merge(self.start_pc[i] & self._pc_mask) & self._pc_mask)
         elif a == GPIO_OUT:
             self._pending = lambda: setattr(self, "gpio_out", merge(self.gpio_out) & GPIO_BITS)
         elif a == GPIO_OE:

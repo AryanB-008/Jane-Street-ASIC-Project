@@ -9,7 +9,7 @@ SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(CURDIR)/../src
-PROJECT_SOURCES = project.v mt_sram.v
+PROJECT_SOURCES = project.v mt_sram.v mt_core.v mt_decode.v mt_alu.v mt_regfile.v mt_mmio.v
 TB ?= tb
 TESTS ?= test
 

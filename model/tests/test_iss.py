@@ -256,3 +256,9 @@ def test_thread_enable_does_not_restart_running_thread():
     m, tr = run1(prog(lui(1, 0x20000), addi(2, 0, 1), sw(2, 1, 0), addi(3, 0, 5), EBREAK))
     assert m.regs[0][3] == 5 and m.status[0] == HALT_EBREAK
     assert len(tr) == 5
+
+
+def test_start_pc_is_masked_to_imem():
+    # write 0xFFFF_FFFF to START_PC[1]; it reads back as the last IMEM word address
+    m, tr = run1(prog(lui(1, 0x20000), li(2, -1), sw(2, 1, 0x14), lw(3, 1, 0x14), EBREAK))
+    assert m.regs[0][3] == 0xFFC and m.start_pc[1] == 0xFFC
