@@ -10,11 +10,20 @@ LOG="$REPO/test/sim_build/logs"; mkdir -p "$LOG"
 
 # name | command   (one suite per line; cocotb benches each have their own build dir)
 SUITES=$(cat <<'S'
-model|python -m pytest -q -n auto model/tests 2>/dev/null || python -m pytest -q model/tests
+model|python -m pytest -q -n 4 model/tests
 tt_top|make -s -C test TB=tb TESTS=test
 sram|make -s -C test TB=tb_sram TESTS=test_sram
+core|make -s -C test TB=tb_core TESTS=test_core
 S
 )
+# Random lockstep: RANDOM_COUNT seeds (default 200) split into one shard per job slot, each
+# with its own build directory so the shards never race.
+RANDOM_COUNT=${RANDOM_COUNT:-200}
+SHARDS=$(( JOBS < RANDOM_COUNT ? JOBS : RANDOM_COUNT ))
+for ((k = 0; k < SHARDS; k++)); do
+  a=$(( k * RANDOM_COUNT / SHARDS )); b=$(( (k + 1) * RANDOM_COUNT / SHARDS - 1 ))
+  SUITES+=$'\n'"random_$k|make -s -C test TB=tb_core TESTS=test_core_random SIM_BUILD=sim_build/rand_$k RANDOM_SEEDS=$a-$b"
+done
 
 run_suite() {
   local name=${1%%|*} cmd=${1#*|}

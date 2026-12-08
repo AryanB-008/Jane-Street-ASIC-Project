@@ -14,9 +14,17 @@ vectorised version of the Python ISS (PyTorch from pip, which bundles its own CU
 no system install) to run thousands of random programs in parallel for golden traces and
 ISS-level fuzzing (Plan 1 Task 5 step 5 and later). RTL simulation stays on the CPU.
 
-**Done:** Plan 1 Tasks 1–4 (toolchain, ISS, C runtime, SRAM wrapper).
-**Next step:** Plan 1 Task 5 — barrel RV32E core RTL (`src/mt_core.v` etc.) in lockstep with the
-ISS. The timing rules the RTL must match are in Plan 1 "Refinements pinned during Task 2".
+**Done:** Plan 1 Tasks 1–5 (toolchain, ISS, C runtime, SRAM wrapper, barrel core + lockstep).
+**Next step:** Plan 1 Task 6 — SPI load/debug port (`src/mt_spi_dbg.v`), `src/mt_top.v`, pin
+mapping, `tt_um_metronome`, loader (`tools/mtload/`), `test/test_system.py`. The core already
+exposes thread control (`thr_start`/`start_pc`/`status`); add debug halt/step/PC/register access
+to `mt_core` (register file needs a debug read path: steal the D-stage read port while halted).
+GPIO pin-index mapping test moved from Task 5 to Task 6 (pins exist only in mt_top).
+
+**Verification so far:** 251 model tests (ISS, C runtime, generator); cocotb: SRAM 3, core 12
+directed lockstep tests, random lockstep (`RANDOM_COUNT=2000 scripts/run-tests.sh`: 2000/2000
+programs match the ISS instruction by instruction, ~30 s on 24 cores). Hand mutation checks:
+4/4 ISS bugs, 1/1 SRAM bug, 6/6 RTL bugs caught (fence.i decode only by directed tests).
 
 **Facts measured:** SRAM macro sizes (LEF): `1P_1024x32` 416.64 × 336.46 µm; `1P_2048x32`
 416.64 × 626.70 µm; `2P_1024x32` 685.49 × 385.37 µm. Two 1024x32 = ~23% of the 1724 × 710 µm
@@ -31,6 +39,9 @@ die; two 2048x32 would be ~43%. Smoke C program: 112 B of code.
 - Task 2: ISS + 46 tests; refinements pinned in Plan 1 (W-cycle effects, write-1-to-start THREAD_ENABLE, trap flag, fault rules).
 - Task 3: crt0/link.ld/hart.c/metronome.h/sw Makefile/elf.py; stacks are 512 B each (plan said 1 KB, which would fill 4 KB DMEM).
 - Task 4: `src/mt_sram.v` (AW=10 → 1024x32, AW=11 → 2048x32), IHP behavioural models in `test/sram_model/`, 3 cocotb tests. Blackbox for local Yosys is `synth/sram_bb.v` (not in `src/`, so the TT flow does not see a second definition). Each mutation check so far was caught by the tests.
+- Task 5: `mt_core` (F/D/X/W barrel, PCs stored as IMEM word index), `mt_decode`, `mt_alu`, `mt_regfile` (sync-read flops, SRAM-swappable), `mt_mmio`; `test/tb_core.v`, `test/lockstep.py` (per-instruction + final-state compare), `test/test_core.py` (12), `model/metronome/rgen.py` (atom-based random programs; branches never land inside loops or NOW/WAIT pairs), `test/test_core_random.py` (seeds via `RANDOM_SEEDS`), sharded in `scripts/run-tests.sh`. Verilator `-Wall` lint clean. Icarus gotcha found: a function called in a continuous assign only re-evaluates on its arguments — pass every input as an argument.
+- Trace port is always present (not under `ifdef MT_TRACE`); unused at the top it is removed by synthesis. Added `tr_trap`.
+- GPU: the batched GPU ISS is not built yet. The RTL simulator is the bottleneck in lockstep, so a GPU ISS only pays off for ISS-only fuzzing at large scale; revisit in Plan 2 (coverage closure) rather than force it now.
 
 ### 2026-12-08 — session 1
 - Read the competition post; listed requirements and tools for the owner.
