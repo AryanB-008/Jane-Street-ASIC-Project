@@ -3,41 +3,25 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## Current state (2026-12-08, session 2)
+## Current state (2026-12-10, end of session 2)
 
-**Phase:** design doc and Plan 1 **approved by the owner**. Executing Plan 1, Task 1.
+**START OF NEXT SESSION — ask the owner first, before doing anything (owner's instruction):**
+1. Permission to read this repo's GitHub Actions results (read-only: `gh run list`,
+   `gh run view`, `gh run download` on AryanB-008/Jane-Street-ASIC-Project). The first gds
+   run (chip build + precheck + gate-level test) was started by the push on 2026-12-10.
+2. Approval of Plan 2 (`docs/superpowers/plans/2026-12-10-plan2-timed-ports.md`, draft).
+3. Permission to push the local commits that are ahead of origin/main (STATUS + Plan 2).
+Every GitHub action needs the owner's explicit permission each time (CLAUDE.md rule).
 
-**Execution method (owner, session 2):** native (one agent, tasks in order, interfaces kept
-consistent). Owner wants the GPU (RTX 4060, 8 GB, driver 580) used where it can carry load,
-because the CPU is often busy. The EDA tools are CPU-only, so the GPU plan is: a batched,
-vectorised version of the Python ISS (PyTorch from pip, which bundles its own CUDA runtime, so
-no system install) to run thousands of random programs in parallel for golden traces and
-ISS-level fuzzing (Plan 1 Task 5 step 5 and later). RTL simulation stays on the CPU.
+**Where things are:** Plan 1 complete (Tasks 1-8) except the full chip build, which now runs on
+GitHub Actions (owner chose GitHub over a local nix-portable/OpenROAD build). Plan 2 written,
+not approved, not started.
 
-**Done:** Plan 1 Tasks 1–7 (… formal). Task 8 mostly: area, pre-layout timing, SRAM register
-file, SRAM macro integration in `src/config.json`. **In progress:** local hardening (Magic and
-Netgen being built from source under `tools/`, LibreLane 3.1.0rc1 + KLayout installed) to
-check the SRAM power scheme and placement before the repo goes to GitHub.
-**Local hardening result (2026-12-10):** `scripts/harden-local.sh` gets through LibreLane steps
-1-11 (Verilator lint, Yosys synthesis with all 4 SRAM macros as blackboxes, unmapped-cell,
-synth, assign and macro-instance checks: all pass) and stops at step 12 (STA pre-PnR):
-`invalid command name "sta::scenes"`. LibreLane 3.1.0rc1 needs the 2026 OpenROAD it pins via
-Nix; conda's newest OpenROAD (litex-hub 2.0_12381) is too old. Options, owner to choose:
-  (a) nix-portable with the system bwrap (works here; unprivileged userns is blocked by
-      AppArmor) to fetch LibreLane's exact pinned toolchain from the FOSSi cache. Needs the
-      owner's OK: the auto-mode permission check blocked running it (downloaded binary +
-      adding the cache's signing key).
-  (b) Publish the repo to GitHub and use the tt-gds-action (the intended path anyway).
-  (c) Build OpenROAD from source with conda-forge deps (1-2 h CPU, fragile).
-**Owner chose (b), 2026-12-10:** repo git@github.com:AryanB-008/Jane-Street-ASIC-Project.git
-(SSH). History cleaned before the first push (no AI co-author lines; TT template commit folded
-into the first commit, template credited in README). Top module renamed to
-`tt_um_metronome_protocol_emu` (team-neutral, owner's choice). `main` pushed with permission.
-Every further GitHub action (push, reading workflow runs with gh, ...) needs the owner's
-explicit permission each time (CLAUDE.md top-priority rule).
-**Next step:** with permission, read the gds/precheck/gl_test workflow results and fix what
-the full hardening reports (SRAM power, DRC, LVS, timing); write Plan 2 meanwhile. Expect the
-fpga workflow (iCE40) to fail: an 8x4 design does not fit; the Boolean Board is the FPGA target.
+**Repo/GitHub:** origin = git@github.com:AryanB-008/Jane-Street-ASIC-Project.git (SSH). History
+was cleaned before the first push (no AI co-author lines; TT template commit folded into the
+first commit; template credited in README). Local-only backup branches
+`backup/before-removing-claude-coauthor`, `backup/before-folding-template`: never push them.
+Top module `tt_um_metronome_protocol_emu`. `info.yaml` author is a placeholder for the owner.
 
 **Key numbers (2026-12-10):**
 - Area (Yosys, typ): logic 76k um^2 (6.2% of die); SRAMs 386k um^2 (31.5%): IMEM+DMEM
