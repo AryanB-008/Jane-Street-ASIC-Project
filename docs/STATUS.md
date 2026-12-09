@@ -18,8 +18,18 @@ ISS-level fuzzing (Plan 1 Task 5 step 5 and later). RTL simulation stays on the 
 file, SRAM macro integration in `src/config.json`. **In progress:** local hardening (Magic and
 Netgen being built from source under `tools/`, LibreLane 3.1.0rc1 + KLayout installed) to
 check the SRAM power scheme and placement before the repo goes to GitHub.
-**Next step:** finish the local hardening attempt (bounded; if it fails, record why and rely on
-GitHub Actions once the owner publishes), then write Plan 2 (timed ports + protocols).
+**Local hardening result (2026-12-10):** `scripts/harden-local.sh` gets through LibreLane steps
+1-11 (Verilator lint, Yosys synthesis with all 4 SRAM macros as blackboxes, unmapped-cell,
+synth, assign and macro-instance checks: all pass) and stops at step 12 (STA pre-PnR):
+`invalid command name "sta::scenes"`. LibreLane 3.1.0rc1 needs the 2026 OpenROAD it pins via
+Nix; conda's newest OpenROAD (litex-hub 2.0_12381) is too old. Options, owner to choose:
+  (a) nix-portable with the system bwrap (works here; unprivileged userns is blocked by
+      AppArmor) to fetch LibreLane's exact pinned toolchain from the FOSSi cache. Needs the
+      owner's OK: the auto-mode permission check blocked running it (downloaded binary +
+      adding the cache's signing key).
+  (b) Publish the repo to GitHub and use the tt-gds-action (the intended path anyway).
+  (c) Build OpenROAD from source with conda-forge deps (1-2 h CPU, fragile).
+**Next step:** owner picks (a)/(b)/(c); meanwhile write Plan 2 (timed ports + protocols).
 
 **Key numbers (2026-12-10):**
 - Area (Yosys, typ): logic 76k um^2 (6.2% of die); SRAMs 386k um^2 (31.5%): IMEM+DMEM
