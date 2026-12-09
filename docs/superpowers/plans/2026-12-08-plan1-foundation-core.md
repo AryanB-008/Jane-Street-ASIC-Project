@@ -19,7 +19,7 @@
 - Module prefix `mt_`; top module `tt_um_metronome` (placeholder until the owner's GitHub username is known; rename is a one-line change in `info.yaml`, `src/project.v`, `test/tb.v`).
 - Compiler flags: `-march=rv32e_zicsr -mabi=ilp32e -Os -ffreestanding -nostdlib -nostartfiles`, link `-lgcc`.
 - Clock target 60 MHz (16.67 ns) for timing checks; SPI SCK ≤ clk/4.
-- Git: local only, no remote pushes. Commit after each task with the attribution trailer.
+- Git: commit locally after each task with the attribution trailer. GitHub (AryanB-008) only with the owner's explicit permission for each action (CLAUDE.md top-priority rule).
 - Update `docs/STATUS.md` at the end of each task.
 
 ## Pinned decisions (all tasks rely on these)

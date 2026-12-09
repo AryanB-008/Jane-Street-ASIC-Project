@@ -15,6 +15,15 @@ Tapeout, 8x4 tiles.
 - Progress, decisions log, next steps: `docs/STATUS.md`
 - Implementation plans: `docs/superpowers/plans/`
 
+## TOP PRIORITY RULE — GitHub (owner, 2026-12-10; this project only)
+- The owner's GitHub account is **AryanB-008**. GitHub is used for this project's repository
+  only. **Touch nothing else on GitHub, at any rate**: no other repos, settings, gists, issues,
+  PRs, stars, forks, or account changes.
+- **Before ANY GitHub-related action, get the owner's explicit permission for that action**
+  (this includes `git push`/`fetch`/`pull`/`remote add`, any `gh` command, and API calls).
+  Permission for one action does not cover the next.
+- This rule is specific to this project and does not carry over to anything else.
+
 ## Owner preferences (must follow)
 - **C only** for user programs. The owner is not comfortable with assembly. The only assembly
   in the repo is `sw/lib/crt0.S`.
