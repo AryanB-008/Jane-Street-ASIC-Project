@@ -31,6 +31,10 @@ GitHub Actions once the owner publishes), then write Plan 2 (timed ports + proto
   ~50 MHz; 60 MHz stays the target (room-temperature boards). Plan 2 may add a pipeline stage
   if wires eat the margin.
 - Pins of the 8x4 tile are all on the top edge, x = 30..191 um.
+- Formal on the current RTL (SRAM register file): riscv-formal 44/44 PASS; isolation, spi_dbg,
+  mmio BMC + unbounded proofs PASS; regfile_equiv PASS (`make -C formal`, `make -C formal rvfi`).
+- `info.yaml` author is a placeholder ("Metronome team (TODO: owner fills in names)"): the TT
+  tool refuses an empty author. **Owner: fill in names (and discord) before submission.**
 
 **Verification so far:** 251 model tests (ISS, C runtime, generator); cocotb: SRAM 3, top 1
 (GL-safe), system 12 (SPI, loader, halt/step/regs, abort, locking, GPIO pins, blink timing), core 12

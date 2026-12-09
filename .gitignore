@@ -29,3 +29,4 @@ formal/mmio/
 formal/spi_dbg/
 formal/regfile_equiv/
 formal/core_rvfi/checks/
+/tt

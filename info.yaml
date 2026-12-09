@@ -1,7 +1,7 @@
 # Tiny Tapeout project information
 project:
   title:        "Metronome: C-programmable protocol emulator"
-  author:       ""      # Your name
+  author:       "Metronome team (TODO: owner fills in names)"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
   description:  "4-thread RISC-V core programmed in C, with cycle-exact timed I/O, for emulating hardware protocols"
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
