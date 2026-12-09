@@ -26,10 +26,10 @@ ADDER_MAP=""
 
 yosys -q -l "$OUT/synth_$CORNER.log" -p "
   read_verilog -sv $SRCS
-  hierarchy -check -top tt_um_metronome
-  synth -top tt_um_metronome -run :fine
+  hierarchy -check -top tt_um_metronome_protocol_emu
+  synth -top tt_um_metronome_protocol_emu -run :fine
   ${ADDER_MAP}
-  synth -top tt_um_metronome -run fine:
+  synth -top tt_um_metronome_protocol_emu -run fine:
   dfflibmap -liberty $LIBP
   abc -D $CLK_PS -liberty $LIBP
   opt_clean -purge

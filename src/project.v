@@ -2,13 +2,13 @@
  * Copyright (c) 2026 Metronome authors
  * SPDX-License-Identifier: Apache-2.0
  *
- * Tiny Tapeout wrapper. The module name is a placeholder until the owner's GitHub username is
- * known (change it here, in info.yaml and in test/tb.v).
+ * Tiny Tapeout wrapper. Team-neutral top module name chosen by the owner (only the tt_um_
+ * prefix is required; it must be unique on the shuttle). Also in info.yaml and test/tb.v.
  */
 
 `default_nettype none
 
-module tt_um_metronome (
+module tt_um_metronome_protocol_emu (
     input  wire [7:0] ui_in,    // Dedicated inputs
     output wire [7:0] uo_out,   // Dedicated outputs
     input  wire [7:0] uio_in,   // IOs: Input path

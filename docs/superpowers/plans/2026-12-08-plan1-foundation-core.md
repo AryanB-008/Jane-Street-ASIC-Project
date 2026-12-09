@@ -16,7 +16,7 @@
 - Long-running jobs run under `nice -n 19` and with at most 4 parallel jobs (owner uses the CPU for other work).
 - RTL: synthesizable, vendor-neutral; no `initial` blocks in `src/`; every flop that matters resets from `rst_n` (active low, synchronous to `clk`).
 - Every new `src/` file is listed in `info.yaml` `source_files` **and** `test/Makefile` `PROJECT_SOURCES`.
-- Module prefix `mt_`; top module `tt_um_metronome` (placeholder until the owner's GitHub username is known; rename is a one-line change in `info.yaml`, `src/project.v`, `test/tb.v`).
+- Module prefix `mt_`; top module `tt_um_metronome_protocol_emu` (owner's choice, 2026-12-10: team-neutral).
 - Compiler flags: `-march=rv32e_zicsr -mabi=ilp32e -Os -ffreestanding -nostdlib -nostartfiles`, link `-lgcc`.
 - Clock target 60 MHz (16.67 ns) for timing checks; SPI SCK ≤ clk/4.
 - Git: commit locally after each task with the attribution trailer. GitHub (AryanB-008) only with the owner's explicit permission for each action (CLAUDE.md top-priority rule).
@@ -181,7 +181,7 @@ IMEM and DMEM: `RM_IHPSG13_1P_1024x32_c2_bm_bist` each (4 KB) for Plan 1, behind
 
 **Files:**
 - Create: `src/mt_spi_dbg.v`, `src/mt_top.v` (core + srams + mmio + spi_dbg + pin mapping), `tools/mtload/mtload.py`, `tools/mtload/backends.py`, `test/test_system.py`, `sw/examples/blink.c`
-- Modify: `src/project.v` (`tt_um_metronome` instantiates `mt_top`), `test/tb.v` (top rename), `test/test.py` (replace template test), `info.yaml` (title, description, pinout names, `clock_hz: 60000000`, top_module), `test/Makefile`
+- Modify: `src/project.v` (`tt_um_metronome_protocol_emu` instantiates `mt_top`), `test/tb.v` (top rename), `test/test.py` (replace template test), `info.yaml` (title, description, pinout names, `clock_hz: 60000000`, top_module), `test/Makefile`
 
 Note: `tools/mtload/` is committed (it is our code); add `!tools/mtload/` to `.gitignore` after the `tools/` line.
 

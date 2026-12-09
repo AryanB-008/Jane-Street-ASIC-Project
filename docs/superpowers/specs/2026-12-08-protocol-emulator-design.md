@@ -338,8 +338,8 @@ the must-ship goals.
 The owner answered the open questions below and asked to proceed as early as possible. They
 have not yet explicitly confirmed the document as a whole; ask at the start of the next session.
 
-- GitHub: not yet. **Local git only, no pushes** until the owner says so. Top module is the
-  placeholder `tt_um_metronome`; rename once the GitHub username is known.
+- GitHub: not yet. **Local git only, no pushes** until the owner says so. Top module is
+  `tt_um_metronome_protocol_emu` (owner, 2026-12-10: team-neutral name).
 - Team: yes, the owner has a team (one entry per team).
 - Logic analyzer: **not available now**; may be added later. Until then, sigrok decoders run
   on simulated waveforms and FPGA captures use the Vivado ILA.

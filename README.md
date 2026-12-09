@@ -1,5 +1,17 @@
 ![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
 
+# Metronome — a C-programmable protocol emulator ASIC
+
+Entry for the Jane Street protocol emulator ASIC competition, on IHP SG13CMOS5L via Tiny Tapeout
+(8x4 tiles). See [docs/info.md](docs/info.md) for how it works and how to use it.
+
+This project started from Tiny Tapeout's
+[ttihp-verilog-template](https://github.com/TinyTapeout/ttihp-verilog-template) (Apache-2.0).
+The SRAM power integration follows
+[ttihp-cmos5l-sram-example](https://github.com/TinyTapeout/ttihp-cmos5l-sram-example).
+
+---
+
 # Tiny Tapeout Verilog Project Template
 
 - [Read the documentation for project](docs/info.md)
