@@ -161,7 +161,7 @@ module mt_spi_dbg #(
                             mem_we    <= 1'b1;
                             mem_dmem  <= region[0];
                             mem_addr  <= addr[13:2];
-                            mem_wmask <= 4'b1111;
+                            mem_wmask <= 4'b0001 << addr[1:0];
                             mem_wdata <= {4{byte_in}};
                         end
                     end else begin
@@ -224,4 +224,32 @@ module mt_spi_dbg #(
             endcase
         end
     end
+
+`ifdef FORMAL
+    // ---------------------------------------------------------------- formal properties
+    // (formal/spi_dbg.sby) Not synthesized.
+    reg f_past;
+    initial f_past = 1'b0;
+    always @(posedge clk) f_past <= 1'b1;
+    initial assume (!rst_n);
+    reg [1:0] f_cs_high;       // cycles CS_n has been high at the pin, saturating
+    always @(posedge clk)
+        if (!rst_n || !cs_n) f_cs_high <= 2'd0;
+        else if (f_cs_high != 2'd3) f_cs_high <= f_cs_high + 2'd1;
+
+    always @(posedge clk) if (f_past && rst_n && $past(rst_n)) begin
+        // a memory write only follows a completed byte of a WRITE frame, while memory is free
+        if (mem_req && mem_we)
+            assert ($past(byte_done) && $past(cmd) == CMD_WRITE && $past(mem_ok));
+        // memory reads only while memory is free
+        if (mem_req) assert ($past(mem_ok));
+        // debug strobes only from a completed byte
+        if (dbg_run_we || dbg_step != 4'd0 || dbg_pc_we != 4'd0 || (dbg_rf_req && dbg_rf_we))
+            assert ($past(byte_done) && $past(cmd) == CMD_WRITE);
+        // CS_n high for 3 clocks (at the pin) puts the port back to idle
+        if (f_cs_high == 2'd3) assert (bit_cnt == 3'd0 && byte_idx == 3'd0 && tx == 8'd0);
+        // while idle, MISO is low
+        if (!active) assert (!miso || $past(active));
+    end
+`endif
 endmodule
