@@ -17,6 +17,15 @@ GL = os.environ.get("GATES") == "yes"
 CLK_NS = 10
 
 
+def regfile_arrays(rf):
+    """The memory arrays holding the register file (mt_regfile instance `rf`): the two SRAM
+    macro models when USE_SRAM=1, else the flop array. Writes go to all; reads use the first."""
+    if hasattr(rf, "g_sram"):
+        return [rf.g_sram.u_rf1.i_SRAM_2P_behavioral.mem_arr,
+                rf.g_sram.u_rf2.i_SRAM_2P_behavioral.mem_arr]
+    return [rf.g_flops.rf]
+
+
 async def setup(dut, div=8, zero_regs=True):
     """Clock, reset, SPI idle. Returns a Loader. In RTL runs, the register file is zeroed so
     programs that save never-written registers do not spread X through the simulation."""
@@ -29,9 +38,9 @@ async def setup(dut, div=8, zero_regs=True):
     await ClockCycles(dut.clk, 5)
     dut.rst_n.value = 1
     if zero_regs and not GL:
-        rf = dut.user_project.u_top.u_core.u_rf.rf
-        for i in range(64):
-            rf[i].value = 0
+        for arr in regfile_arrays(dut.user_project.u_top.u_core.u_rf):
+            for i in range(64):
+                arr[i].value = 0
     await ClockCycles(dut.clk, 2)
     return Loader(be)
 

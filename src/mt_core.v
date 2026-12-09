@@ -65,6 +65,10 @@ module mt_core #(
     output wire [3:0]       tr_mem_wmask,
     output wire [31:0]      tr_mem_wdata,
     output wire             tr_trap
+`ifdef RISCV_FORMAL
+    ,`RVFI_OUTPUTS
+    ,output reg             fv_tgt_access   // W: fault is a jump/branch/next-PC outside IMEM
+`endif
 );
     localparam [2:0] S_RUNNING = 3'd0, S_HALTED = 3'd1, S_EBREAK = 3'd2,
                      S_ILLEGAL = 3'd3, S_MISALIGNED = 3'd4, S_ACCESS = 3'd5;
@@ -110,15 +114,20 @@ module mt_core #(
     reg [3:0]  rf_pend_idx;
     reg [31:0] rf_pend_wdata;
     wire       rf_dbg_rd = rf_pend & ~rf_pend_we & ~d_valid;
-    wire       rf_dbg_wr = rf_pend & rf_pend_we & ~w_rf_we;
+    // a debug write also waits for an empty D stage, so an SRAM entry is never read (by the
+    // instruction in D) and written in the same cycle
+    wire       rf_dbg_wr = rf_pend & rf_pend_we & ~w_rf_we & ~d_valid;
+
+    wire       rf_wen   = w_rf_we | rf_dbg_wr;
+    wire [1:0] rf_whart = rf_dbg_wr ? rf_pend_hart : w_hart;
+    wire [3:0] rf_widx  = rf_dbg_wr ? rf_pend_idx : w_insn[10:7];
 
     mt_regfile u_rf (
         .clk(clk),
         .r_hart(rf_dbg_rd ? rf_pend_hart : d_hart),
         .r_idx1(rf_dbg_rd ? rf_pend_idx : d_insn[18:15]), .r_idx2(d_insn[23:20]),
         .r_data1(x_rs1), .r_data2(x_rs2),
-        .w_en(w_rf_we | rf_dbg_wr), .w_hart(rf_dbg_wr ? rf_pend_hart : w_hart),
-        .w_idx(rf_dbg_wr ? rf_pend_idx : w_insn[10:7]),
+        .w_en(rf_wen), .w_hart(rf_whart), .w_idx(rf_widx),
         .w_data(rf_dbg_wr ? rf_pend_wdata : w_rf_wdata)
     );
     assign dbg_rf_rdata = x_rs1;      // valid while dbg_rf_done is high after a read
@@ -209,8 +218,13 @@ module mt_core #(
     wire [31:0] sdata = x_rs2 << {maddr[1:0], 3'b000};
     wire [31:0] sbits = {{8{smask[3]}}, {8{smask[2]}}, {8{smask[1]}}, {8{smask[0]}}};
 
-    assign dmem_en    = x_ok & mem_op & in_dmem;
-    assign dmem_we    = op_store;
+    // Timing: the SRAM enable must not wait for the jump-target checks (another adder deep).
+    // A read has no side effect, so any load/store into DMEM may read; only the write is
+    // gated, by the checks that can stop a store: illegal, misaligned address, or a store in
+    // the last IMEM word (its pc+4 is outside IMEM). The data-region check is in_dmem itself.
+    wire   x_pc_last  = &x_pc;
+    assign dmem_en    = x_valid & mem_op & in_dmem;
+    assign dmem_we    = op_store & ~illegal & ~mis_data & ~x_pc_last;
     assign dmem_wmask = smask;
     assign dmem_addr  = maddr[DAW+1:2];
     assign dmem_wdata = sdata;
@@ -366,9 +380,108 @@ module mt_core #(
     assign tr_pc        = {{(30-IAW){1'b0}}, w_pc, 2'b00};
     assign tr_insn      = w_insn;
     assign tr_trap      = w_fault != 3'd0;
+
+`ifdef RISCV_FORMAL
+    // ---------------------------------------------------------------- RVFI (formal only)
+    // Thread 0's retirements, in the RISC-V Formal Interface format, for riscv-formal.
+    // Threads 1..3 run too (unconstrained) but are not reported.
+    reg [31:0] w_rs1, w_rs2;
+    reg [63:0] order;
+    reg        intr_pend;       // next thread-0 retirement follows a (re)start or PC write
+    always @(posedge clk) begin
+        w_rs1 <= x_rs1;
+        w_rs2 <= x_rs2;
+        // the ACCESS fault came from the next-PC check, not from the data address
+        fv_tgt_access <= fault == S_ACCESS & ~(mem_op & ~(in_dmem | in_mmio));
+        if (!rst_n) begin
+            order <= 64'd0;
+            intr_pend <= 1'b1;
+        end else begin
+            if (rvfi_valid) begin
+                order <= order + 64'd1;
+                intr_pend <= 1'b0;
+            end
+            if ((thr_start[0] && stat[0] != S_RUNNING) || (dbg_run_we && dbg_run_mask[0] &&
+                stat[0] != S_RUNNING) || (dbg_pc_we[0] && stat[0] != S_RUNNING))
+                intr_pend <= 1'b1;
+        end
+    end
+    wire [6:0] w_opc     = w_insn[6:0];
+    wire       uses_rs1  = ~(w_opc == 7'h37 | w_opc == 7'h17 | w_opc == 7'h6F |
+                             w_opc == 7'h73 | w_opc == 7'h0F);
+    wire       uses_rs2  = w_opc == 7'h63 | w_opc == 7'h23 | w_opc == 7'h33;
+    wire       rv_ok     = w_good;
+
+    assign rvfi_valid     = commit & w_hart == 2'd0;
+    assign rvfi_order     = order;
+    assign rvfi_insn      = w_insn;
+    assign rvfi_trap      = tr_trap;
+    assign rvfi_halt      = w_good & w_ebreak;
+    assign rvfi_intr      = intr_pend;
+    assign rvfi_mode      = 2'd3;
+    assign rvfi_ixl       = 2'd1;
+    // Source operands are reported even when the instruction traps: the spec needs them to
+    // decide whether it should trap (e.g. a taken branch to a misaligned target).
+    assign rvfi_rs1_addr  = uses_rs1 ? {1'b0, w_insn[18:15]} : 5'd0;
+    assign rvfi_rs2_addr  = uses_rs2 ? {1'b0, w_insn[23:20]} : 5'd0;
+    assign rvfi_rs1_rdata = (uses_rs1 & w_insn[18:15] != 4'd0) ? w_rs1 : 32'd0;
+    assign rvfi_rs2_rdata = (uses_rs2 & w_insn[23:20] != 4'd0) ? w_rs2 : 32'd0;
+    assign rvfi_rd_addr   = {1'b0, tr_rd};
+    assign rvfi_rd_wdata  = tr_rd_wdata;
+    assign rvfi_pc_rdata  = tr_pc;
+    assign rvfi_pc_wdata  = rv_ok ? {{(30-IAW){1'b0}}, w_next_pc, 2'b00} : tr_pc;
+    // memory: word-aligned address with byte masks (RISCV_FORMAL_ALIGNED_MEM)
+    assign rvfi_mem_addr  = (rv_ok & (w_load | w_store)) ? {w_maddr[31:2], 2'b00} : 32'd0;
+    assign rvfi_mem_rmask = (rv_ok & w_load) ? w_smask : 4'd0;
+    assign rvfi_mem_wmask = tr_mem_wmask;
+    assign rvfi_mem_rdata = (rv_ok & w_load) ? lraw : 32'd0;
+    assign rvfi_mem_wdata = tr_mem_wdata;
+`endif
     assign tr_rd        = (w_good & w_writes) ? w_rd : 4'd0;
     assign tr_rd_wdata  = (w_good & w_writes & w_rd != 4'd0) ? w_rf_wdata : 32'd0;
     assign tr_mem_addr  = (w_good & w_mem) ? w_maddr : 32'd0;
     assign tr_mem_wmask = (w_good & w_store) ? w_smask : 4'd0;
     assign tr_mem_wdata = (w_good & w_store) ? w_sdata : 32'd0;
+
+`ifdef FORMAL
+    // ---------------------------------------------------------------- formal properties
+    // Thread isolation and slot timing (formal/isolation.sby). Not synthesized.
+    reg f_past;
+    initial f_past = 1'b0;
+    always @(posedge clk) f_past <= 1'b1;
+    initial assume (!rst_n);
+
+    integer f_h, f_r;
+    always @(posedge clk) if (f_past && rst_n && $past(rst_n)) begin
+        // pipeline stages hold the thread their slot says
+        if (d_valid) assert (d_hart == slot - 2'd1);
+        if (x_valid) assert (x_hart == slot - 2'd2);
+        if (w_valid) assert (w_hart == slot - 2'd3);
+        // a thread retires only in its own slot: W cycle = fetch cycle + 3
+        if (tr_valid) assert (tr_hart == slot + 2'd1);
+        for (f_h = 0; f_h < 4; f_h = f_h + 1) begin
+            // only the thread's own retirement, its start, or debug aimed at it changes it
+            if (pc[f_h] != $past(pc[f_h]))
+                assert (($past(w_good) && $past(w_hart) == f_h) || $past(thr_start[f_h]) ||
+                        $past(dbg_pc_we[f_h]));
+            if (stat[f_h] != $past(stat[f_h]))
+                assert (($past(commit) && $past(w_hart) == f_h) || $past(thr_start[f_h]) ||
+                        $past(dbg_run_we));
+        end
+    end
+    // register file writes go only to the retiring thread's rd, or to the register the debug
+    // port asked for (mt_regfile proves an entry changes only when its own index is written)
+    always @(*) if (rst_n && rf_wen && rf_widx != 4'd0)
+        assert ((w_rf_we && rf_whart == w_hart && rf_widx == w_insn[10:7]) ||
+                (rf_dbg_wr && rf_whart == rf_pend_hart && rf_widx == rf_pend_idx));
+    // a debug write never lands on a running thread's register in the same cycle as that
+    // thread's own write (the port is shared, the debug write waits)
+    always @(*) if (rf_dbg_wr) assert (!w_rf_we);
+    // after reset the valid bits are clear and every thread is halted
+    always @(posedge clk) if (f_past && rst_n && !$past(rst_n)) begin
+        assert (!d_valid && !x_valid && !w_valid);
+        assert (stat[0] == S_HALTED && stat[1] == S_HALTED && stat[2] == S_HALTED &&
+                stat[3] == S_HALTED);
+    end
+`endif
 endmodule

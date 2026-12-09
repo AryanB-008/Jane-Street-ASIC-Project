@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Runs every test suite, in parallel. Usage: scripts/run-tests.sh [JOBS]   (default: all cores)
+# Runs every test suite, in parallel. Usage: scripts/run-tests.sh [JOBS]
+# (default: scripts/jobs.sh, i.e. whatever fits in the free cores and RAM right now)
 # Set NICE=1 to run at lowest priority when the machine is busy.
 set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$REPO/scripts/env.sh"
-JOBS=${1:-$(nproc)}
+JOBS=${1:-$("$REPO/scripts/jobs.sh" 150)}   # sized to the free cores/RAM right now
 [ "${NICE:-0}" = 1 ] && renice -n 19 $$ >/dev/null
 LOG="$REPO/test/sim_build/logs"; mkdir -p "$LOG"
 
@@ -17,6 +18,11 @@ core|make -s -C test TB=tb_core TESTS=test_core
 system|make -s -C test TB=tb TESTS=test_system WAVES=0 SIM_BUILD=sim_build/rtl_system
 S
 )
+# Coverage-selected seeds (model/gpu_fuzz.py picks the few programs that together cover every
+# behaviour seen in 100k GPU-simulated programs): cheap, high-value RTL lockstep.
+if [ -s "$REPO/test/selected_seeds.txt" ]; then
+  SUITES+=$'\n'"random_selected|make -s -C test TB=tb_core TESTS=test_core_random SIM_BUILD=sim_build/rand_sel RANDOM_SEEDS=$(paste -sd, "$REPO/test/selected_seeds.txt")"
+fi
 # Random lockstep: RANDOM_COUNT seeds (default 200) split into one shard per job slot, each
 # with its own build directory so the shards never race.
 RANDOM_COUNT=${RANDOM_COUNT:-200}

@@ -1,0 +1,29 @@
+# mt_core properties (Plan 1, Task 7). Run: sby -f formal/isolation.sby  (or make -C formal)
+[tasks]
+bmc
+prove
+
+[options]
+bmc: mode bmc
+bmc: depth 32
+prove: mode prove
+prove: depth 8
+
+[engines]
+# Portfolio: the engines run in parallel and the first answer wins.
+bmc: smtbmc bitwuzla
+bmc: smtbmc yices
+prove: abc pdr
+prove: smtbmc bitwuzla
+prove: smtbmc yices
+
+[script]
+read -formal -D FORMAL mt_core.v mt_decode.v mt_alu.v mt_regfile.v RM_IHPSG13_2P_64x32_c2.v
+prep -top mt_core
+
+[files]
+../src/mt_core.v
+../src/mt_decode.v
+../src/mt_alu.v
+../src/mt_regfile.v
+models/RM_IHPSG13_2P_64x32_c2.v

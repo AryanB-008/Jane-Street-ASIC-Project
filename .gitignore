@@ -20,3 +20,12 @@ CLAUDE.local.md
 sw/build/
 __pycache__/
 *.pyc
+synth/out/
+# SymbiYosys work folders and riscv-formal generated checks
+formal/*_bmc/
+formal/*_prove/
+formal/isolation/
+formal/mmio/
+formal/spi_dbg/
+formal/regfile_equiv/
+formal/core_rvfi/checks/

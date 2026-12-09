@@ -103,4 +103,30 @@ module mt_mmio #(
             default:         rdata = 32'd0;
         endcase
     end
+
+`ifdef FORMAL
+    // ---------------------------------------------------------------- formal properties
+    // (formal/mmio.sby) Not synthesized.
+    reg f_past;
+    initial f_past = 1'b0;
+    always @(posedge clk) f_past <= 1'b1;
+    initial assume (!rst_n);
+    wire f_wait = valid && we && addr[15:2] == A_WAIT_UNTIL;
+    always @(*) begin
+        // WAIT_UNTIL: ready exactly when NOW has reached the value, i.e. the distance from the
+        // value forward to NOW is less than half the counter range
+        if (f_wait) assert (ready == ((now - wv) < 32'h8000_0000));
+        else        assert (ready);
+        // a thread is only ever started by a THREAD_ENABLE write, and never while running
+        assert ((thr_start & running) == 4'd0);
+        if (thr_start != 4'd0) assert (valid && we && addr[15:2] == A_THREAD_ENABLE);
+    end
+    always @(posedge clk) if (f_past && rst_n && $past(rst_n)) begin
+        assert (now == $past(now) + 32'd1);
+        if (gpio_out != $past(gpio_out))
+            assert ($past(valid && we && addr[15:2] == A_GPIO_OUT));
+        if (gpio_oe != $past(gpio_oe))
+            assert ($past(valid && we && addr[15:2] == A_GPIO_OE));
+    end
+`endif
 endmodule

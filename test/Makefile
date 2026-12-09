@@ -17,7 +17,9 @@ TESTS ?= test
 # Behavioural SRAM models (IHP), used by RTL and gate-level simulation alike
 SRAM_MODELS = $(CURDIR)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v \
               $(CURDIR)/sram_model/RM_IHPSG13_1P_1024x32_c2_bm_bist.v \
-              $(CURDIR)/sram_model/RM_IHPSG13_1P_2048x32_c2_bm_bist.v
+              $(CURDIR)/sram_model/RM_IHPSG13_1P_2048x32_c2_bm_bist.v \
+              $(CURDIR)/sram_model/RM_IHPSG13_2P_core_behavioral_ideal.v \
+              $(CURDIR)/sram_model/RM_IHPSG13_2P_64x32_c2.v
 VERILOG_SOURCES += $(SRAM_MODELS)
 COMPILE_ARGS    += -DSIM -DFUNCTIONAL
 WAVES ?= 1

@@ -18,3 +18,9 @@ module RM_IHPSG13_1P_2048x32_c2_bm_bist (
     input A_BIST_MEN, input A_BIST_WEN, input A_BIST_REN, input [10:0] A_BIST_ADDR,
     input [31:0] A_BIST_DIN, input [31:0] A_BIST_BM);
 endmodule
+(* blackbox *)
+module RM_IHPSG13_2P_64x32_c2 (
+    input A_CLK, input A_MEN, input A_WEN, input A_REN, input [5:0] A_ADDR, input [31:0] A_DIN,
+    input A_DLY, output [31:0] A_DOUT, input B_CLK, input B_MEN, input B_WEN, input B_REN,
+    input [5:0] B_ADDR, input [31:0] B_DIN, input B_DLY, output [31:0] B_DOUT);
+endmodule

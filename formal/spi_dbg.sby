@@ -1,0 +1,25 @@
+# mt_spi_dbg properties (Plan 1, Task 7). Run: sby -f formal/spi_dbg.sby  (or make -C formal)
+[tasks]
+bmc
+prove
+
+[options]
+bmc: mode bmc
+bmc: depth 32
+prove: mode prove
+prove: depth 8
+
+[engines]
+# Portfolio: the engines run in parallel and the first answer wins.
+bmc: smtbmc bitwuzla
+bmc: smtbmc yices
+prove: abc pdr
+prove: smtbmc bitwuzla
+prove: smtbmc yices
+
+[script]
+read -formal -D FORMAL mt_spi_dbg.v
+prep -top mt_spi_dbg
+
+[files]
+../src/mt_spi_dbg.v

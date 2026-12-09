@@ -1,0 +1,20 @@
+# Flop register file == SRAM register file (Plan 1, Task 8). Run: sby -f regfile_equiv.sby
+[tasks]
+prove
+
+[options]
+mode prove
+depth 4
+
+[engines]
+abc pdr
+smtbmc bitwuzla
+
+[script]
+read -formal -D FORMAL mt_regfile.v RM_IHPSG13_2P_64x32_c2.v regfile_equiv.sv
+prep -top regfile_equiv
+
+[files]
+../src/mt_regfile.v
+models/RM_IHPSG13_2P_64x32_c2.v
+regfile_equiv.sv

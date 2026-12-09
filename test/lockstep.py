@@ -21,6 +21,14 @@ FIELDS = ("hart", "pc", "insn", "rd", "rd_wdata", "mem_addr", "mem_wmask", "mem_
 START_CYCLE = 4
 
 
+def regfile_arrays(rf):
+    """Register-file storage arrays (SRAM macro models when USE_SRAM=1, else flops)."""
+    if hasattr(rf, "g_sram"):
+        return [rf.g_sram.u_rf1.i_SRAM_2P_behavioral.mem_arr,
+                rf.g_sram.u_rf2.i_SRAM_2P_behavioral.mem_arr]
+    return [rf.g_flops.rf]
+
+
 class LockstepError(AssertionError):
     pass
 
@@ -42,8 +50,9 @@ def load_memories(dut, imem, dmem):
         im[i].value = w
     for i, w in enumerate(dmem):
         dm[i].value = w
-    for i in range(64):
-        dut.u_core.u_rf.rf[i].value = 0
+    for arr in regfile_arrays(dut.u_core.u_rf):
+        for i in range(64):
+            arr[i].value = 0
 
 
 def rtl_record(dut, cycle):
@@ -132,7 +141,7 @@ def compare_state(dut, m):
         if pc != m.pc[h]:
             errors.append(f"pc[{h}] RTL={pc:#x} ISS={m.pc[h]:#x}")
         for r in range(1, 16):
-            v = u(dut.u_core.u_rf.rf[16 * h + r])
+            v = u(regfile_arrays(dut.u_core.u_rf)[0][16 * h + r])
             if v != m.regs[h][r]:
                 errors.append(f"x{r}[{h}] RTL={v:#x} ISS={m.regs[h][r]:#x}")
     dm = _mem(dut, "u_dmem")
