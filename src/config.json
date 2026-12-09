@@ -17,7 +17,8 @@
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
-  "CLOCK_PERIOD": 20,
+  "//": "Metronome targets 60 MHz (16.667 ns). Pre-layout STA: met at typ; ~0 slack at the slow corner.",
+  "CLOCK_PERIOD": 16.667,
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.1,
@@ -30,6 +31,73 @@
   "//": "If you need a custom clock configuration, read the following documentation first:",
   "//": "https://tinytapeout.com/faq/#how-can-i-map-an-additional-external-clock-to-one-of-the-gpios",
   "CLOCK_PORT": "clk",
+
+  "//": "======== IHP SRAM macros (pattern: TinyTapeout/ttihp-cmos5l-sram-example) ========",
+  "//": "IMEM and DMEM: RM_IHPSG13_1P_1024x32_c2_bm_bist. Register file: two RM_IHPSG13_2P_64x32_c2.",
+  "//": "All signal pins of these macros are on their bottom edge. The chip's I/O pins are on the top",
+  "//": "edge at x = 30..191 um. Floorplan (die 1724.16 x 710.64 um):",
+  "//": "  bottom row, flipped (FS) so pins face up: IMEM x=3.36, DMEM x=430.48, regfile 1 x=857.60",
+  "//": "  top edge, N so pins face down: regfile 2 at the same x as regfile 1 (stacked macros",
+  "//": "  must share x: the power stripes run the full height). Logic sits in between.",
+  "//": "x = 3.36 + n * 11.24 puts the 1P macros' power columns under the PDN stripes (FP_PDN_* below).",
+
+  "//": "Insert the Project.ExtendPowerStripes step (librelane_plugin_sram_pdn.py) after the PDN generator.",
+  "meta": {
+    "flow": "Classic",
+    "substituting_steps": { "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes" }
+  },
+
+  "MACROS": {
+    "RM_IHPSG13_1P_1024x32_c2_bm_bist": {
+      "instances": {
+        "u_top.u_imem.g_1k.u_mem": { "location": [3.36, 3.78], "orientation": "FS" },
+        "u_top.u_dmem.g_1k.u_mem": { "location": [430.48, 3.78], "orientation": "FS" }
+      },
+      "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x32_c2_bm_bist.gds"],
+      "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x32_c2_bm_bist.lef"],
+      "lib": {
+        "*_typ_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_typ_1p20V_25C.lib"],
+        "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_fast_1p32V_m55C.lib"],
+        "*_slow_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_slow_1p08V_125C.lib"]
+      }
+    },
+    "RM_IHPSG13_2P_64x32_c2": {
+      "instances": {
+        "u_top.u_core.u_rf.g_sram.u_rf1": { "location": [857.60, 3.78], "orientation": "FS" },
+        "u_top.u_core.u_rf.g_sram.u_rf2": { "location": [857.60, 631.26], "orientation": "N" }
+      },
+      "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_2P_64x32_c2.gds"],
+      "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_2P_64x32_c2.lef"],
+      "lib": {
+        "*_typ_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_2P_64x32_c2_typ_1p20V_25C.lib"],
+        "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_2P_64x32_c2_fast_1p32V_m55C.lib"],
+        "*_slow_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_2P_64x32_c2_slow_1p08V_125C.lib"]
+      }
+    }
+  },
+
+  "//": "Each SRAM has two supply rails (VDD!, VDDARRAY!) and one ground rail (VSS!).",
+  "PDN_MACRO_CONNECTIONS": [
+    "u_top.u_imem.g_1k.u_mem VPWR VGND VDD! VSS!",
+    "u_top.u_imem.g_1k.u_mem VPWR VGND VDDARRAY! VSS!",
+    "u_top.u_dmem.g_1k.u_mem VPWR VGND VDD! VSS!",
+    "u_top.u_dmem.g_1k.u_mem VPWR VGND VDDARRAY! VSS!",
+    "u_top.u_core.u_rf.g_sram.u_rf1 VPWR VGND VDD! VSS!",
+    "u_top.u_core.u_rf.g_sram.u_rf1 VPWR VGND VDDARRAY! VSS!",
+    "u_top.u_core.u_rf.g_sram.u_rf2 VPWR VGND VDD! VSS!",
+    "u_top.u_core.u_rf.g_sram.u_rf2 VPWR VGND VDDARRAY! VSS!"
+  ],
+
+  "//": "PDN: skip connecting the SRAMs in pdngen; ExtendPowerStripes powers them instead.",
+  "PDN_CFG": "dir::pdn_cfg.tcl",
+  "//": "Extra power stripe pairs over the bit-cell arrays, for better power delivery.",
+  "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": true,
+  "//": "pdngen checks the SRAMs' power before ExtendPowerStripes connects them: errors are expected there.",
+  "ERROR_ON_PDN_VIOLATIONS": 0,
+  "//": "Magic DRC flags errors inside the SRAM macros; the precheck runs full KLayout DRC on the GDS.",
+  "RUN_MAGIC_DRC": 0,
+  "//": "Magic sees the stripes crossing the macros' Metal4 obstruction (LEF abstract) as overlaps.",
+  "ERROR_ON_ILLEGAL_OVERLAPS": 0,
 
   "//": "Configuration docs: https://librelane.readthedocs.io/en/latest/reference/configuration.html",
 
@@ -58,8 +126,12 @@
   "IO_PIN_H_LENGTH": 2,
   "IO_PIN_V_LENGTH": 2,
 
-  "PDN_VPITCH": 50.0,
+  "//": "PDN stripes matched to the 1P SRAMs' Metal4 power columns (ttihp-cmos5l-sram-example):",
+  "//": "44.96 = 4 x 11.24 um column pitch, 2.1 + 3.52 = 5.62 um VPWR to VGND as in the macro.",
+  "PDN_VPITCH": 44.96,
   "PDN_VWIDTH": 2.1,
+  "PDN_VSPACING": 3.52,
+  "PDN_VOFFSET": 6.15,
 
   "//": "Clock",
   "RUN_CTS": 1,

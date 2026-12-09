@@ -25,7 +25,7 @@ ADDER_MAP=""
 [ "$ADDER" = ks ] && ADDER_MAP="techmap -map +/techmap.v -map +/choices/kogge-stone.v"
 
 yosys -q -l "$OUT/synth_$CORNER.log" -p "
-  read_verilog -sv $SRCS $REPO/synth/sram_bb.v
+  read_verilog -sv $SRCS
   hierarchy -check -top tt_um_metronome
   synth -top tt_um_metronome -run :fine
   ${ADDER_MAP}

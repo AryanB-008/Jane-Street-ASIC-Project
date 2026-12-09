@@ -14,11 +14,23 @@ vectorised version of the Python ISS (PyTorch from pip, which bundles its own CU
 no system install) to run thousands of random programs in parallel for golden traces and
 ISS-level fuzzing (Plan 1 Task 5 step 5 and later). RTL simulation stays on the CPU.
 
-**Done:** Plan 1 Tasks 1–6 (toolchain, ISS, C runtime, SRAM wrapper, barrel core + lockstep,
-SPI load/debug port + chip top + loader).
-**Next step:** Plan 1 Task 7 — formal checks (riscv-formal on the core via an RVFI wrapper for
-one thread; thread isolation; SPI port properties; MMIO WAIT_UNTIL). Then Task 8 (area/timing
-estimate, SRAM config.json integration, local hardening attempt). Then write Plan 2.
+**Done:** Plan 1 Tasks 1–7 (… formal). Task 8 mostly: area, pre-layout timing, SRAM register
+file, SRAM macro integration in `src/config.json`. **In progress:** local hardening (Magic and
+Netgen being built from source under `tools/`, LibreLane 3.1.0rc1 + KLayout installed) to
+check the SRAM power scheme and placement before the repo goes to GitHub.
+**Next step:** finish the local hardening attempt (bounded; if it fails, record why and rely on
+GitHub Actions once the owner publishes), then write Plan 2 (timed ports + protocols).
+
+**Key numbers (2026-12-10):**
+- Area (Yosys, typ): logic 76k um^2 (6.2% of die); SRAMs 386k um^2 (31.5%): IMEM+DMEM
+  1P_1024x32 (2 x 416.64 x 336.46) + register file 2P_64x32 (2 x 702.83 x 74.87).
+  Total 37.8% of the 1724.16 x 710.64 um die. The flop register file was 194k um^2 (16%).
+- Timing (OpenSTA after OpenROAD repair_design/repair_timing, no wires): 60 MHz met at typ (and
+  83 MHz); slow corner (1.08 V, 125 C) has ~0 ns slack at 60 MHz (critical path ~16.5 ns:
+  register-file SRAM clk->q 5.1 ns, address adder, DMEM SRAM setup). Worst-case guarantee is
+  ~50 MHz; 60 MHz stays the target (room-temperature boards). Plan 2 may add a pipeline stage
+  if wires eat the margin.
+- Pins of the 8x4 tile are all on the top edge, x = 30..191 um.
 
 **Verification so far:** 251 model tests (ISS, C runtime, generator); cocotb: SRAM 3, top 1
 (GL-safe), system 12 (SPI, loader, halt/step/regs, abort, locking, GPIO pins, blink timing), core 12
@@ -42,7 +54,31 @@ die; two 2048x32 would be ~43%. Smoke C program: 112 B of code.
 - Task 5: `mt_core` (F/D/X/W barrel, PCs stored as IMEM word index), `mt_decode`, `mt_alu`, `mt_regfile` (sync-read flops, SRAM-swappable), `mt_mmio`; `test/tb_core.v`, `test/lockstep.py` (per-instruction + final-state compare), `test/test_core.py` (12), `model/metronome/rgen.py` (atom-based random programs; branches never land inside loops or NOW/WAIT pairs), `test/test_core_random.py` (seeds via `RANDOM_SEEDS`), sharded in `scripts/run-tests.sh`. Verilator `-Wall` lint clean. Icarus gotcha found: a function called in a continuous assign only re-evaluates on its arguments — pass every input as an argument.
 - Trace port is always present (not under `ifdef MT_TRACE`); unused at the top it is removed by synthesis. Added `tr_trap`.
 - Task 6: `mt_spi_dbg` (SPI target, synchronized into clk), core debug ports (run/halt, step, PC, register access borrowing idle regfile ports), `mt_top` (memory arbitration, pin map, input synchronizers), `tt_um_metronome`, `tools/mtload` (async Loader, cocotb SimBackend; FPGA/RP2350 backends stubbed for Plan 3), `sw/examples/blink.c`, `test/test_system.py` (12), `test/test.py` (pins only, for GL), `docs/info.md`, info.yaml pinout. Bugs found by the tests: SPI read missed a cycle of SRAM latency; debug register read "done" one cycle late; a test-file name clash (`EBREAK` status vs instruction). `WAVES=0` disables the tb FST dump for long runs.
-- GPU: the batched GPU ISS is not built yet. The RTL simulator is the bottleneck in lockstep, so a GPU ISS only pays off for ISS-only fuzzing at large scale; revisit in Plan 2 (coverage closure) rather than force it now.
+- Task 7 (session 2, 2026-12-10): riscv-formal on mt_core (44 checks, thread 0 vs RV32I with
+  threads 1-3 and all inputs unconstrained; PMA map = memory map; assumptions documented in
+  `formal/core_rvfi/wrapper.sv`); property proofs in `formal/` (isolation, spi_dbg, mmio:
+  BMC + unbounded proof by PDR/k-induction portfolio; regfile_equiv: SRAM regfile == flops).
+  riscv-formal found an RVFI-adapter bug (operands must be reported on traps), not an RTL bug.
+  Depths must be multiples of 4 (thread 0 retires every 4th cycle).
+- Mistake + fix: a planted mutation (SPI wmask = 1111) was committed in d806fda because the
+  helper used `git diff`, which ignores untracked files; caught by the system tests on the next
+  run, fixed in ad90091. Mutation checks now always back up and restore with `cp`.
+- Task 8: register file moved to two IHP 2P_64x32 macros (`mt_regfile USE_SRAM=1`; flops for
+  FPGA with USE_SRAM=0). DMEM enable decoupled from jump-target fault logic (timing).
+  `scripts/synth-area.sh`, `scripts/sta.sh`, `scripts/sta-resized.sh`; `src/config.json` has the
+  4 macros (floorplan in its comments), `librelane_plugin_sram_pdn.py` + `odb_stripes.py` +
+  `src/pdn_cfg.tcl` from TinyTapeout/ttihp-cmos5l-sram-example; `src/sram_bb.v` blackboxes.
+- GPU (owner asked to use it to cut CPU load): `model/metronome/gpu_iss.py` is an independent
+  second ISS in PyTorch; `model/gpu_fuzz.py` runs 100k programs on the GPU, cross-checks 2000
+  against the Python ISS (0 disagreements) and picks 7 coverage seeds
+  (`test/selected_seeds.txt`, run by run-tests.sh). Found generator gaps (no access / jump-target
+  faults, no +2/+3 misaligned words), fixed. Owner: keep GPU work to things that cut CPU load.
+- `scripts/jobs.sh` sizes every parallel run to the cores idle right now and free RAM (keeps 4
+  cores + 3 GB for the desktop). Owner wants spare capacity used; check it when launching.
+- Local hardening tools: OpenROAD/OpenSTA via micromamba (`tools/eda`), LibreLane 3.1.0rc1 in
+  the venv, KLayout 0.30.14 (`tools/klayout-env`), Magic 8.3.712 / Netgen 1.5.336 built from
+  source (`tools/magic`, `tools/netgen`, build deps in `tools/buildenv`). Not yet in
+  setup-tools.sh. The RTL simulator is the bottleneck in lockstep, so a GPU ISS only pays off for ISS-only fuzzing at large scale; revisit in Plan 2 (coverage closure) rather than force it now.
 
 ### 2026-12-08 — session 1
 - Read the competition post; listed requirements and tools for the owner.
