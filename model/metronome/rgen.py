@@ -32,9 +32,10 @@ class Program:
 
 
 class _Gen:
-    def __init__(self, rng, n, base_word):
+    def __init__(self, rng, n, base_word, max_words=10**9):
         self.r = rng
         self.n = n
+        self.max_words = max_words      # word budget for the body (atoms vary in size)
         self.base = base_word
         # "Atoms": ("w", [words]) or a symbolic branch/jump. Branch targets are always the start
         # of an atom, so a jump can never land inside a counted loop or a NOW/WAIT_UNTIL pair.
@@ -77,7 +78,7 @@ class _Gen:
         size = r.choice([1, 2, 4])
         off = r.randrange(0, WINDOW, size)
         if r.random() < 0.01:
-            off += 1 if size > 1 else 0          # rare misaligned access -> fault
+            off += r.randrange(1, size) if size > 1 else 0   # rare misaligned access -> fault
         if r.random() < 0.5:
             op = {1: r.choice([E.lb, E.lbu]), 2: r.choice([E.lh, E.lhu]), 4: E.lw}[size]
             self.emit(op(self.rd(), R_BASE, off))
@@ -134,7 +135,11 @@ class _Gen:
 
     def body(self):
         r = self.r
-        while len(self.code) < self.n:
+        def words():
+            return sum(2 if a[0] == "jalr" else len(a[1]) if a[0] == "w" else 1
+                       for a in self.code)
+        # stop at n atoms, or early if the largest atom (a 7-word loop) might not fit
+        while len(self.code) < self.n and words() + 8 <= self.max_words:
             remaining = self.n - len(self.code)   # atoms left
             c = r.random()
             if c < 0.45:
@@ -152,7 +157,15 @@ class _Gen:
             elif c < 0.985:
                 self.emit(E.FENCE)
             else:
-                self.emit(r.choice([E.NOP, E.NOP, E.NOP, 0x0000_0000]))   # rare illegal
+                # rare: NOPs, or one of the faults (each stops the thread). The GPU coverage
+                # run showed the data-access and jump-target faults were never generated.
+                self.emit(r.choice([E.NOP, E.NOP, E.NOP,
+                                    0x0000_0000,              # illegal instruction
+                                    E.lw(self.rd(), 0, 64),   # data access: load from IMEM
+                                    E.sw(self.rs(), 0, 8),    # data access: store to IMEM
+                                    E.jal(0, 4096),           # jump outside IMEM
+                                    E.beq(0, 0, 2),           # taken branch, misaligned target
+                                    E.jalr(0, 0, 2)]))        # jalr to a misaligned target
 
     def resolve(self):
         """Lay out the atoms and turn symbolic branches into words. A branch `ahead` atoms
@@ -187,7 +200,7 @@ def gen_program(seed: int, n: int = 120) -> Program:
         for r in range(1, 16):
             words += E.li(r, rng.getrandbits(32))
         words += E.li(R_MMIO, MMIO_BASE) + E.li(R_BASE, DMEM_BASE)
-        g = _Gen(rng, n, base + len(words))
+        g = _Gen(rng, n, base + len(words), max_words=REGION_WORDS - len(words) - 10)
         g.body()
         words += g.resolve()
         words += [E.EBREAK] * 10           # forward jumps past the end land here
