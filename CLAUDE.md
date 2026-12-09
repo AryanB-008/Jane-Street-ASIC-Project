@@ -22,6 +22,13 @@ Tapeout, 8x4 tiles.
 - **Before ANY GitHub-related action, get the owner's explicit permission for that action**
   (this includes `git push`/`fetch`/`pull`/`remote add`, any `gh` command, and API calls).
   Permission for one action does not cover the next.
+- **Never add Claude (or any AI) as a contributor**, through git or otherwise: no
+  `Co-Authored-By` trailers, no AI attribution lines in commits or PR text, no other authors.
+  Commits are authored by the owner's own git config. (History was cleaned of such trailers
+  on 2026-12-10 before the first push; the original is in branch
+  `backup/before-removing-claude-coauthor`, local only, never push it.)
+- Remote `origin` must be git@github.com:AryanB-008/Jane-Street-ASIC-Project.git (SSH). Never
+  push anywhere else (the clone came from TinyTapeout's template repo).
 - This rule is specific to this project and does not carry over to anything else.
 
 ## Owner preferences (must follow)
