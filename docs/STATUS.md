@@ -29,7 +29,15 @@ Nix; conda's newest OpenROAD (litex-hub 2.0_12381) is too old. Options, owner to
       adding the cache's signing key).
   (b) Publish the repo to GitHub and use the tt-gds-action (the intended path anyway).
   (c) Build OpenROAD from source with conda-forge deps (1-2 h CPU, fragile).
-**Next step:** owner picks (a)/(b)/(c); meanwhile write Plan 2 (timed ports + protocols).
+**Owner chose (b), 2026-12-10:** repo git@github.com:AryanB-008/Jane-Street-ASIC-Project.git
+(SSH). History cleaned before the first push (no AI co-author lines; TT template commit folded
+into the first commit, template credited in README). Top module renamed to
+`tt_um_metronome_protocol_emu` (team-neutral, owner's choice). `main` pushed with permission.
+Every further GitHub action (push, reading workflow runs with gh, ...) needs the owner's
+explicit permission each time (CLAUDE.md top-priority rule).
+**Next step:** with permission, read the gds/precheck/gl_test workflow results and fix what
+the full hardening reports (SRAM power, DRC, LVS, timing); write Plan 2 meanwhile. Expect the
+fpga workflow (iCE40) to fail: an 8x4 design does not fit; the Boolean Board is the FPGA target.
 
 **Key numbers (2026-12-10):**
 - Area (Yosys, typ): logic 76k um^2 (6.2% of die); SRAMs 386k um^2 (31.5%): IMEM+DMEM
