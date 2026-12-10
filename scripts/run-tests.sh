@@ -16,6 +16,7 @@ tt_top|make -s -C test TB=tb TESTS=test
 sram|make -s -C test TB=tb_sram TESTS=test_sram
 core|make -s -C test TB=tb_core TESTS=test_core
 system|make -s -C test TB=tb TESTS=test_system WAVES=0 SIM_BUILD=sim_build/rtl_system
+models|make -s -C test TB=tb_models TESTS=test_models
 S
 )
 # Coverage-selected seeds (model/gpu_fuzz.py picks the few programs that together cover every
