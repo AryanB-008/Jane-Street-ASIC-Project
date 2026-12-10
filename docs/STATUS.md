@@ -134,6 +134,35 @@ die; two 2048x32 would be ~43%. Smoke C program: 112 B of code.
 
 ## Log
 
+### 2026-12-11 — GPU model of the timed ports; RTL/ISS open question on WAIT timeouts
+- `model/metronome/gpu_iss.py`: `BatchISS(..., ports=True, inputs=[{cycle: gpio_in}])` is a
+  second, independent implementation of the ports (Plan 2 rules + ports.py docstring + crc.py),
+  vectorised over lanes x 4 ports: FIFOs, bit timing, clock modes, START_AT/OUT_AT/LATE,
+  WAIT/EVENT_TIME, RX overflow, CRC (the rule is only in `crc_next`; reflected POLY is taken
+  pre-reflected, as crc.py now says), the pin mux with open-drain and registered pads, GPIO_IN.
+  `trace_hash` hashes pad_out_val/pad_out_oe in every cycle; 135 port coverage features.
+- `model/metronome/rgen_ports.py` (`gen_port_program`): deadlock-free random port programs
+  (one port per thread, configure only when idle and after any WAIT fired, bounded TX, RX pops
+  only of words that will arrive, every WAIT with a timeout, near START_AT/OUT_AT, CRC regs,
+  reads of every register incl. other ports and unmapped offsets, changing gpio_in).
+- `model/gpu_port_fuzz.py`: 100k programs x 6000 cycles on the GPU in 320 s (1.9 M
+  lane-cycles/s, ~3 GB; launch-bound at ~30-40 ms per step whatever the batch size, so use
+  50k-lane batches); 10000 of them on the Python ISS (CPU processes): **0 disagree** on
+  registers, PCs, status, DMEM, GPIO, every port's state and the every-cycle pad hash. All
+  135 port features hit; greedy cover picks 2 seeds -> `test/selected_port_seeds.txt` ('#'
+  line names the generator), run by the `ports_selected` suite in run-tests.sh
+  (`test_core_ports.py::test_port_random_lockstep`, seeds from `PORT_SEEDS`). The 20
+  hand-written port programs also match on CPU and CUDA (`model/tests/test_gpu_iss.py` keeps
+  a short 900-cycle version).
+- RTL: 600/600 rgen_ports programs (seeds 0..599) and the 2 selected seeds pass the port
+  lockstep (after main's 1 ns gpio_in settle fix in lockstep.py).
+- **Open question (owner/RTL): WAIT timeout when PERIOD changes while the WAIT is armed.**
+  ISS: deadline fixed at the WAIT (`n + to*P`, P at that time). RTL (`mt_port.v`
+  wait_pcnt/wait_tcnt): reloads the period counter from the current PERIOD at each period.
+  Minimal case: PERIOD=5, CFG in pin 15, WAIT fall|8<<16 (commits cycle 39), PERIOD=10,
+  read EVENT_TIME: ISS returns 79 (timed out), RTL is still waiting at cycle 83. Plan text
+  ("timeout in periods") allows both; rgen_ports avoids the case until it is decided.
+
 ### 2026-12-11 — random lockstep covers the timed ports
 - `model/metronome/rgen.py`: `gen_program(seed, n, ports=True)` adds port atoms (configure
   after an idle-wait, transfers with exact RX pops incl. overflow, START_AT, OUT_VAL/OUT_AT incl.
