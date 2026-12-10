@@ -3,7 +3,7 @@
 #   make -C formal rvfi       riscv-formal suite on the core (thread 0 vs the RISC-V spec)
 # JOBS limits parallel solvers: they need RAM, and the desktop needs some too.
 JOBS ?= $(shell ../scripts/jobs.sh 1500 1000 3)
-NAMES = isolation spi_dbg mmio
+NAMES = isolation spi_dbg mmio crc
 TASKS = $(foreach n,$(NAMES),$(n)_bmc $(n)_prove)
 
 all:
