@@ -76,3 +76,32 @@ for mode in range(4):
 async def test_port_lockstep(dut, name):
     words, inputs = PROGRAMS[name]
     await run_lockstep(dut, words, max_cycles=1500, expect_halt=False, inputs=inputs)
+
+
+# Random port programs (model/metronome/rgen_ports.py), every pad every cycle until all four
+# threads have halted. Seeds from PORT_SEEDS ("3,17,40-45"); none by default. run-tests.sh
+# passes the coverage-selected seeds of test/selected_port_seeds.txt (picked on the GPU by
+# model/gpu_port_fuzz.py; its '#' line names the generator).
+from metronome.rgen_ports import gen_port_program  # noqa: E402
+
+
+def _parse_seeds(spec):
+    seeds = []
+    for part in spec.split(","):
+        if "-" in part:
+            a, b = part.split("-")
+            seeds += range(int(a), int(b) + 1)
+        elif part.strip():
+            seeds.append(int(part))
+    return seeds
+
+
+PORT_SEEDS = _parse_seeds(os.environ.get("PORT_SEEDS", ""))
+
+
+@cocotb.test(skip=not PORT_SEEDS)
+@cocotb.parametrize(seed=PORT_SEEDS or [0])
+async def test_port_random_lockstep(dut, seed):
+    p = gen_port_program(seed)
+    await run_lockstep(dut, p.imem, p.dmem, start_mask=p.mask, start_pc=p.start_pc,
+                       inputs=p.inputs)

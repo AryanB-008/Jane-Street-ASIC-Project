@@ -29,6 +29,10 @@ i2c_400k|make -s -C test TB=tb TESTS=test_i2c WAVES=0 SIM_BUILD=sim_build/rtl_i2
 i2c_100k|make -s -C test TB=tb TESTS=test_i2c WAVES=0 SIM_BUILD=sim_build/rtl_i2c_100k COCOTB_TEST_FILTER=test_i2c_eeprom_100k
 S
 )
+# Coverage-selected random PORT programs (model/gpu_port_fuzz.py, generator rgen_ports)
+if [ -s "$REPO/test/selected_port_seeds.txt" ]; then
+  SUITES+=$'\n'"ports_selected|make -s -C test TB=tb_core TESTS=test_core_ports SIM_BUILD=sim_build/ports_sel COCOTB_TEST_FILTER=test_port_random_lockstep PORT_SEEDS=$(grep -v '^#' "$REPO/test/selected_port_seeds.txt" | paste -sd,)"
+fi
 # Coverage-selected seeds (model/gpu_fuzz.py picks the few programs that together cover every
 # behaviour seen in 100k GPU-simulated programs): cheap, high-value RTL lockstep.
 if [ -s "$REPO/test/selected_seeds.txt" ]; then
