@@ -70,3 +70,29 @@ def test_mul_div_libgcc(dummy):
               s32(ua * ub)]
     got = [s32(word(m, elf, "out", i)) for i in range(6)]
     assert got == expect
+
+
+def test_port_loopback_c():
+    """C port API on the ISS: loopback words, CRC32 of the sent bytes, a timed pulse."""
+    import zlib
+    elf = build("port_loop")
+    m = Machine()
+    im, dm, entry = load_elf(elf)
+    m.load_imem(im)
+    m.load_dmem(dm)
+    m.start_pc[0] = entry
+    m.enable(1)
+    pulse = []
+    for _ in range(20000):
+        now = m.now
+        m.step()
+        pulse.append((now, (m.pad_val >> 3) & 1))
+        if m.status[0] != 0 and len(pulse) > 2000:
+            break
+    assert m.status[0] == HALT_EBREAK
+    assert [word(m, elf, "got", i) for i in range(4)] == [0x31, 0x32, 0x33, 0x34]
+    assert word(m, elf, "crc") == zlib.crc32(b"1234")
+    assert word(m, elf, "pulse_late") == 0
+    rises = [n for (n, v), (_, pv) in zip(pulse[1:], pulse) if v and not pv]
+    falls = [n for (n, v), (_, pv) in zip(pulse[1:], pulse) if pv and not v]
+    assert len(rises) == 1 and falls and falls[-1] - rises[0] == 100

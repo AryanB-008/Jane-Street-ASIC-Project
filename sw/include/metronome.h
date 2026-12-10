@@ -52,4 +52,89 @@ static inline void mt_gpio_write(uint32_t v) { MT_GPIO_OUT = v; }
 static inline uint32_t mt_gpio_read(void) { return MT_GPIO_IN; }
 static inline void mt_gpio_set_oe(uint32_t mask) { MT_GPIO_OE = mask; }
 
+/* ------------------------------------------------------------------ timed ports
+ * Four ports (0..3) put bits on pins at exact clock cycles. C decides what and when; the
+ * hardware makes it happen on that cycle, no matter how fast the C code ran (as long as it
+ * was early). Rules: docs/superpowers/plans/2026-12-10-plan2-timed-ports.md. */
+#define MT_PORT_REG(k, off)  MT_REG(0x20001000u + 0x100u * (k) + (off))
+#define MT_PORT_CFG(k)       MT_PORT_REG(k, 0x00)
+#define MT_PORT_PERIOD(k)    MT_PORT_REG(k, 0x04)
+#define MT_PORT_WIDTH(k)     MT_PORT_REG(k, 0x08)
+#define MT_PORT_TX(k)        MT_PORT_REG(k, 0x0C)   /* store blocks while the TX FIFO is full */
+#define MT_PORT_RX(k)        MT_PORT_REG(k, 0x10)   /* load blocks while the RX FIFO is empty */
+#define MT_PORT_STATUS(k)    MT_PORT_REG(k, 0x14)
+#define MT_PORT_START_AT(k)  MT_PORT_REG(k, 0x18)
+#define MT_PORT_OUT_VAL(k)   MT_PORT_REG(k, 0x1C)
+#define MT_PORT_OUT_AT(k)    MT_PORT_REG(k, 0x20)   /* store blocks while one is pending */
+#define MT_PORT_WAIT(k)      MT_PORT_REG(k, 0x24)
+#define MT_PORT_EVENT(k)     MT_PORT_REG(k, 0x28)   /* load blocks until the WAIT fires */
+#define MT_PORT_CRC_POLY(k)  MT_PORT_REG(k, 0x40)
+#define MT_PORT_CRC_VALUE(k) MT_PORT_REG(k, 0x44)
+#define MT_PORT_CRC_CFG(k)   MT_PORT_REG(k, 0x48)
+
+#define MT_PIN_NONE 31u
+/* GPIO pin numbers: 0..6 = uo_out[0..6], 7..14 = uio[0..7], 15..19 = ui_in[3..7] (input only) */
+#define MT_PIN_UO(n)  (n)
+#define MT_PIN_UIO(n) (7u + (n))
+#define MT_PIN_UI(n)  (15u + (n) - 3u)
+
+typedef struct {
+    unsigned out_pin, in_pin, clk_pin;   /* MT_PIN_NONE if unused */
+    unsigned period;                     /* clock cycles per bit, 2..65535 */
+    unsigned width;                      /* bits per word, 1..32 */
+    unsigned lsb_first, idle_level, clk_out, cpol, cpha, open_drain;
+} mt_port_cfg_t;
+
+enum { MT_STATUS_LATE = 1u << 7, MT_STATUS_TIMEOUT = 1u << 8, MT_STATUS_RX_OVERFLOW = 1u << 9 };
+enum { MT_WAIT_LOW = 0, MT_WAIT_HIGH = 1, MT_WAIT_RISE = 2, MT_WAIT_FALL = 3 };
+
+static inline void mt_port_config(unsigned k, const mt_port_cfg_t *c) {
+    MT_PORT_PERIOD(k) = c->period;
+    MT_PORT_WIDTH(k) = c->width;
+    MT_PORT_CFG(k) = (c->out_pin & 31u) | (c->in_pin & 31u) << 5 | (c->clk_pin & 31u) << 10 |
+                     (c->lsb_first & 1u) << 15 | (c->idle_level & 1u) << 16 |
+                     (c->clk_out & 1u) << 17 | (c->cpol & 1u) << 18 | (c->cpha & 1u) << 19 |
+                     (c->open_drain & 1u) << 20 | 1u << 31;
+}
+static inline void mt_port_disable(unsigned k) { MT_PORT_CFG(k) = 0; }
+
+/* Queue a word to shift out (waits if the FIFO is full). */
+static inline void mt_port_put(unsigned k, uint32_t w) { MT_PORT_TX(k) = w; }
+/* Next received word (waits until one is there). */
+static inline uint32_t mt_port_get(unsigned k) { return MT_PORT_RX(k); }
+/* The next transfer starts exactly at cycle t. */
+static inline void mt_port_start_at(unsigned k, uint32_t t) { MT_PORT_START_AT(k) = t; }
+/* From cycle t on, the out pin rests at `level`. */
+static inline void mt_port_out_at(unsigned k, unsigned level, uint32_t t) {
+    MT_PORT_OUT_VAL(k) = level;
+    MT_PORT_OUT_AT(k) = t;
+}
+/* Wait for the in pin (MT_WAIT_*); timeout in bit periods (0 = none). Returns the exact cycle
+ * the condition (or the timeout) happened; check mt_port_timed_out() after a timeout. */
+static inline uint32_t mt_port_wait(unsigned k, unsigned cond, unsigned timeout_periods) {
+    MT_PORT_WAIT(k) = (cond & 3u) | (timeout_periods & 0xFFFFu) << 16;
+    return MT_PORT_EVENT(k);
+}
+static inline uint32_t mt_port_status(unsigned k) { return MT_PORT_STATUS(k); }
+static inline int mt_port_timed_out(unsigned k) { return (MT_PORT_STATUS(k) & MT_STATUS_TIMEOUT) != 0; }
+static inline int mt_port_late(unsigned k) { return (MT_PORT_STATUS(k) & MT_STATUS_LATE) != 0; }
+static inline void mt_port_clear_flags(unsigned k) {
+    MT_PORT_STATUS(k) = MT_STATUS_LATE | MT_STATUS_TIMEOUT | MT_STATUS_RX_OVERFLOW;
+}
+/* Busy = shifting or words queued. */
+static inline int mt_port_busy(unsigned k) {
+    uint32_t s = MT_PORT_STATUS(k);
+    return ((s >> 6) & 1u) || (s & 7u);
+}
+
+/* CRC unit of port k: fed by the bits the port shifts out (feed=1) or in (feed=2).
+ * reflected=1 for LSB-first protocols (USB, Ethernet). Final XOR is up to the caller. */
+static inline void mt_crc_config(unsigned k, unsigned width, uint32_t poly, unsigned reflected,
+                                 unsigned feed, uint32_t init) {
+    MT_PORT_CRC_CFG(k) = ((width - 1u) & 31u) | (reflected & 1u) << 5 | (feed & 3u) << 7;
+    MT_PORT_CRC_POLY(k) = poly;
+    MT_PORT_CRC_VALUE(k) = init;
+}
+static inline uint32_t mt_crc_value(unsigned k) { return MT_PORT_CRC_VALUE(k); }
+
 #endif
