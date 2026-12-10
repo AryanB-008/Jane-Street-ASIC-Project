@@ -17,10 +17,12 @@ Timing model (cycle c, NOW = n during that cycle):
   (set by CFG's idle bit and by OUT_AT).
 - Clock out: during bit i with phase p = c - t_i: CPHA=0 -> active when p >= P//2;
   CPHA=1 -> active when p < P//2. Pin level = CPOL xor active; CPOL when no transfer.
-- WAIT (write) arms a watcher from the next cycle on: every cycle it checks the in pin (level,
-  or edge against the previous cycle's level). EVENT_TIME (read) blocks while the watcher is
-  armed and has not fired; it returns NOW of the cycle that satisfied the condition (or hit the
-  timeout, flagged in STATUS[8]).
+- WAIT (write, committing in cycle n) arms a watcher that checks the in pin in every cycle from
+  n on (level, or edge against the previous cycle's level). A timeout of `to` periods fires in
+  cycle n + to*P. EVENT_TIME (read) blocks while the watcher is armed and has not fired; it
+  returns NOW of the cycle that satisfied the condition (or timed out, flagged in STATUS[8]).
+- CFG keeps only its defined bits ([20:0] and [31]); PERIOD is clamped to 2..65535 and WIDTH
+  to 1..32. Do not change PERIOD/WIDTH while a transfer is running (the RTL counts bits).
 - Blocking accesses (TX full, RX empty, OUT_AT pending, EVENT not yet) replay in the core and
   have no side effect.
 """
@@ -187,7 +189,7 @@ class Port:
             return act
         if off == CFG:
             def act():
-                self.cfg = v
+                self.cfg = v & 0x801F_FFFF
                 self.out_level = cfg_idle(v)
             return act
         if off == PERIOD: return lambda: setattr(self, "period", max(2, v & 0xFFFF))
@@ -208,7 +210,7 @@ class Port:
                 self.wait_armed, self.wait_fired = True, False
                 self.wait_cond = v & 3
                 to = (v >> 16) & 0xFFFF
-                self.wait_deadline = ((n + 1 + to * self.period) & M32) if to else None
+                self.wait_deadline = ((n + to * self.period) & M32) if to else None
                 self.timed_out = 0
             return act
         if off == CRC_POLY: return lambda: setattr(self.crc, "poly", v)

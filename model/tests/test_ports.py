@@ -30,9 +30,13 @@ def setreg(off, value, port=0, base_reg=R_PORT):
     return li(10, value) + [sw(10, base_reg, off + 0x100 * port)]
 
 
+RETIRES = []
+
+
 def run(words, cycles, inputs=None):
     """Run thread 0; returns (machine, list of (now, pad_val, pad_oe) per cycle).
     inputs: dict cycle -> gpio_in value applied from that cycle on."""
+    RETIRES.clear()
     m = Machine()
     m.load_imem(prog(li(R_PORT, BASE), words, EBREAK))
     m.enable(1)
@@ -41,7 +45,7 @@ def run(words, cycles, inputs=None):
         if inputs and m.cycle in inputs:
             m.gpio_in = inputs[m.cycle]
         now = m.now
-        m.step()
+        RETIRES.extend(m.step())
         trace.append((now, m.pad_val, m.pad_oe))
     return m, trace
 
@@ -179,9 +183,9 @@ def test_wait_timeout():
                      setreg(P.WAIT, P.WAIT_RISE | (5 << 16)), lw(5, R_PORT, P.EVENT_TIME),
                      lw(6, R_PORT, P.STATUS)), 400)
     assert (m.regs[0][6] >> 8) & 1 == 1       # timed out
-    # deadline = (cycle after the WAIT store) + 5 periods
-    wait_store_now = m.regs[0][5] - 50 - 1
-    assert wait_store_now > 0
+    # fires exactly 5 periods (50 cycles) after the WAIT store committed
+    wait_commit = next(r.cycle for r in RETIRES if r.mem_wmask and r.mem_addr == BASE + P.WAIT)
+    assert m.regs[0][5] == wait_commit + 50
 
 
 # ------------------------------------------------------------------------- pin mux
