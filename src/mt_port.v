@@ -246,8 +246,10 @@ module mt_port (
                     rxq[rx_wr] <= rx_word; rx_wr <= rx_wr + 2'd1;
                 end else rx_ovf <= 1'b1;
             end
-            if (can_start && tx_cnt != 3'd0) tx_rd <= tx_rd + 2'd1;
-            tx_cnt <= tx_cnt + {2'd0, push_tx} - {2'd0, can_start & (tx_cnt != 3'd0)};
+            // a start always consumes the FIFO head; when the FIFO was empty and a word is
+            // pushed in the same cycle, that word lands in the head slot (rd == wr when empty)
+            if (can_start) tx_rd <= tx_rd + 2'd1;
+            tx_cnt <= tx_cnt + {2'd0, push_tx} - {2'd0, can_start};
             rx_cnt <= rx_cnt - {2'd0, pop_rx} +
                       {2'd0, rx_done & (rx_cnt - {2'd0, pop_rx} != 3'd4)};
 

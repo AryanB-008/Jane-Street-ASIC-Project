@@ -8,7 +8,7 @@ ARCH    = -march=rv32e_zicsr -mabi=ilp32e
 CFLAGS  = $(ARCH) -Os -ffreestanding -nostdlib -nostartfiles -mno-relax -msmall-data-limit=0 \
           -ffunction-sections -fdata-sections -Wall -Wextra -Werror -g -Iinclude
 LDFLAGS = -T lib/link.ld -Wl,--gc-sections -Wl,--no-relax
-RT      = lib/crt0.S lib/hart.c
+RT      = lib/crt0.S $(wildcard lib/*.c)   # every driver in lib/ (unused code is dropped by --gc-sections)
 B       = build
 vpath %.c tests examples
 

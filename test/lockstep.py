@@ -69,9 +69,11 @@ def _fmt(r):
 
 
 async def run_lockstep(dut, imem, dmem=(), start_mask=1, start_pc=(0, 0, 0, 0), now0=None,
-                       max_cycles=200_000, extra_cycles=8, gpio_in=0, expect_halt=True):
+                       max_cycles=200_000, extra_cycles=8, gpio_in=0, expect_halt=True,
+                       inputs=None):
     """Run until every thread has stopped, or for max_cycles. Returns (RTL trace, ISS).
-    With expect_halt=True, still running after max_cycles is an error."""
+    With expect_halt=True, still running after max_cycles is an error.
+    inputs: {cycle: gpio_in value} applied to both RTL pins and ISS from that cycle on."""
     imem = list(imem) + [0] * (1024 - len(imem))
     dmem = list(dmem) + [0] * (1024 - len(dmem))
     cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
@@ -96,7 +98,11 @@ async def run_lockstep(dut, imem, dmem=(), start_mask=1, start_pc=(0, 0, 0, 0), 
     trace = []
     cycle = 0
     done_at = None
+    hist = []          # last cycles of (cycle, RTL pads, ISS pads) for error reports
     while cycle < max_cycles:
+        if inputs and cycle in inputs:
+            dut.gpio_in.value = inputs[cycle]
+            m.gpio_in = inputs[cycle]
         if cycle == 3:
             for h in range(4):
                 dut.u_periph.u_mmio.spc[h].value = (start_pc[h] & 0xFFC) >> 2
@@ -110,9 +116,9 @@ async def run_lockstep(dut, imem, dmem=(), start_mask=1, start_pc=(0, 0, 0, 0), 
         if cycle >= START_CYCLE:
             # every pad, every cycle: value and uio output enables (timed ports + pin mux)
             pv, po = u(dut.pad_val), u(dut.pad_oe)
+            hist = (hist + [(cycle, pv, po, m.pad_val, m.pad_oe)])[-12:]
             if (pv, po) != (m.pad_val, m.pad_oe):
-                raise LockstepError(f"pads differ at cycle {cycle}: RTL val={pv:#06x} oe={po:#04x}"
-                                    f"  ISS val={m.pad_val:#06x} oe={m.pad_oe:#04x}")
+                raise LockstepError(f"pads differ at cycle {cycle}\n" + _pad_report(dut, m, hist))
         if len(exp) > 1:
             raise LockstepError("ISS retired two instructions in one cycle")
         e = exp[0] if exp else None
@@ -135,6 +141,22 @@ async def run_lockstep(dut, imem, dmem=(), start_mask=1, start_pc=(0, 0, 0, 0), 
 
     compare_state(dut, m)
     return trace, m
+
+
+def _pad_report(dut, m, hist):
+    lines = ["  cycle   RTL val/oe     ISS val/oe"]
+    lines += [f"  {c:6d}  {rv:#07x}/{ro:#04x}  {iv:#07x}/{io:#04x}" for c, rv, ro, iv, io in hist]
+    for k in range(4):
+        try:
+            p = dut.u_periph.u_ports.g_port[k].u_port
+            ip = m.ports.ports[k]
+            lines.append(f"  port{k} RTL busy={u(p.busy)} phase={u(p.phase)} bit={u(p.bitcnt)} "
+                         f"tx={u(p.tx_cnt)} rx={u(p.rx_cnt)} lvl={u(p.out_level)} cfg={u(p.cfg):#x}"
+                         f" | ISS busy={int(ip.busy)} tx={len(ip.txq)} rx={len(ip.rxq)} "
+                         f"lvl={ip.out_level} cfg={ip.cfg:#x}")
+        except Exception as e:  # noqa: BLE001
+            lines.append(f"  port{k}: {e}")
+    return "\n".join(lines)
 
 
 def compare_state(dut, m):
