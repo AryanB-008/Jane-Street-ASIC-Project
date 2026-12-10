@@ -27,6 +27,8 @@ Timing model (cycle c, NOW = n during that cycle):
   have no side effect.
 """
 
+from .crc import Crc     # same one-cycle rules as src/mt_crc.v
+
 M32 = 0xFFFF_FFFF
 NPORTS = 4
 PORT_BASE = 0x2000_1000
@@ -66,36 +68,6 @@ class Replay(Exception):
     """The access cannot complete this cycle; the core replays it."""
 
 
-class Crc:
-    """CRC unit (same rules as src/mt_crc.v; the standalone reference is model/metronome/crc.py).
-    Normal: fb = v[w-1]^bit; v = (v<<1) ^ (fb ? poly : 0). Reflected: fb = v[0]^bit;
-    v = (v>>1) ^ (fb ? reverse_w(poly) : 0). Masked to w bits."""
-
-    def __init__(self):
-        self.cfg = 0
-        self.poly = 0
-        self.value = 0
-
-    @property
-    def width(self):
-        return (self.cfg & 31) + 1
-
-    @property
-    def feed(self):
-        return (self.cfg >> 7) & 3
-
-    def bit(self, b):
-        w = self.width
-        mask = (1 << w) - 1
-        if (self.cfg >> 5) & 1:
-            rpoly = int(format(self.poly & mask, f"0{w}b")[::-1], 2)
-            fb = (self.value & 1) ^ b
-            self.value = ((self.value >> 1) ^ (rpoly if fb else 0)) & mask
-        else:
-            fb = ((self.value >> (w - 1)) & 1) ^ b
-            self.value = ((self.value << 1) ^ (self.poly if fb else 0)) & mask
-
-
 class Port:
     def __init__(self, k):
         self.k = k
@@ -126,6 +98,7 @@ class Port:
         self.word = 0
         self.rxword = 0
         self.crc = Crc()
+        self.crc_w = {}            # CRC register writes of this cycle, applied in tick()
 
     # ---- derived outputs for the current cycle --------------------------------------------
     def _bit_index(self, n):
@@ -213,9 +186,9 @@ class Port:
                 self.wait_deadline = ((n + to * self.period) & M32) if to else None
                 self.timed_out = 0
             return act
-        if off == CRC_POLY: return lambda: setattr(self.crc, "poly", v)
-        if off == CRC_VALUE: return lambda: setattr(self.crc, "value", v & ((1 << self.crc.width) - 1))
-        if off == CRC_CFG: return lambda: setattr(self.crc, "cfg", v & 0x1FF)
+        if off == CRC_POLY: return lambda: self.crc_w.__setitem__("poly", v)
+        if off == CRC_VALUE: return lambda: self.crc_w.__setitem__("value", v)
+        if off == CRC_CFG: return lambda: self.crc_w.__setitem__("cfg", v)
         return lambda: None
 
     # ---- end of cycle n: compute the state for cycle n+1 -------------------------------------
@@ -233,17 +206,18 @@ class Port:
                 self.wait_fired, self.event_time, self.timed_out = True, n, 1
         self.prev_in = pin_in
         # shifter: sample / feed CRC / end of transfer during cycle n
+        crc_bit = None
         if self.busy:
             off = (n - self.t0) & M32
             i, p = off // self.period, off % self.period
             pos = i if cfg_lsb_first(self.cfg) else self.width - 1 - i
             if p == 0 and self.crc.feed == 1:
-                self.crc.bit((self.word >> pos) & 1)
+                crc_bit = (self.word >> pos) & 1
             if p == self.period // 2:
                 if cfg_in_pin(self.cfg) != PIN_NONE:
                     self.rxword |= pin_in << pos
                 if self.crc.feed == 2:
-                    self.crc.bit(pin_in)
+                    crc_bit = pin_in
                 if i == self.width - 1 and cfg_in_pin(self.cfg) != PIN_NONE:
                     if len(self.rxq) < FIFO_DEPTH:
                         self.rxq.append(self.rxword)
@@ -251,6 +225,10 @@ class Port:
                         self.rx_overflow = 1
             if off == self.width * self.period - 1:
                 self.busy = False
+        # CRC: this cycle's register writes and fed bit, by the RTL's one-cycle rules
+        self.crc.cycle(cfg=self.crc_w.get("cfg"), poly=self.crc_w.get("poly"),
+                       value=self.crc_w.get("value"), bit=crc_bit)
+        self.crc_w = {}
         # start of a transfer at n+1
         if not self.busy and self.txq and cfg_enable(self.cfg):
             go = (not self.start_armed) or _reached((n + 1) & M32, self.start_time)

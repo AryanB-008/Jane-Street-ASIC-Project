@@ -222,9 +222,7 @@ def test_crc_fed_by_tx_bits_matches_reference():
                  [x for b in msg for x in setreg(P.TX, b)], setreg(P.TX, 0),
                  lw(5, R_PORT, P.STATUS))
     m, tr = run(words, 600)
-    ref = P.Crc()
-    ref.cfg, ref.poly, ref.value = 31 | (1 << 5) | (1 << 7), 0x04C11DB7, 0xFFFFFFFF
-    for b in msg + [0]:
-        for i in range(8):
-            ref.bit((b >> i) & 1)
-    assert m.ports.ports[0].crc.value == ref.value
+    from metronome.crc import crc_bits, bytes_to_bits
+    ref = crc_bits(bytes_to_bits(bytes(msg + [0]), lsb_first=True), 32, 0x04C11DB7,
+                   init=0xFFFFFFFF, reflected=True)
+    assert m.ports.ports[0].crc.value == ref
