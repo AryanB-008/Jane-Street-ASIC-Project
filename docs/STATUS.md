@@ -3,25 +3,33 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## Current state (2026-12-10, end of session 2)
+## Current state (2026-12-10, session 3)
 
-**START OF NEXT SESSION — ask the owner first, before doing anything (owner's instruction):**
-1. Permission to read this repo's GitHub Actions results (read-only: `gh run list`,
-   `gh run view`, `gh run download` on AryanB-008/Jane-Street-ASIC-Project). The first gds
-   run (chip build + precheck + gate-level test) was started by the push on 2026-12-10.
-2. Approval of Plan 2 (`docs/superpowers/plans/2026-12-10-plan2-timed-ports.md`, draft).
-3. Permission to push the local commits that are ahead of origin/main (STATUS + Plan 2).
-Every GitHub action needs the owner's explicit permission each time (CLAUDE.md rule).
+**Owner permissions this session:** read-only GitHub Actions results (public REST API via curl;
+gh is not installed), Plan 2 approved, pushes of main when asked (each push asked separately).
+The owner downloads CI artifacts in the browser when logs are needed (zip in ~/Downloads).
 
-**Where things are:** Plan 1 complete (Tasks 1-8) except the full chip build, which now runs on
-GitHub Actions (owner chose GitHub over a local nix-portable/OpenROAD build). Plan 2 written,
-not approved, not started.
+**Done this session:**
+- CI test workflow fixed (test/results.xml). First GitHub chip build failed the power-grid
+  connectivity check (PSM-0069) at the IR-drop step with the 2P register-file macros; the routed
+  DEF from the artifact passes the older local OpenROAD's check. Register file switched back to
+  flip-flops (USE_SRAM=0), config has only the two 1P macros. Pushed; CI result pending.
+- Plan 2 Tasks 1, 2, 3, 7 done: sigrok-cli + decode library (agent), ISS timed ports
+  (model/metronome/ports.py), C port API, CRC unit (agent: src/mt_crc.v, model/metronome/crc.py,
+  formal), port RTL (mt_port, mt_ports, mt_pinmux, mt_periph shared by mt_top and the lockstep
+  bench), device models (agent: test/models UART/SPI flash/I2C EEPROM), port lockstep (20
+  programs, every pad every cycle). Pads are registered (pins change 1 cycle after the internal
+  time).
+- Agents running (worktrees under .claude/worktrees, merge their branches when done): D random
+  port programs, E port formal proofs, F UART+SPI drivers, G I2C driver, H coverage + mutation.
+  Next GPU job (owner wants the idle GPU used to cut CPU load): extend model/metronome/gpu_iss.py
+  with the port rules (independent second port model), cross-check against ports.py on 100k
+  port programs, pick coverage seeds for the RTL port-random lockstep (after D's generator).
 
-**Repo/GitHub:** origin = git@github.com:AryanB-008/Jane-Street-ASIC-Project.git (SSH). History
-was cleaned before the first push (no AI co-author lines; TT template commit folded into the
-first commit; template credited in README). Local-only backup branches
-`backup/before-removing-claude-coauthor`, `backup/before-folding-template`: never push them.
-Top module `tt_um_metronome_protocol_emu`. `info.yaml` author is a placeholder for the owner.
+**Open problems:** area 67.1% of die with 4 ports (logic 44.2%: four mt_port ~53k um^2 each,
+four CRCs ~11k each; flop register file 194k); slow-corner timing -1.97 ns at 60 MHz
+pre-layout (typ corner fine). Levers: 2P SRAM register file again (-89k) if its power issue is
+understood; FIFO depth 4 -> 2 (~-40k, after the agents finish); CRC poly reversal; share now+1.
 
 **Key numbers (2026-12-10):**
 - Area (Yosys, typ): logic 76k um^2 (6.2% of die); SRAMs 386k um^2 (31.5%): IMEM+DMEM

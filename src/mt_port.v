@@ -105,7 +105,8 @@ module mt_port (
     end
 
     // ------------------------------------------------------------------ outputs
-    wire msb_bit = sh_tx[31];
+    wire [4:0] wm1   = width[4:0] - 5'd1;               // width-1 (width 32 -> 31)
+    wire msb_bit = sh_tx[wm1];                            // MSB-first: word is not pre-shifted
     assign data_out = busy ? (lsb_first ? sh_tx[0] : msb_bit) : out_level;
     wire clk_active = cpha ? (phase < half) : (phase >= half);
     assign clk_out  = busy ? (cpol ^ clk_active) : cpol;
@@ -114,7 +115,6 @@ module mt_port (
     // view of "this cycle" for the shifter, using registers + this cycle's writes)
     wire        n_cfg_w = wr & woff == R_CFG;
     wire        en_n    = n_cfg_w ? wdata[31] : cfg[31];   // enable after this cycle's write
-    wire        lsb_n   = n_cfg_w ? wdata[15] : cfg[15];
     wire [31:0] now1    = now + 32'd1;
 
     // sample / feed / end of transfer during this cycle
@@ -140,9 +140,7 @@ module mt_port (
     wire        can_start   = (~busy | xfer_end) & tx_any_n & en_n &
                               (~armed_n | start_reach);
 
-    // MSB-first words are left-aligned in the shift register
-    wire [4:0]  sh_amt  = 5'd0 - width[4:0];             // 32 - width (width 32 -> 0)
-    wire [31:0] load_tx = lsb_n ? tx_head : (tx_head << sh_amt);
+    wire [31:0] load_tx = tx_head;
 
     // watcher (state after this cycle's WAIT write)
     wire        wait_w   = wr & woff == R_WAIT;
@@ -164,9 +162,13 @@ module mt_port (
     /* verilator lint_on UNUSEDSIGNAL */
 
     // RX word as it would be completed this cycle
-    wire [31:0] sh_rx_n  = lsb_first ? {pin_in, sh_rx[31:1]} : {sh_rx[30:0], pin_in};
-    wire [4:0]  rx_amt   = 5'd0 - width[4:0];
-    wire [31:0] rx_word  = lsb_first ? (sh_rx_n >> rx_amt) : sh_rx_n;
+    // LSB-first: shift right and insert the sample at bit width-1, so after `width` samples
+    // the word sits in the low bits; MSB-first: shift left, insert at bit 0.
+    wire [31:0] ins_top  = {31'd0, pin_in} << wm1;
+    wire [31:0] keep_lo  = ~(32'hFFFF_FFFF << wm1);       // bits below width-1
+    wire [31:0] sh_rx_n  = lsb_first ? (((sh_rx >> 1) & keep_lo) | ins_top)
+                                     : {sh_rx[30:0], pin_in};
+    wire [31:0] rx_word  = sh_rx_n;
 
     always @(posedge clk) begin
         if (!rst_n) begin
