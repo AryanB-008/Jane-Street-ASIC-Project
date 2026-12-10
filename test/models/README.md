@@ -1,0 +1,79 @@
+# Far-end device models
+
+cocotb models of the devices the chip's C protocol drivers talk to. They do not depend on the
+chip: each takes signal handles and runs as background coroutines. Self-tests:
+`make -C test TB=tb_models TESTS=test_models` (bench `test/tb_models.v`, tests
+`test/test_models.py`; groups `COCOTB_TEST_FILTER=test_uart|test_spi|test_i2c`).
+
+**Pins** (`pins.py`). A pin is a whole 1-bit handle (`dut.spi_sck`) or one bit of a vector,
+`(dut.uo_out, 3)` (bit 3 counted from the LSB of a `[N-1:0]` vector), so models plug
+straight into `uo_out`, `uio_out`, `uio_oe` and `ui_in`. Bit writes go through a shadow copy
+of the vector, so several models can drive different bits of `ui_in` at once. If a test also
+writes such a vector directly, write it only before any model writes its bits.
+
+## UART: `uart.py`
+`UartDevice(dut_clk, rx_from_chip, tx_to_chip, period_cycles, bits=8, parity=None,
+stop_bits=1, echo=False)`; `start()`, `send(data)`, `recv(n, timeout_ns)`, `frames`,
+`errors`, `glitches`.
+- 5 to 9 data bits, LSB first; parity `None`, `"even"`, `"odd"`; 1 or 2 stop bits; idle high.
+- Timing is in rising edges of `dut_clk`. Receive: after a high-to-low change the start bit
+  is sampled `period_cycles // 2` rising edges later (high again: dropped as a glitch), then
+  every bit exactly `period_cycles` edges after the previous one. A rising edge samples the
+  level just before it, so a pin that changes on the rising edge of cycle `t0 + i*P` is
+  sampled at `t0 + i*P + P//2` (the chip's own receive rule). A low stop bit is a framing
+  error (then it waits for the line to go high); a wrong parity bit is a parity error.
+- Send: each bit lasts exactly `period_cycles` cycles, level changes right after a rising
+  edge, no gap between bytes. `send(..., period_cycles=N)` sends at another rate and
+  `bad_stop=True` sends a low stop bit, for error tests.
+- Echo: each byte received without error is sent back, queued behind other sends.
+- The self-test shows mid-bit sampling tolerates a sender 4% off and rejects 12% off.
+
+## SPI NOR flash: `spi_flash.py`
+`SpiFlash(sck, cs_n, mosi, miso, mode=0, size=4096, jedec_id=None, program_ns=2000,
+erase_ns=5000, miso_idle="z")`; `mem` (bytearray, starts all 0xFF), `status`, `errors`, `log`.
+- Commands: `0x9F` JEDEC ID, `0x03` read (24-bit address, wraps at the end of memory),
+  `0x06` / `0x04` write enable / disable, `0x05` status (bit 0 WIP, bit 1 WEL, repeated and
+  refreshed every byte), `0x02` page program (needs WEL; the address wraps inside the
+  256-byte page; of more than 256 bytes the last 256 count; bits only go 1 to 0, like NOR),
+  `0x20` 4 KB sector erase (needs WEL). Addresses are taken modulo `size`.
+- JEDEC ID: **0x4D 0x40 0x0C** for 4 KB (0x4D = "M" for Metronome, an invented maker
+  code; 0x40 memory type; last byte log2(size)), then 0xFF.
+- Program / erase run when CS# rises (only on a byte boundary, else the command is dropped
+  and noted in `errors`); memory changes at once, then WIP stays set for `program_ns` /
+  `erase_ns` of simulated time; WIP and WEL clear together. While WIP is set every command
+  but `0x05` is ignored.
+- No clock of its own: reacts to SCK / CS# edges, so any SCK rate works. MOSI is sampled on
+  the rising SCK edge in modes 0 and 3, falling in modes 1 and 2; MISO changes on the other
+  edge with zero delay; with CPHA = 0 the first bit appears when CS# falls. MISO is
+  `miso_idle` ('z' by default, or a fixed 0/1) while CS# is high and during command, address
+  and unknown-command bytes. SCK not at the CPOL level when CS# falls is noted in `errors`.
+
+## I2C EEPROM and bus: `i2c_eeprom.py`
+`I2cBus(sda, scl)` resolves open-drain lines: each line is 0 if any driver pulls low, else 1
+(pull-up), and the result is written to every pin listed for that line (bench wires, the
+chip's `ui_in` bits). Drivers: `add_sda(drive_low=pin)` (1 = pull low) or
+`add_sda(out=pin, oe=pin)` (a chip pad: pulls low when oe = 1 and out = 0). A pad with
+oe = 1 and out = 1 drives a hard 1: recorded in `violations`. x/z enables count as released
+(counted in `unknown`). The resolved value is written one delta step after a driver changes.
+
+`I2cEeprom(scl, sda_in, sda_drive, addr=0x50, size=256, page=8, write_ns=1000,
+scl_drive=None, stretch_ns=0)`; `mem`, `ptr`, `busy`, `writes`, `nacked_addr`, `starts`, `stops`.
+- 24C02 behaviour: byte write and page write (8-byte pages; the low 3 address bits roll over
+  inside the page), current-address read, random read (repeated START), sequential read
+  (until the controller NACKs; the pointer wraps at the end of memory). The write happens at
+  STOP; a repeated START instead aborts it. After the write the part NACKs its address for
+  `write_ns` (acknowledge polling). Other addresses are NACKed and the bus is ignored until
+  the next START.
+- Timing: bits are sampled on SCL rising edges; SDA changes in the same time step as SCL
+  falling (zero hold time and output delay); no minimum bus timing is checked, so 100 kHz,
+  400 kHz or any rate works.
+- Clock stretching (off by default): with `scl_drive` and `stretch_ns` > 0, SCL is held low
+  for `stretch_ns` after the falling edge that ends each ACK bit (also add `scl_drive` to the
+  bus with `add_scl`).
+
+## Limitations
+- No setup/hold/timing-violation checks on any protocol; the models accept any speed.
+- SPI: single I/O only (no dual/quad, fast read 0x0B, block erase, chip erase, power-down).
+- I2C: 8-bit word address only (24C01/02 sizes), no 10-bit addressing, no general call;
+  arbitration between several controllers is not modelled.
+- UART: no break detection, no flow control.
