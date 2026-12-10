@@ -36,7 +36,7 @@ four ports usable at once from four threads.
 | 0x28 | EVENT_TIME | R | cycle at which the last WAIT condition (or timeout) happened; STATUS[8] says which |
 | 0x40 | CRC_POLY | RW | polynomial (normal form) |
 | 0x44 | CRC_VALUE | RW | running CRC; write = init |
-| 0x48 | CRC_CFG | RW | [4:0] width−1, [5] reflect in, [6] reflect out, [8:7] feed: 0 off, 1 TX bits, 2 RX bits |
+| 0x48 | CRC_CFG | RW | [4:0] width−1, [5] reflected (LSB-first LFSR, for CRC5/16-USB, CRC32), [8:7] feed: 0 off, 1 TX bits, 2 RX bits. Final XOR is done in C |
 
 **Time rule:** a command for time T acts on the first cycle c with `(int32)(c − T) >= 0`. If T
 is already past when the store commits, it acts on the next cycle and sets **LATE**.
