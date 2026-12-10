@@ -19,7 +19,10 @@ tests pass) and merge into main, or continue the task there:
 - agent-a3f6eb9a37c90835d — D: random port programs (rgen ports=True) + RTL port-random lockstep.
 - agent-a03027ef0e50f9236 — E: formal properties for mt_port/mt_pinmux (Plan 2 Task 9).
 - agent-a3703b2832dd16f56 — F: UART + SPI C drivers, examples, full-chip tests with device
-  models + sigrok (Plan 2 Tasks 4, 5).
+  models + sigrok (Plan 2 Tasks 4, 5). WIP commit 27c77da: drivers + examples done, 30 ISS
+  tests pass, UART echo 7/7 on chip; still to re-run: SPI "no gaps" check (relaxed to READ data),
+  uart_hello 7E1 P=23, test_uart_tx, test_uart_rx. Proposes WAIT[2] "start on event" (hardware
+  START_AT at event+P) and a STATUS bit "WAIT armed, not fired".
 - agent-a822426bb26536412 — H: Verilator coverage + mcy mutation testing (Plan 2 Task 10).
 - agent-a92b194e568297235 — I: GPU port model in gpu_iss.py, cross-check vs ports.py, port
   coverage seeds (owner wants the GPU used to cut CPU load).
