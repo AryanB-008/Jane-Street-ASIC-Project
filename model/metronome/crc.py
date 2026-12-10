@@ -3,15 +3,16 @@
 Registers (each write takes effect at the end of the cycle):
   cfg    [4:0] width-1 (w = 1..32), [5] reflected (LSB-first), [8:7] feed select
          (0 off, 1 TX, 2 RX; only stored). Bit 6 is reserved and reads as 0.
-  poly   polynomial in normal form, without the x^w term
+  poly   polynomial without the x^w term: normal form in normal mode; in reflected mode it is
+         already bit-reversed over w bits (0xEDB88320 for CRC-32), the hardware does not
+         reverse it (the C API mt_crc_config does, from the normal form)
   value  running CRC (write = init), always read masked to the current w. The register is
          masked to w when written or stepped; a CFG write alone does not touch it, so after
          widening, bits left from before can show again: software writes VALUE after CFG.
 
 One message bit:
   normal:    fb = value[w-1] ^ bit; value' = ((value << 1) ^ (fb ? poly : 0)) & mask(w)
-  reflected: fb = value[0] ^ bit;   value' = ((value >> 1) ^ (fb ? rpoly : 0)) & mask(w)
-             rpoly = poly bit-reversed over w bits
+  reflected: fb = value[0] ^ bit;   value' = ((value >> 1) ^ (fb ? poly : 0)) & mask(w)
 The final XOR (and any output reflection) is done by software.
 """
 from dataclasses import dataclass
@@ -69,7 +70,7 @@ class Crc:
         w, v = self.width, self.value
         if self.reflected:
             fb = (v ^ bit) & 1
-            n = (v >> 1) ^ (reflect(self.poly, w) if fb else 0)
+            n = (v >> 1) ^ (self.poly if fb else 0)
         else:
             fb = (v >> (w - 1) ^ bit) & 1
             n = (v << 1) ^ (self.poly if fb else 0)
@@ -96,7 +97,8 @@ class Crc:
 
 def crc_bits(bits, width, poly, init=0, reflected=False):
     """Run a whole bit sequence (in transmission order) through a fresh unit; returns the
-    register value before the final XOR."""
+    register value before the final XOR. poly is the POLY register value: normal form, or
+    already reflected over width bits when reflected (see poly_reg)."""
     c = Crc()
     c.write_cfg((width - 1) | (int(reflected) << 5))
     c.write_poly(poly)
@@ -104,6 +106,11 @@ def crc_bits(bits, width, poly, init=0, reflected=False):
     for b in bits:
         c.feed_bit(b)
     return c.value
+
+
+def poly_reg(poly, width, reflected):
+    """POLY register value for a normal-form polynomial (what mt_crc_config writes)."""
+    return reflect(poly, width) if reflected else poly & mask(width)
 
 
 def bytes_to_bits(data, lsb_first):
@@ -122,7 +129,7 @@ class CrcSpec:
     use, so the result is value ^ xorout."""
     name: str
     width: int
-    poly: int             # normal form
+    poly: int             # normal form (as published)
     init: int             # register init as written to VALUE (reflected form if reflected)
     reflected: bool
     xorout: int
@@ -131,11 +138,15 @@ class CrcSpec:
     def cfg(self):
         return (self.width - 1) | (int(self.reflected) << 5)
 
+    def poly_reg(self):
+        """Value for the POLY register (reflected over w bits for reflected CRCs)."""
+        return poly_reg(self.poly, self.width, self.reflected)
+
     def bits(self, data):
         return bytes_to_bits(data, lsb_first=self.reflected)
 
     def compute(self, data):
-        return crc_bits(self.bits(data), self.width, self.poly, self.init,
+        return crc_bits(self.bits(data), self.width, self.poly_reg(), self.init,
                         self.reflected) ^ self.xorout
 
 

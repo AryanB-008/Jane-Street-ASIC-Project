@@ -3,12 +3,14 @@
 // Registers (writes take effect at the end of the cycle):
 //   cfg   [4:0] width-1 (w = 1..32), [5] reflected (LSB-first), [8:7] feed select
 //         (0 off, 1 TX, 2 RX; only stored here, the port uses it). Bit 6 reads as 0.
-//   poly  polynomial in normal form, without the x^w term (bits at and above w are ignored)
+//   poly  polynomial without the x^w term (bits at and above w are ignored). Normal mode:
+//         normal form (e.g. 0x04C11DB7 for CRC-32). Reflected mode: already bit-reversed over
+//         w bits by software (e.g. 0xEDB88320 for CRC-32, 0xA001 for CRC-16/USB); the
+//         hardware has no reversal network (mt_crc_config in sw/include/metronome.h does it)
 //   value running CRC; a write initializes it
 // Update for one bit, with mask = (1 << w) - 1:
 //   normal:    fb = value[w-1] ^ bit; value' = ((value << 1) ^ (fb ? poly  : 0)) & mask
-//   reflected: fb = value[0]   ^ bit; value' = ((value >> 1) ^ (fb ? rpoly : 0)) & mask
-//              rpoly = poly bit-reversed over w bits
+//   reflected: fb = value[0]   ^ bit; value' = ((value >> 1) ^ (fb ? poly  : 0)) & mask
 // A VALUE write in the same cycle as a bit wins over the bit. VALUE is always seen masked to
 // the current width: the register is masked when written or stepped, and the output is masked
 // again so that narrowing the width never shows stale high bits. A CFG write alone does not
@@ -47,20 +49,13 @@ module mt_crc (
         wmask = 32'hFFFF_FFFF >> ~m1;          // ~m1 = 31 - (w-1)
     endfunction
 
-    function [31:0] rev32(input [31:0] x);
-        integer i;
-        for (i = 0; i < 32; i = i + 1) rev32[i] = x[31 - i];
-    endfunction
-
     wire [31:0] mask  = wmask(wm1);
     wire [31:0] cur   = val_r & mask;
     assign value = cur;
 
     wire        top   = cur[wm1];                          // value[w-1]
     wire        fb    = (refl ? cur[0] : top) ^ bit_in;
-    wire [31:0] rpoly = rev32(poly_r) >> ~wm1;             // poly reversed over w bits
-    wire [31:0] nxt   = refl ? ((cur >> 1) ^ (fb ? rpoly : 32'd0))
-                             : ((cur << 1) ^ (fb ? poly_r : 32'd0));
+    wire [31:0] nxt   = (refl ? (cur >> 1) : (cur << 1)) ^ (fb ? poly_r : 32'd0);
 
     always @(posedge clk) begin
         if (!rst_n) begin
@@ -84,31 +79,34 @@ module mt_crc (
 `ifdef FORMAL
     // ---------------------------------------------------------------- formal properties
     // (formal/crc.sby) Not synthesized. A reference CRC written differently: the generator
-    // as a 33-bit polynomial G (x^w term included) and a per-bit loop, for every width.
+    // as a 33-bit polynomial (x^w / x^0 term included), XOR before the shift in reflected
+    // mode, and a per-bit loop, for every width.
     reg f_past;
     initial f_past = 1'b0;
     always @(posedge clk) f_past <= 1'b1;
     initial assume (!rst_n);
 
     // Next value for one message bit, computed bit by bit.
-    //   normal:    t = value*x (33 bits); if (t[w] ^ bit) t ^= G;            result = t[w-1:0]
-    //   reflected: g = G mirrored over w+1 bits (g[0] = 1, g[k] = poly[w-k]);
+    //   normal:    G = x^w + poly (33 bits, G[w] = 1);
+    //              t = value*x; if (t[w] ^ bit) t ^= G;                     result = t[w-1:0]
+    //   reflected: poly is the generator already mirrored over w bits, so the mirrored
+    //              (w+1)-bit generator is g = {poly, 1} (g[0] = 1, g[k] = poly[k-1]);
     //              t = value; if (t[0] ^ bit) t ^= g; result = t >> 1      (bit 0 drops out)
     function [31:0] f_step(input [31:0] v, input [31:0] p, input [4:0] m1, input r,
                            input b);
         reg [32:0] g, t, gr;
         reg        f;
-        integer    k, j, w;
+        integer    k, w;
         begin
             w = m1 + 1;
             g = 33'd0;
             for (k = 0; k < 33; k = k + 1)
                 if (k < w)       g[k] = p[k];
                 else if (k == w) g[k] = 1'b1;
-            gr = 33'd0;                                // gr[k] = g[w-k], constant indices only
-            for (k = 0; k < 33; k = k + 1)
-                for (j = 0; j < 33; j = j + 1)
-                    if (j + k == w) gr[k] = g[j];
+            gr = 33'd0;                                // constant indices only
+            gr[0] = 1'b1;
+            for (k = 1; k < 33; k = k + 1)
+                if (k <= w) gr[k] = p[k - 1];
             t = 33'd0;
             for (k = 0; k < 32; k = k + 1)
                 if (k < w) t[k] = v[k];

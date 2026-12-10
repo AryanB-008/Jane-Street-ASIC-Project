@@ -3,25 +3,109 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## Current state (2026-12-10, end of session 2)
+## Current state (2026-12-10, end of session 3)
 
-**START OF NEXT SESSION — ask the owner first, before doing anything (owner's instruction):**
-1. Permission to read this repo's GitHub Actions results (read-only: `gh run list`,
-   `gh run view`, `gh run download` on AryanB-008/Jane-Street-ASIC-Project). The first gds
-   run (chip build + precheck + gate-level test) was started by the push on 2026-12-10.
-2. Approval of Plan 2 (`docs/superpowers/plans/2026-12-10-plan2-timed-ports.md`, draft).
-3. Permission to push the local commits that are ahead of origin/main (STATUS + Plan 2).
-Every GitHub action needs the owner's explicit permission each time (CLAUDE.md rule).
+**START OF NEXT SESSION — ask the owner first (owner's rule: every GitHub action needs explicit
+permission each time):**
+1. Permission to push the local commits on main (ahead of origin/main).
+2. Permission to read this repo's GitHub Actions results again (read-only; gh is not installed,
+   the public REST API via curl works for statuses; the owner downloads GDS_logs zips).
+Then resume the unfinished agent work below (it is all local, nothing GitHub-related).
 
-**Where things are:** Plan 1 complete (Tasks 1-8) except the full chip build, which now runs on
-GitHub Actions (owner chose GitHub over a local nix-portable/OpenROAD build). Plan 2 written,
-not approved, not started.
+**Unfinished agent work (git worktrees under .claude/worktrees/, branch worktree-agent-<id>).**
+Each was told to make a "WIP:" commit before the session ended; if a worktree still has
+uncommitted files, they are the agent's latest work. Review each branch (no attribution lines,
+tests pass) and merge into main, or continue the task there:
+- agent-a3f6eb9a37c90835d — D: random port programs (rgen ports=True) + RTL port-random lockstep.
+  WIP 75945cd: 6000/6000 new port-random seeds pass in RTL lockstep (+14 earlier failures were a
+  harness race, fixed with a 1 ns wait after input changes in lockstep.py). No RTL/ISS mismatch.
+  To do: re-run core/ports/default-random/model suites after the lockstep.py change, then merge.
+- agent-a03027ef0e50f9236 — E: formal properties for mt_port/mt_pinmux (Plan 2 Task 9).
+  WIP d3e86d6: pinmux done (bmc/prove/cover, 4 injected bugs caught); mt_port prove passes (yices
+  k-ind depth 6), 21 covers reached, BMC to 10. To do: bmc depth 40 -> ~24, prove with all
+  engines, bug injection (its script was in /tmp and may be gone), make -C formal, merge.
+  Rule gaps found (no RTL bug): PERIOD written during a timed WAIT shifts the RTL timeout (ISS
+  fixes it at commit) - document or latch the period; OUT_AT with T = NOW-(2^31-1) sets LATE but
+  waits 2^31 cycles (both RTL and ISS).
+- agent-a3703b2832dd16f56 — F: UART + SPI C drivers, examples, full-chip tests with device
+  models + sigrok (Plan 2 Tasks 4, 5). WIP commit 27c77da: drivers + examples done, 30 ISS
+  tests pass, UART echo 7/7 on chip; still to re-run: SPI "no gaps" check (relaxed to READ data),
+  uart_hello 7E1 P=23, test_uart_tx, test_uart_rx. Proposes WAIT[2] "start on event" (hardware
+  START_AT at event+P) and a STATUS bit "WAIT armed, not fired".
+- agent-a822426bb26536412 — H: Verilator coverage + mcy mutation testing (Plan 2 Task 10).
+  5c1ea05 scripts/coverage.sh: line 96.7%, toggle 76.3%, expr 93.6% (mt_port 88% line, pinmux 42%
+  toggle). Gaps: lockstep stops 8 cycles after the last ebreak so late START_AT waveforms are
+  never compared (extend extra_cycles / run until ports idle); ports 2/3 unused in directed tests;
+  RX overflow, STATUS W1C, WAIT high, PERIOD>=1024 untested. WIP 01248b1 scripts/mutation.sh
+  (mcy): equivalence check needs the zero_init fix; full 300-mutant runs not done.
+- I: GPU port model — NOTE branch `gpu-ports`, worktree .claude/worktrees/gpu-ports (WIP 6badd51).
+  Independent port model in gpu_iss.py (ports=True), rgen_ports.py, gpu_port_fuzz.py: 20 hand
+  programs + 200 random match the Python ISS (regs, status, port state, per-cycle pad hash).
+  Also made the GPU model replay blocking accesses before the jump-target fault check, as iss.py
+  does. To do: 100k run (`tools/venv/bin/python model/gpu_port_fuzz.py --seeds 100000 --batch
+  50000 --check 10000`, ~10 min, ~2 GB GPU) -> test/selected_port_seeds.txt; speed up
+  test_gpu_iss.py (now ~2.5 min, CPU-device case too big); merge.
+- agent-a0fb72afaae41f93c — K: WIP 177caca. CI area breakdown: LibreLane SYNTH_STRATEGY
+  "DELAY 4" adds ~11.5k buffers (~94k um^2; try an "AREA x" strategy); one tie-hi cell per flop
+  (~38k; every flop is dfrbpq with reset tied high - wiring real resets would remove them); hold
+  buffers ~94k (no setup violations; most flops miss hold by ~0.035 ns because 0.25 ns clock
+  uncertainty + 0.1 margin at the fast corner; SRAM data inputs -0.705 ns) -> lower hold
+  margin/uncertainty. Local OpenROAD half of scripts/place-estimate.sh not written yet. Original
+  task: scripts/place-estimate.sh (local OpenROAD placement/utilization
+  estimate calibrated on gds #3) and an option table (FIFO depth 2, 50 MHz, 3 ports, 2P
+  register file, CTS/hold settings). THIS DRIVES THE NEXT DESIGN DECISION (area).
+Merged this session: sigrok tooling (A), CRC unit (B) + smaller CRC (J), device models (C), I2C
+driver (G).
 
-**Repo/GitHub:** origin = git@github.com:AryanB-008/Jane-Street-ASIC-Project.git (SSH). History
-was cleaned before the first push (no AI co-author lines; TT template commit folded into the
-first commit; template credited in README). Local-only backup branches
-`backup/before-removing-claude-coauthor`, `backup/before-folding-template`: never push them.
-Top module `tt_um_metronome_protocol_emu`. `info.yaml` author is a placeholder for the owner.
+**Next decision (needs K's numbers):** bring utilization from 90.9% (gds #3) to ~70%. Likely
+combination: FIFO depth 4 -> 2 (also update ports.py FIFO_DEPTH, tests, agent D/E/F/I work),
+hold-buffer reduction (CTS/hold settings), maybe 50 MHz (design doc fallback), maybe the 2P
+register file again (its power failure may be specific to it). Then push (with permission) and
+rerun gds.
+
+**Owner permissions this session:** read-only GitHub Actions results (public REST API via curl;
+gh is not installed), Plan 2 approved, pushes of main when asked (each push asked separately).
+The owner downloads CI artifacts in the browser when logs are needed (zip in ~/Downloads).
+
+**Done this session:**
+- CI test workflow fixed (test/results.xml). First GitHub chip build failed the power-grid
+  connectivity check (PSM-0069) at the IR-drop step with the 2P register-file macros; the routed
+  DEF from the artifact passes the older local OpenROAD's check. Register file switched back to
+  flip-flops (USE_SRAM=0), config has only the two 1P macros. Pushed; CI result pending.
+- Plan 2 Tasks 1, 2, 3, 7 done: sigrok-cli + decode library (agent), ISS timed ports
+  (model/metronome/ports.py), C port API, CRC unit (agent: src/mt_crc.v, model/metronome/crc.py,
+  formal), port RTL (mt_port, mt_ports, mt_pinmux, mt_periph shared by mt_top and the lockstep
+  bench), device models (agent: test/models UART/SPI flash/I2C EEPROM), port lockstep (20
+  programs, every pad every cycle). Pads are registered (pins change 1 cycle after the internal
+  time).
+- Agents running (worktrees under .claude/worktrees, merge their branches when done): D random
+  port programs, E port formal proofs, F UART+SPI drivers, G I2C driver, H coverage + mutation.
+  Next GPU job (owner wants the idle GPU used to cut CPU load): extend model/metronome/gpu_iss.py
+  with the port rules (independent second port model), cross-check against ports.py on 100k
+  port programs, pick coverage seeds for the RTL port-random lockstep (after D's generator).
+
+**Open problems:** area 67.1% of die with 4 ports (logic 44.2%: four mt_port ~53k um^2 each,
+four CRCs ~11k each; flop register file 194k); slow-corner timing -1.97 ns at 60 MHz
+pre-layout (typ corner fine). Measured levers (scratch syntheses, 2026-12-10 18:35):
+CRC pre-reflected poly DONE (-11k total, mt_crc 11.1k -> 8.4k). Port FIFOs 4 -> 2 deep:
+mt_port 61.2k -> 51.1k (-40k for 4 ports, ~63% die) - after agents D/E/F/G finish (they assume
+depth 4). 2P SRAM register file: -89k (~56%) if its power issue is understood. IMEM 4 KB -> 2 KB
+(512x32 macro, 79.7k vs 140.2k um^2): -60k, but the design doc promises >= 4 KB; last resort.
+IMEM is tight: sw/examples/i2c_eeprom.c is 3469 B of 4 KB, so a 2 KB IMEM is out and the
+four-protocol demo may need code-size work or an 8 KB IMEM (2048x32, +~120k um^2).
+I2C (agent G, merged): two ports (SCL sent as data sub-bits, SDA a second port START_AT a
+fixed delay later), meets 100/400 kHz spec timing; clock stretching is only detected (ERR_BUS).
+Port changes it proposes (not done): clock gate/stretch follow, START_AT tagged per FIFO word,
+programmable clock high time + OUT_AT on the clock pin.
+Second gds run (db5bea5, gds #3: 1P macros only, flop register file) failed at step 38
+(resizer timing post-CTS): detailed placement could not legalize, utilization 90.9%. Per step:
+std-cell 679k um^2 after LibreLane synthesis (79.4% at global placement), +20k repair_design,
++24k CTS, then 5,773 hold buffers (dlygate4sd3) for 5,094 hold endpoints: hold skew -0.47 ns
+(CTS adds 6 delay buffers on the SRAM clock path) + 0.1 ns margin. The PSM-0069 errors in that
+run are the expected ones at generatepdn (flow never reached IR drop), so the first run's
+power failure may be specific to the 2P macros. Test workflow passes. Agent K is building
+scripts/place-estimate.sh (local OpenROAD placement estimate, calibrated against this run) to
+choose between FIFO depth 2, 50 MHz, 3 ports, 2P register file, CTS/hold settings.
 
 **Key numbers (2026-12-10):**
 - Area (Yosys, typ): logic 76k um^2 (6.2% of die); SRAMs 386k um^2 (31.5%): IMEM+DMEM

@@ -217,12 +217,15 @@ def test_gpio_drives_pin_when_port_disabled():
 def test_crc_fed_by_tx_bits_matches_reference():
     msg = [0x31, 0x32, 0x33]
     words = prog(setreg(P.PERIOD, 2), setreg(P.WIDTH, 8), setreg(P.CFG, cfg(out=0, lsb=1)),
-                 setreg(P.CRC_CFG, 31 | (1 << 5) | (1 << 7)), setreg(P.CRC_POLY, 0x04C11DB7),
+                 setreg(P.CRC_CFG, 31 | (1 << 5) | (1 << 7)), setreg(P.CRC_POLY, 0xEDB88320),
                  setreg(P.CRC_VALUE, 0xFFFFFFFF),
                  [x for b in msg for x in setreg(P.TX, b)], setreg(P.TX, 0),
                  lw(5, R_PORT, P.STATUS))
     m, tr = run(words, 600)
     from metronome.crc import crc_bits, bytes_to_bits
-    ref = crc_bits(bytes_to_bits(bytes(msg + [0]), lsb_first=True), 32, 0x04C11DB7,
+    ref = crc_bits(bytes_to_bits(bytes(msg + [0]), lsb_first=True), 32, 0xEDB88320,
                    init=0xFFFFFFFF, reflected=True)
     assert m.ports.ports[0].crc.value == ref
+    # and that is the standard CRC-32 (zlib) of the bytes sent
+    import zlib
+    assert ref ^ 0xFFFFFFFF == zlib.crc32(bytes(msg + [0]))

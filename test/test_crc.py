@@ -75,7 +75,7 @@ async def test_catalog_check_values(dut):
     """The published '123456789' check values, computed by the RTL."""
     await start(dut)
     for name, spec in sorted(CATALOG.items()):
-        await cycle(dut, cfg=spec.cfg() | (1 << 7), poly=spec.poly)
+        await cycle(dut, cfg=spec.cfg() | (1 << 7), poly=spec.poly_reg())
         await cycle(dut, value=spec.init)
         for b in spec.bits(CHECK_MESSAGE):
             await cycle(dut, bit=b)
@@ -96,7 +96,7 @@ async def test_collisions(dut):
     assert state(dut)[2] == 0x12
     await run_both(dut, m, bit=1)
     assert state(dut)[2] == 0x23
-    await run_both(dut, m, cfg=0x20 | 15, poly=0x8005, bit=1)    # bit with the old cfg/poly
+    await run_both(dut, m, cfg=0x20 | 15, poly=0xA001, bit=1)    # bit with the old cfg/poly
     await run_both(dut, m, bit=0)
     await run_both(dut, m, cfg=31, poly=0x04C11DB7, value=0xFFFFFFFF, bit=1)
     assert state(dut)[2] == 0xFFFF                     # masked with the old width (16)

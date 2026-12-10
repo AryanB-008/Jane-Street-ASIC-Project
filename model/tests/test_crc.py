@@ -10,7 +10,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from metronome.crc import (CATALOG, CHECK_MESSAGE, Crc, bytes_to_bits,  # noqa: E402
-                           crc_bits, mask, reflect)
+                           crc_bits, mask, poly_reg, reflect)
 
 
 @pytest.mark.parametrize("name", sorted(CATALOG))
@@ -18,6 +18,13 @@ def test_catalog_check_values(name):
     spec = CATALOG[name]
     assert spec.compute(CHECK_MESSAGE) == spec.check, \
         f"{name}: {spec.compute(CHECK_MESSAGE):#x} != {spec.check:#x}"
+
+
+def test_catalog_poly_register_values():
+    """In reflected mode the POLY register holds the polynomial already reflected over w."""
+    regs = {name: spec.poly_reg() for name, spec in CATALOG.items()}
+    assert regs == {"CRC-5/USB": 0x14, "CRC-8/SMBUS": 0x07, "CRC-15/CAN": 0x4599,
+                    "CRC-16/USB": 0xA001, "CRC-16/XMODEM": 0x1021, "CRC-32": 0xEDB88320}
 
 
 def test_crc32_matches_zlib():
@@ -58,8 +65,8 @@ def test_normal_mode_is_polynomial_division():
 
 
 def test_reflected_is_mirror_of_normal():
-    """Reflected mode with the bits fed LSB-first equals the normal mode with the reversed
-    bit stream mirrored: reflect(reflected_crc(bits, init)) == normal_crc(bits,
+    """Reflected mode (POLY register = poly reflected over w) is the mirror image of normal
+    mode on the same bit stream: reflect(reflected_crc(bits, init)) == normal_crc(bits,
     reflect(init))."""
     rng = random.Random(4)
     for _ in range(500):
@@ -67,7 +74,7 @@ def test_reflected_is_mirror_of_normal():
         poly = rng.getrandbits(32)
         init = rng.getrandbits(w)
         bits = [rng.getrandbits(1) for _ in range(rng.randint(0, 80))]
-        r = crc_bits(bits, w, poly, init, reflected=True)
+        r = crc_bits(bits, w, poly_reg(poly, w, True), init, reflected=True)
         n = crc_bits(bits, w, poly, reflect(init, w), reflected=False)
         assert reflect(r, w) == n
 
@@ -101,6 +108,21 @@ def test_cycle_write_wins_over_bit():
     assert c.value == 0x12
     c.cycle(bit=1)                              # 0x12: top 0, fb=1 -> 0x24 ^ 0x07
     assert c.value == 0x23
+
+
+def test_reflected_uses_poly_register_directly():
+    """No reversal in the unit: one reflected step XORs the POLY register as it is."""
+    c = Crc()
+    c.write_cfg(31 | 1 << 5)
+    c.write_poly(0xEDB88320)
+    c.write_value(0)
+    c.feed_bit(1)                               # fb = 0 ^ 1
+    assert c.value == 0xEDB88320
+    c.write_cfg(4 | 1 << 5)                     # w = 5: poly bits at and above w ignored
+    c.write_poly(0xFFFFFF14)
+    c.write_value(0)
+    c.feed_bit(1)
+    assert c.value == 0x14
 
 
 def test_bit_order_helper():
