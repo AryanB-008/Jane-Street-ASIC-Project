@@ -31,8 +31,8 @@ four ports usable at once from four threads.
 | 0x14 | STATUS | R / W1C | [2:0] TX level, [5:3] RX level, [6] busy, [7] LATE (sticky, write 1 to clear), [8] last WAIT timed out |
 | 0x18 | START_AT | W | first bit of the next transfer starts at absolute time T |
 | 0x1C | OUT_VAL | RW | value that OUT_AT drives |
-| 0x20 | OUT_AT | W, blocking | at cycle T drive the out pin to OUT_VAL; blocks while one is pending |
-| 0x24 | WAIT | W, blocking | wait for the in pin: 0 low, 1 high, 2 rising, 3 falling; [31:16] optional timeout in periods (0 = none) |
+| 0x20 | OUT_AT | W, blocking | captures OUT_VAL now; from cycle T the out pin rests at that level; blocks while one is pending |
+| 0x24 | WAIT | W | arms a watcher (checks every cycle from the next one): 0 low, 1 high, 2 rising, 3 falling; [31:16] optional timeout in periods (0 = none). Reading EVENT_TIME blocks until it fires |
 | 0x28 | EVENT_TIME | R | cycle at which the last WAIT condition (or timeout) happened; STATUS[8] says which |
 | 0x40 | CRC_POLY | RW | polynomial (normal form) |
 | 0x44 | CRC_VALUE | RW | running CRC; write = init |

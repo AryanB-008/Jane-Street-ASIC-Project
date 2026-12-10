@@ -18,6 +18,7 @@ Timing model (must match the RTL exactly; see Plan 1 "Core rules"):
 from dataclasses import dataclass
 
 from .decode import decode
+from .ports import Ports, Replay as PortReplay
 
 M32 = 0xFFFF_FFFF
 
@@ -90,6 +91,9 @@ class Machine:
         self.gpio_oe = 0
         self.gpio_in = 0
         self._inflight = [None] * NTHREADS   # fetch cycle of the in-flight insn, or None
+        self.ports = Ports()
+        self.pad_val = 0          # pad outputs (GPIO bits 0..14) during the last stepped cycle
+        self.pad_oe = 0           # uio output enables during the last stepped cycle
 
     def load_imem(self, words, base: int = 0):
         for i, w in enumerate(words):
@@ -117,6 +121,8 @@ class Machine:
         """Advance one clock. Returns the list of Retire records produced in this cycle."""
         c = self.cycle
         out = []
+        # Pads during this cycle come from the state at its start.
+        self.pad_val, self.pad_oe = self.ports.pads(self.now, self.gpio_out, self.gpio_oe)
         # Fetch decision uses state as of the start of this cycle.
         h = c % NTHREADS
         if self.status[h] == RUNNING and self._inflight[h] is None:
@@ -128,9 +134,18 @@ class Machine:
             r = self._execute(hw)
             if r is not None:
                 out.append(r)
+        # End of cycle: port writes were applied at commit; now the ports tick.
+        self.ports.tick(self.now, self._pin_level)
         self.cycle = c + 1
         self.now = (self.now + 1) & M32
         return out
+
+    def _pin_level(self, i):
+        """Synchronized level of GPIO pin i as the ports see it: uo_out pins (0..6) read back
+        the pad output, the others come from gpio_in (the synchronized external level)."""
+        if i < 7:
+            return (self.pad_val >> i) & 1
+        return (self.gpio_in >> i) & 1
 
     def run(self, cycles: int):
         out = []
@@ -263,6 +278,17 @@ class Machine:
     def _read_word(self, a):
         if DMEM_BASE <= a < DMEM_BASE + self.dmem_bytes:
             return self.dmem[(a - DMEM_BASE) // 4]
+        pk = Ports.decode(a)
+        if pk is not None:
+            port = self.ports.ports[pk[0]]
+            try:
+                v = port.read(pk[1], self.now)
+            except PortReplay:
+                raise _Replay()
+            if isinstance(v, tuple):          # RX pop: remove the word when the load commits
+                self._pending = lambda: port.rxq.pop(0)
+                v = v[1]
+            return v & M32
         if MMIO_BASE <= a < MMIO_BASE + MMIO_SIZE:
             return self._mmio_read(a)
         raise _Fault(ERR_ACCESS)
@@ -297,6 +323,15 @@ class Machine:
         return 0   # unmapped MMIO (including write-only WAIT_UNTIL) reads as 0
 
     def _mmio_write(self, a, data, bitmask):
+        pk = Ports.decode(a)
+        if pk is not None:
+            # Port registers take whole words; a sub-word store writes 0 in the other bytes.
+            try:
+                self._pending = self.ports.ports[pk[0]].write(pk[1], data & bitmask, self.now)
+            except PortReplay:
+                raise _Replay()
+            return
+
         def merge(old):
             return (old & ~bitmask & M32) | (data & bitmask)
 
