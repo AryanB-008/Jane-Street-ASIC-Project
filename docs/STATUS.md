@@ -3,7 +3,37 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## Current state (2026-12-10, session 3)
+## Current state (2026-12-10, end of session 3)
+
+**START OF NEXT SESSION — ask the owner first (owner's rule: every GitHub action needs explicit
+permission each time):**
+1. Permission to push the local commits on main (ahead of origin/main).
+2. Permission to read this repo's GitHub Actions results again (read-only; gh is not installed,
+   the public REST API via curl works for statuses; the owner downloads GDS_logs zips).
+Then resume the unfinished agent work below (it is all local, nothing GitHub-related).
+
+**Unfinished agent work (git worktrees under .claude/worktrees/, branch worktree-agent-<id>).**
+Each was told to make a "WIP:" commit before the session ended; if a worktree still has
+uncommitted files, they are the agent's latest work. Review each branch (no attribution lines,
+tests pass) and merge into main, or continue the task there:
+- agent-a3f6eb9a37c90835d — D: random port programs (rgen ports=True) + RTL port-random lockstep.
+- agent-a03027ef0e50f9236 — E: formal properties for mt_port/mt_pinmux (Plan 2 Task 9).
+- agent-a3703b2832dd16f56 — F: UART + SPI C drivers, examples, full-chip tests with device
+  models + sigrok (Plan 2 Tasks 4, 5).
+- agent-a822426bb26536412 — H: Verilator coverage + mcy mutation testing (Plan 2 Task 10).
+- agent-a92b194e568297235 — I: GPU port model in gpu_iss.py, cross-check vs ports.py, port
+  coverage seeds (owner wants the GPU used to cut CPU load).
+- agent-a0fb72afaae41f93c — K: scripts/place-estimate.sh (local OpenROAD placement/utilization
+  estimate calibrated on gds #3) and an option table (FIFO depth 2, 50 MHz, 3 ports, 2P
+  register file, CTS/hold settings). THIS DRIVES THE NEXT DESIGN DECISION (area).
+Merged this session: sigrok tooling (A), CRC unit (B) + smaller CRC (J), device models (C), I2C
+driver (G).
+
+**Next decision (needs K's numbers):** bring utilization from 90.9% (gds #3) to ~70%. Likely
+combination: FIFO depth 4 -> 2 (also update ports.py FIFO_DEPTH, tests, agent D/E/F/I work),
+hold-buffer reduction (CTS/hold settings), maybe 50 MHz (design doc fallback), maybe the 2P
+register file again (its power failure may be specific to it). Then push (with permission) and
+rerun gds.
 
 **Owner permissions this session:** read-only GitHub Actions results (public REST API via curl;
 gh is not installed), Plan 2 approved, pushes of main when asked (each push asked separately).
