@@ -5,6 +5,8 @@
 # Other benches: make TB=tb_sram TESTS=test_sram   (see scripts/run-tests.sh for all suites)
 # Far-end device models (UART, SPI flash, I2C EEPROM; no chip): make TB=tb_models TESTS=test_models
 #   one group only: add COCOTB_TEST_FILTER=test_uart (or test_spi, test_i2c) and its own SIM_BUILD=...
+# UART/SPI C drivers on the full chip, checked by the device models and sigrok:
+#   make TB=tb TESTS=test_protocols WAVES=0 SIM_BUILD=sim_build/rtl_proto [COCOTB_TEST_FILTER=test_spi]
 
 # defaults
 SIM ?= icarus
