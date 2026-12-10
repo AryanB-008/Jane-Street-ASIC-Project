@@ -17,6 +17,9 @@ Each was told to make a "WIP:" commit before the session ended; if a worktree st
 uncommitted files, they are the agent's latest work. Review each branch (no attribution lines,
 tests pass) and merge into main, or continue the task there:
 - agent-a3f6eb9a37c90835d — D: random port programs (rgen ports=True) + RTL port-random lockstep.
+  WIP 75945cd: 6000/6000 new port-random seeds pass in RTL lockstep (+14 earlier failures were a
+  harness race, fixed with a 1 ns wait after input changes in lockstep.py). No RTL/ISS mismatch.
+  To do: re-run core/ports/default-random/model suites after the lockstep.py change, then merge.
 - agent-a03027ef0e50f9236 — E: formal properties for mt_port/mt_pinmux (Plan 2 Task 9).
 - agent-a3703b2832dd16f56 — F: UART + SPI C drivers, examples, full-chip tests with device
   models + sigrok (Plan 2 Tasks 4, 5). WIP commit 27c77da: drivers + examples done, 30 ISS
@@ -24,8 +27,13 @@ tests pass) and merge into main, or continue the task there:
   uart_hello 7E1 P=23, test_uart_tx, test_uart_rx. Proposes WAIT[2] "start on event" (hardware
   START_AT at event+P) and a STATUS bit "WAIT armed, not fired".
 - agent-a822426bb26536412 — H: Verilator coverage + mcy mutation testing (Plan 2 Task 10).
-- agent-a92b194e568297235 — I: GPU port model in gpu_iss.py, cross-check vs ports.py, port
-  coverage seeds (owner wants the GPU used to cut CPU load).
+- I: GPU port model — NOTE branch `gpu-ports`, worktree .claude/worktrees/gpu-ports (WIP 6badd51).
+  Independent port model in gpu_iss.py (ports=True), rgen_ports.py, gpu_port_fuzz.py: 20 hand
+  programs + 200 random match the Python ISS (regs, status, port state, per-cycle pad hash).
+  Also made the GPU model replay blocking accesses before the jump-target fault check, as iss.py
+  does. To do: 100k run (`tools/venv/bin/python model/gpu_port_fuzz.py --seeds 100000 --batch
+  50000 --check 10000`, ~10 min, ~2 GB GPU) -> test/selected_port_seeds.txt; speed up
+  test_gpu_iss.py (now ~2.5 min, CPU-device case too big); merge.
 - agent-a0fb72afaae41f93c — K: scripts/place-estimate.sh (local OpenROAD placement/utilization
   estimate calibrated on gds #3) and an option table (FIFO depth 2, 50 MHz, 3 ports, 2P
   register file, CTS/hold settings). THIS DRIVES THE NEXT DESIGN DECISION (area).
