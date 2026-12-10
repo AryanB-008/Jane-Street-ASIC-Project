@@ -39,8 +39,15 @@ I2C (agent G, merged): two ports (SCL sent as data sub-bits, SDA a second port S
 fixed delay later), meets 100/400 kHz spec timing; clock stretching is only detected (ERR_BUS).
 Port changes it proposes (not done): clock gate/stretch follow, START_AT tagged per FIFO word,
 programmable clock high time + OUT_AT on the clock pin.
-Second gds run (db5bea5, 1P macros only, flop register file) ALSO failed at "Build GDS": the
-owner is downloading its GDS_logs; the test workflow now passes.
+Second gds run (db5bea5, gds #3: 1P macros only, flop register file) failed at step 38
+(resizer timing post-CTS): detailed placement could not legalize, utilization 90.9%. Per step:
+std-cell 679k um^2 after LibreLane synthesis (79.4% at global placement), +20k repair_design,
++24k CTS, then 5,773 hold buffers (dlygate4sd3) for 5,094 hold endpoints: hold skew -0.47 ns
+(CTS adds 6 delay buffers on the SRAM clock path) + 0.1 ns margin. The PSM-0069 errors in that
+run are the expected ones at generatepdn (flow never reached IR drop), so the first run's
+power failure may be specific to the 2P macros. Test workflow passes. Agent K is building
+scripts/place-estimate.sh (local OpenROAD placement estimate, calibrated against this run) to
+choose between FIFO depth 2, 50 MHz, 3 ports, 2P register file, CTS/hold settings.
 
 **Key numbers (2026-12-10):**
 - Area (Yosys, typ): logic 76k um^2 (6.2% of die); SRAMs 386k um^2 (31.5%): IMEM+DMEM
