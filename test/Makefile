@@ -3,6 +3,8 @@
 #
 # Default: the Tiny Tapeout top-level test (tb.v + test.py).
 # Other benches: make TB=tb_sram TESTS=test_sram   (see scripts/run-tests.sh for all suites)
+# Far-end device models (UART, SPI flash, I2C EEPROM; no chip): make TB=tb_models TESTS=test_models
+#   one group only: add COCOTB_TEST_FILTER=test_uart (or test_spi, test_i2c) and its own SIM_BUILD=...
 
 # defaults
 SIM ?= icarus
