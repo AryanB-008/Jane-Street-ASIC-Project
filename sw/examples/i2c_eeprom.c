@@ -28,7 +28,7 @@ static const uint8_t page[9] = { 0x10, 0xA5, 0x5A, 0x00, 0xFF, 0x12, 0x34, 0x80,
 
 int main(void) {
     i2c_t bus;
-    uint8_t buf[8];
+    uint8_t buf[8] = { 0 };
     i2c_init(&bus, 0, 1, MT_PIN_UIO(1), MT_PIN_UIO(0), (enum i2c_speed)speed);
 
     res_probe = i2c_write(&bus, MISSING, 0, 0);

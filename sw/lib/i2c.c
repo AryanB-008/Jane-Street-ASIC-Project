@@ -35,8 +35,16 @@
 #include "i2c.h"
 
 /* Cycles between reading NOW and the first scheduled event: enough for the stores that
- * schedule it (one instruction every 4 cycles per thread). */
-#define LEAD 100u
+ * schedule it (one instruction every 4 cycles per thread; frame() needs ~120). */
+#define LEAD 160u
+
+/* OUT_AT as two plain stores, always inlined: consecutive bus-condition edges are only
+ * t_cond cycles apart, so the stores scheduling them must follow each other quickly. */
+static inline __attribute__((always_inline)) void out_at(unsigned k, unsigned level,
+                                                         uint32_t t) {
+    MT_PORT_OUT_VAL(k) = level;
+    MT_PORT_OUT_AT(k) = t;
+}
 
 static inline uint32_t later(uint32_t a, uint32_t b) { return (int32_t)(a - b) >= 0 ? a : b; }
 
@@ -107,7 +115,7 @@ static int frame(i2c_t *b, uint32_t tx9) {
     mt_port_start_at(s, t + b->sda_delay);
     mt_port_put(s, tx9);
     if (b->sda_held) {             /* after (repeated) START the SDA rest level is 0 */
-        mt_port_out_at(s, 1, t + (b->period << 2));
+        out_at(s, 1, t + (b->period << 2));
         b->sda_held = 0;
     }
     uint32_t rx = mt_port_get(s);
@@ -142,9 +150,9 @@ int i2c_start(i2c_t *b) {
     uint32_t tc = b->t_cond;
     if (b->in_xfer) {                                  /* repeated START */
         uint32_t ts = later(later(b->t, b->sda_free), mt_now() + LEAD);
-        mt_port_out_at(a, 1, ts);                      /* SCL released, SDA is released */
-        mt_port_out_at(s, 0, ts + tc);                 /* SDA falls while SCL is high */
-        mt_port_out_at(a, 0, ts + 2 * tc);
+        out_at(a, 1, ts);                      /* SCL released, SDA is released */
+        out_at(s, 0, ts + tc);                 /* SDA falls while SCL is high */
+        out_at(a, 0, ts + 2 * tc);
         b->t = ts + 2 * tc;
     } else {
         if (!mt_reached(b->bus_free - LEAD))
@@ -153,8 +161,8 @@ int i2c_start(i2c_t *b) {
         if (!((in >> b->scl_pin) & 1u) || !((in >> b->sda_pin) & 1u))
             return I2C_ERR_BUS;                        /* someone holds the bus */
         uint32_t t0 = later(b->bus_free, mt_now() + LEAD);
-        mt_port_out_at(s, 0, t0);                      /* SDA falls while SCL is high */
-        mt_port_out_at(a, 0, t0 + tc);
+        out_at(s, 0, t0);                      /* SDA falls while SCL is high */
+        out_at(a, 0, t0 + tc);
         b->t = t0 + tc;
         b->in_xfer = 1;
     }
@@ -166,9 +174,9 @@ int i2c_stop(i2c_t *b) {
     unsigned a = b->port_scl, s = b->port_sda;
     uint32_t tc = b->t_cond;
     uint32_t ts = later(later(b->t, b->sda_free), mt_now() + LEAD);
-    mt_port_out_at(s, 0, ts);                          /* SDA low while SCL is low */
-    mt_port_out_at(a, 1, ts + tc);                     /* SCL released */
-    mt_port_out_at(s, 1, ts + 2 * tc);                 /* SDA rises while SCL is high */
+    out_at(s, 0, ts);                          /* SDA low while SCL is low */
+    out_at(a, 1, ts + tc);                     /* SCL released */
+    out_at(s, 1, ts + 2 * tc);                 /* SDA rises while SCL is high */
     b->bus_free = ts + 3 * tc;
     b->in_xfer = b->sda_held = 0;
     mt_wait_until(ts + 2 * tc + 8);                    /* + input synchronizer */

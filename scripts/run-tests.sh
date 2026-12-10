@@ -19,6 +19,9 @@ core|make -s -C test TB=tb_core TESTS=test_core
 ports|make -s -C test TB=tb_core TESTS=test_core_ports SIM_BUILD=sim_build/rtl_ports
 system|make -s -C test TB=tb TESTS=test_system WAVES=0 SIM_BUILD=sim_build/rtl_system
 models|make -s -C test TB=tb_models TESTS=test_models
+i2c_sim|make -s -C test TB=tb TESTS=test_i2c WAVES=0 SIM_BUILD=sim_build/rtl_i2c_sim COCOTB_TEST_FILTER=test_i2c_fast
+i2c_400k|make -s -C test TB=tb TESTS=test_i2c WAVES=0 SIM_BUILD=sim_build/rtl_i2c_400k COCOTB_TEST_FILTER=test_i2c_eeprom_400k
+i2c_100k|make -s -C test TB=tb TESTS=test_i2c WAVES=0 SIM_BUILD=sim_build/rtl_i2c_100k COCOTB_TEST_FILTER=test_i2c_eeprom_100k
 S
 )
 # Coverage-selected seeds (model/gpu_fuzz.py picks the few programs that together cover every
