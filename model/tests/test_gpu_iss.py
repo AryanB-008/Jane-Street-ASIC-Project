@@ -6,7 +6,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 torch = pytest.importorskip("torch")
-from metronome.gpu_iss import BatchISS, NFEAT, feature_names  # noqa: E402
+from metronome.gpu_iss import BatchISS, F_PORT, NFEAT, feature_names  # noqa: E402
 from metronome.iss import Machine  # noqa: E402
 from metronome.rgen import gen_program  # noqa: E402
 
@@ -46,3 +46,79 @@ def test_matches_python_iss(device):
 
 def test_feature_names_cover_layout():
     assert len(feature_names()) == NFEAT
+
+
+# ------------------------------------------------------------------ timed ports
+from metronome.gpu_iss import HASH_MUL, port_snapshot, python_port_snapshot  # noqa: E402
+from metronome.rgen_ports import gen_port_program  # noqa: E402
+from test_ports import prog, cfg, setreg, BASE, R_PORT  # noqa: E402
+from metronome import ports as P  # noqa: E402
+from metronome.enc import EBREAK, li, lw  # noqa: E402
+
+M64 = (1 << 64) - 1
+
+
+def _hand_programs():
+    """A few of the hand-written port programs (test/test_core_ports.py style), with inputs."""
+    def wrap(*items):
+        return prog(li(R_PORT, BASE), *items, EBREAK)
+    return [
+        (wrap(setreg(P.CFG, cfg(out=0)), setreg(P.OUT_VAL, 1), setreg(P.OUT_AT, 300),
+              setreg(P.OUT_VAL, 0), setreg(P.OUT_AT, 10)), None),
+        (wrap(setreg(P.PERIOD, 7), setreg(P.WIDTH, 13), setreg(P.CFG, cfg(out=0, lsb=1)),
+              setreg(P.START_AT, 400), setreg(P.TX, 0x1A5B)), None),
+        (wrap(setreg(P.PERIOD, 8), setreg(P.WIDTH, 8),
+              setreg(P.CFG, cfg(out=10, inp=10, clk=11, clk_en=1, cpol=1, cpha=0)),
+              setreg(P.TX, 0x96), setreg(P.TX, 0x3C), lw(5, R_PORT, P.RX), lw(6, R_PORT, P.RX)),
+         None),
+        (wrap(setreg(P.CFG, cfg(inp=9)), setreg(P.WAIT, P.WAIT_FALL),
+              lw(5, R_PORT, P.EVENT_TIME)), {0: 1 << 9, 301: 0}),
+        (wrap(setreg(P.PERIOD, 4), setreg(P.WIDTH, 2),
+              setreg(P.CFG, cfg(out=8, od=1, idle=1, lsb=1)),
+              setreg(P.START_AT, 300), setreg(P.TX, 0b10)), None),
+        (wrap(setreg(P.PERIOD, 2), setreg(P.WIDTH, 8), setreg(P.CFG, cfg(out=0, lsb=1)),
+              setreg(P.CRC_CFG, 31 | (1 << 5) | (1 << 7)), setreg(P.CRC_POLY, 0x04C11DB7),
+              setreg(P.CRC_VALUE, 0xFFFFFFFF),
+              [x for b in (0x31, 0x32, 0x33, 0) for x in setreg(P.TX, b)],
+              lw(6, R_PORT, P.CRC_VALUE)), None),
+    ]
+
+
+def _python_ports(imem, dmem, start_pc, mask, inputs, cycles):
+    m = Machine()
+    m.load_imem(imem)
+    m.load_dmem(dmem)
+    m.start_pc = list(start_pc)
+    m.enable(mask)
+    h = 0
+    for c in range(cycles):
+        if inputs and c in inputs:
+            m.gpio_in = inputs[c]
+        m.step()
+        h = (h * HASH_MUL + (m.pad_out_val | (m.pad_out_oe << 15)) + 1) & M64
+    return (m.regs, m.pc, m.status, m.dmem, m.gpio_out, m.gpio_oe, python_port_snapshot(m), h)
+
+
+@pytest.mark.parametrize("device", ["cpu"] + (["cuda"] if torch.cuda.is_available() else []))
+def test_ports_match_python_iss(device):
+    """Final state AND the registered pads in every cycle (hashed) must agree, on hand-written
+    port programs and random ones (metronome.rgen_ports), compared at a fixed cycle."""
+    cycles = 1500
+    hand = _hand_programs()
+    rnd = [gen_port_program(s) for s in range(10)]
+    lanes = ([(w, [], [0, 0, 0, 0], 1, inp) for w, inp in hand] +
+             [(p.imem, p.dmem, p.start_pc, p.mask, p.inputs) for p in rnd])
+    g = BatchISS([w + [0] * (1024 - len(w)) for w, *_ in lanes],
+                 [d + [0] * (1024 - len(d)) for _, d, *_ in lanes],
+                 [s for _, _, s, *_ in lanes], mask=[x[3] for x in lanes], device=device,
+                 ports=True, inputs=[x[4] for x in lanes]).run_cycles(cycles)
+    bad = []
+    for i, lane in enumerate(lanes):
+        exp = _python_ports(*lane, cycles)
+        got = (g.regs[i].tolist(), g.pc[i].tolist(), g.status[i].tolist(), g.dmem[i].tolist(),
+               int(g.gpio_out[i]), int(g.gpio_oe[i]), port_snapshot(g, i),
+               int(g.trace_hash[i]) & M64)
+        if got != exp:
+            bad.append(i)
+    assert not bad, f"lanes where the models disagree: {bad}"
+    assert g.feat[:, F_PORT:].any(0).sum() > 60

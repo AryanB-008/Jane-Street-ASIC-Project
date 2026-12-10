@@ -46,7 +46,39 @@ F_ZERO = F_LSOFF + len(LSOPS) * 4          # op produced a zero result (per op)
 F_DEP = F_ZERO + len(OPS)                  # reads the register the thread's previous insn wrote
 F_SAME = F_DEP + 1                         # rs1 == rs2 (non-zero) on a two-register op
 F_SH = F_SAME + 1                          # shift by 0 / by 31
-NFEAT = F_SH + 2
+F_PORT = F_SH + 2                          # timed-port features (PORT_FEATS below)
+PREG = ["CFG", "PERIOD", "WIDTH", "TX", "RX", "STATUS", "START_AT", "OUT_VAL", "OUT_AT", "WAIT",
+        "EVENT_TIME", "CRC_POLY", "CRC_VALUE", "CRC_CFG", "unmapped"]
+PREG_OFF = [0x00, 0x04, 0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C, 0x20, 0x24, 0x28, 0x40, 0x44, 0x48]
+PORT_FEATS = ([f"port_read:{r}" for r in PREG] + [f"port_write:{r}" for r in PREG] +
+              ["replay:tx_full", "replay:rx_empty", "replay:out_at_pending",
+               "replay:event_pending", "port:subword_store", "port:other_port_access",
+               "gpio_in:read_nonzero"] +
+              [f"start:port{k}" for k in range(4)] +
+              [f"start:spi_mode{m}" for m in range(4)] +
+              ["start:no_clock", "start:lsb_first", "start:msb_first", "start:idle_high",
+               "start:od_uio", "start:od_uo", "start:width_1", "start:width_32",
+               "start:period_2", "start:period_odd", "start:start_at_on_time",
+               "start:start_at_late", "start:back_to_back", "start:after_idle_gap"] +
+              ["out_at:late", "out_at:on_time", "out_at:level_change",
+               "wait:fired_low", "wait:fired_high", "wait:fired_rise", "wait:fired_fall",
+               "wait:timeout", "wait:fired_at_arm_cycle", "wait:rearm_while_armed",
+               "rx:push", "rx:overflow", "rx:in_pin_uo_loopback", "rx:in_pin_uio",
+               "rx:in_pin_input_only", "rx:in_pin_unbonded",
+               "w1c:clear_late", "w1c:clear_timeout", "w1c:clear_overflow",
+               "crc:feed_tx", "crc:feed_rx", "crc:step_reflected", "crc:step_normal",
+               "crc:value_write_beats_bit", "crc:step_w32", "crc:step_w_lt8",
+               "crc:cfg_write_same_cycle_as_bit",
+               "pin:conflict_lower_port_wins", "pin:clk_on_own_out_pin", "pin:claim_ge15_ignored",
+               "pin:od_release", "pin:od_drive0", "pin:port_drives_uo", "pin:port_drives_uio",
+               "busy:2_ports", "busy:3_ports", "busy:4_ports", "rx:pop_subword"] +
+              [f"write_while_busy:{r}" for r in ("TX", "START_AT", "OUT_VAL", "OUT_AT", "WAIT",
+                                                 "STATUS", "CRC_POLY", "CRC_VALUE", "CRC_CFG")] +
+              [f"port{k}:{e}" for k in range(4) for e in ("start", "rx_push", "wait_fired",
+                                                          "wait_timeout", "out_at_fired",
+                                                          "crc_step", "late")])
+PF = {nm: F_PORT + i for i, nm in enumerate(PORT_FEATS)}
+NFEAT = F_PORT + len(PORT_FEATS)
 
 
 def feature_names():
@@ -59,6 +91,7 @@ def feature_names():
     names += [f"offset:{o}+{k}" for o in LSOPS for k in range(4)]
     names += [f"zero_result:{o}" for o in OPS]
     names += ["dep:reads_previous_rd", "operands:rs1_eq_rs2", "shift:by_0", "shift:by_31"]
+    names += PORT_FEATS
     return names
 
 
@@ -68,7 +101,10 @@ def _s32(x):
 
 class BatchISS:
     def __init__(self, imem, dmem=None, start_pc=None, mask=0xF, device=None,
-                 imem_words=1024, dmem_words=1024):
+                 imem_words=1024, dmem_words=1024, ports=False, inputs=None):
+        """ports=True adds the timed ports, the pin mux and a per-lane hash of the pads in
+        every cycle (trace_hash). inputs: per lane a {cycle: gpio_in} dict (or None), applied
+        from that cycle on, like test_ports.run / lockstep.run_lockstep."""
         dev = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.dev = dev
         imem = torch.as_tensor(imem, dtype=torch.int64, device=dev)
@@ -101,6 +137,20 @@ class BatchISS:
         self.last_writer = torch.full((n, dmem_words), -1, dtype=torch.int64, device=dev)
         self.retired = torch.zeros(n, dtype=torch.int64, device=dev)
         self.ar = torch.arange(n, device=dev)
+        self.gpio_in = torch.zeros(n, dtype=torch.int64, device=dev)
+        self.in_cyc = None
+        if inputs is not None:
+            k = max([1] + [len(d) for d in inputs if d])
+            cy = torch.full((n, k), -1, dtype=torch.int64)
+            va = torch.zeros((n, k), dtype=torch.int64)
+            for i, d in enumerate(inputs):
+                for j, (cc, vv) in enumerate(sorted((d or {}).items())):
+                    cy[i, j], va[i, j] = cc, vv
+            self.in_cyc, self.in_val = cy.to(dev), va.to(dev)
+            self.in_last = int(cy.max())
+        self.ports = ports
+        if ports:
+            self._port_init()
 
     # ------------------------------------------------------------------ helpers
     def _hit(self, mask, fid):
@@ -115,8 +165,19 @@ class BatchISS:
     # ------------------------------------------------------------------ one clock
     def step(self):
         c = self.cycle
+        if self.in_cyc is not None and c <= self.in_last:
+            hit = self.in_cyc == c
+            self.gpio_in = torch.where(hit.any(1), (self.in_val * hit).sum(1), self.gpio_in)
+        if self.ports:
+            # registered pads: the pins show the mux output of the previous cycle
+            self.pad_out_val, self.pad_out_oe = self.pad_val, self.pad_oe
+            self.pad_val, self.pad_oe = self._pads()
+            self.trace_hash = (self.trace_hash * HASH_MUL +
+                               (self.pad_out_val | (self.pad_out_oe << 15)) + 1)
         if c >= 3:
             self._execute((c - 3) % NT)
+        if self.ports:
+            self._port_tick()
         self.cycle += 1
         self.now = (self.now + 1) & M
 
@@ -124,6 +185,13 @@ class BatchISS:
         while self.cycle < max_cycles and self.running_any():
             self.step()
         # every thread stopped: flag lanes where all threads ended normally
+        self._hit((self.status == EBREAK).all(1), F_MISC + MISC.index("all_threads_ended"))
+        return self
+
+    def run_cycles(self, cycles):
+        """Exactly `cycles` clocks (port programs are compared at a fixed cycle count)."""
+        while self.cycle < cycles:
+            self.step()
         self._hit((self.status == EBREAK).all(1), F_MISC + MISC.index("all_threads_ended"))
         return self
 
@@ -259,8 +327,20 @@ class BatchISS:
         mmio_r = torch.where(spc_sel, spc_val, mmio_r)
         mmio_r = torch.where(mwa == 0x40, self.gpio_out, mmio_r)
         mmio_r = torch.where(mwa == 0x41, self.gpio_oe, mmio_r)
-        # GPIO_IN: external inputs are 0 in these runs; uo_out bits 0..6 read back GPIO_OUT
-        mmio_r = torch.where(mwa == 0x42, self.gpio_out & 0x7F, mmio_r)
+        # GPIO_IN: pins 7..19 are the (synchronized) inputs; uo_out bits 0..6 read back GPIO_OUT
+        mmio_r = torch.where(mwa == 0x42, (self.gpio_in & 0xF_FF80) | (self.gpio_out & 0x7F),
+                             mmio_r)
+        # timed ports: 0x2000_1000 + 0x100*k
+        lo16 = addr & 0xFFFF
+        is_port = in_mmio & (lo16 >= 0x1000) & (lo16 < 0x1400)
+        pk = ((lo16 >> 8) - 0x10).clamp(0, 3)
+        poff = addr & 0xFC
+        port_ld = is_load & is_port & ~mis_d     # the access happens (alignment checked first)
+        port_st = is_store & is_port & ~mis_d
+        port_nr = torch.zeros_like(is_port)
+        if self.ports:
+            pr, port_nr, nr_kinds = self._port_read(pk, poff, port_ld, port_st)
+            mmio_r = torch.where(is_port, pr, mmio_r)
         mmio_r = torch.where(mwa == 0x80, torch.full_like(w, self.now), mmio_r)
         dword = self.dmem[self.ar, widx]
         raw = torch.where(in_mmio, mmio_r, dword)
@@ -277,9 +357,10 @@ class BatchISS:
         sdata = (r2 << (8 * (addr & 3))) & bmask
 
         # WAIT_UNTIL (only blocking register)
-        is_wait = is_store & in_mmio & (mwa == 0x81) & ok
+        # (a blocking access replays before the jump-target checks, as in iss.py)
+        is_wait = is_store & in_mmio & (mwa == 0x81) & ~mis_d
         not_ready = is_wait & (((self.now - sdata) & M) >= 0x8000_0000)
-        replay = act & not_ready
+        replay = act & (not_ready | port_nr)
         do = act & ~replay                 # commits or traps
         good = do & ok
         trap = do & ~ok
@@ -312,6 +393,12 @@ class BatchISS:
             self.pc[:, t] = torch.where(go, self.start_pc[:, t], self.pc[:, t])
             self.status[:, t] = torch.where(go, RUNNING, self.status[:, t])
         self.retired += do.long()
+        if self.ports:
+            self._port_commit(h, pk, poff, good & port_ld, good & port_st, sdata, size)
+            for nm, m_ in nr_kinds.items():
+                self._hit(act & m_, PF["replay:" + nm])
+            self._hit(good & is_load & in_mmio & (mwa == 0x42) & ((self.gpio_in & 0xF_FF80) != 0),
+                      PF["gpio_in:read_nonzero"])
 
         # ---- coverage
         self._hit(do, op)
@@ -378,3 +465,369 @@ def greedy_cover(feat, max_pick=None):
         picked.append(best)
         covered |= feat[best]
     return picked, covered
+
+
+# ====================================================================== timed ports
+# An independent implementation of the port rules (Plan 2 "Pinned decisions", the ports.py
+# docstring and crc.py's documented rule), vectorised over lanes x 4 ports.
+HASH_MUL = 0x100000001B3                   # pad-trace hash: h = h*MUL + pads + 1 (mod 2^64)
+PSTATE = ["cfg", "period", "width", "txlen", "rxlen", "late", "timed_out", "rx_ovf",
+          "st_armed", "st_time", "out_val", "out_level", "oat_pend", "oat_time", "oat_val",
+          "w_armed", "w_fired", "w_cond", "w_hasdl", "w_dl", "w_armcyc", "event_time",
+          "prev_in", "busy", "t0", "word", "rxword", "crc_cfg", "crc_poly", "crc_val",
+          "cw_cfg", "cw_poly", "cw_val", "cw_cfg_f", "cw_poly_f", "cw_val_f"]
+
+
+def _reached(now, t):
+    """(int32)(now - t) >= 0"""
+    return ((now - t) & M) < 0x8000_0000
+
+
+def _rev32(x):
+    x = ((x >> 1) & 0x55555555) | ((x & 0x55555555) << 1)
+    x = ((x >> 2) & 0x33333333) | ((x & 0x33333333) << 2)
+    x = ((x >> 4) & 0x0F0F0F0F) | ((x & 0x0F0F0F0F) << 4)
+    x = ((x >> 8) & 0x00FF00FF) | ((x & 0x00FF00FF) << 8)
+    return ((x >> 16) & 0xFFFF) | ((x & 0xFFFF) << 16)
+
+
+def crc_width_mask(cfg):
+    return (torch.ones_like(cfg) << ((cfg & 31) + 1)) - 1
+
+
+def crc_next(cfg, poly, val, bit):
+    """THE CRC rule (one message bit), as documented in model/metronome/crc.py:
+    normal:    fb = value[w-1] ^ bit; value' = ((value << 1) ^ (fb ? poly : 0)) & mask(w)
+    reflected: fb = value[0] ^ bit;   value' = ((value >> 1) ^ (fb ? rpoly : 0)) & mask(w),
+               rpoly = poly bit-reversed over w bits.
+    If the documented reflected-mode rule changes (e.g. the POLY register holding the already
+    reflected polynomial), only `rpoly` below changes."""
+    w = (cfg & 31) + 1
+    m = crc_width_mask(cfg)
+    v = val & m
+    rpoly = _rev32(poly & m) >> (32 - w)
+    fb_r = (v ^ bit) & 1
+    fb_n = ((v >> (w - 1)) ^ bit) & 1
+    nr = (v >> 1) ^ torch.where(fb_r == 1, rpoly, 0)
+    nn = (v << 1) ^ torch.where(fb_n == 1, poly, 0)
+    return torch.where(((cfg >> 5) & 1) == 1, nr, nn) & m
+
+
+def _port_init(self):
+    z = lambda: torch.zeros(self.n, 4, dtype=torch.int64, device=self.dev)  # noqa: E731
+    self.P = {k: z() for k in PSTATE}
+    self.P["period"] += 2
+    self.P["width"] += 8
+    self.txq = torch.zeros(self.n, 4, 4, dtype=torch.int64, device=self.dev)
+    self.rxq = torch.zeros(self.n, 4, 4, dtype=torch.int64, device=self.dev)
+    zz = torch.zeros(self.n, dtype=torch.int64, device=self.dev)
+    self.pad_val, self.pad_oe, self.pad_out_val, self.pad_out_oe = zz, zz, zz, zz
+    self.trace_hash = zz.clone()
+
+
+def _pg(self, name, pk):
+    return self.P[name][self.ar, pk]
+
+
+def _pset(self, name, pk, m, val):
+    t = self.P[name]
+    old = t[self.ar, pk]
+    t[self.ar, pk] = torch.where(m, val, old)
+
+
+def _port_status(P):
+    return (P["txlen"] | (P["rxlen"] << 3) | (P["busy"] << 6) | (P["late"] << 7) |
+            (P["timed_out"] << 8) | (P["rx_ovf"] << 9))
+
+
+def _port_read(self, pk, poff, ld, st):
+    """Value of a port register read (state at the start of the cycle) and which accesses
+    are not ready (blocking: replay with no side effect)."""
+    g = lambda nm: self._pg(nm, pk)  # noqa: E731
+    stat = _port_status({k: g(k) for k in ("txlen", "rxlen", "busy", "late", "timed_out",
+                                            "rx_ovf")})
+    crc_cfg = g("crc_cfg")
+    vals = {0x00: g("cfg"), 0x04: g("period"), 0x08: g("width"),
+            0x10: self.rxq[self.ar, pk, 0], 0x14: stat, 0x1C: g("out_val"),
+            0x28: g("event_time"), 0x40: g("crc_poly"),
+            0x44: g("crc_val") & crc_width_mask(crc_cfg), 0x48: crc_cfg}
+    pr = torch.zeros_like(pk)
+    for o, v in vals.items():
+        pr = torch.where(poff == o, v, pr)
+    kinds = {
+        "rx_empty": ld & (poff == 0x10) & (g("rxlen") == 0),
+        "event_pending": ld & (poff == 0x28) & (g("w_armed") == 1) & (g("w_fired") == 0),
+        "tx_full": st & (poff == 0x0C) & (g("txlen") >= 4),
+        "out_at_pending": st & (poff == 0x20) & (g("oat_pend") == 1),
+    }
+    nr = kinds["rx_empty"] | kinds["event_pending"] | kinds["tx_full"] | kinds["out_at_pending"]
+    return pr, nr, kinds
+
+
+def _port_commit(self, h, pk, poff, ld, st, v, size):
+    """Committed port accesses (at most one per lane per cycle), applied before the tick."""
+    P, ar, now = self.P, self.ar, self.now
+    g = lambda nm: self._pg(nm, pk)  # noqa: E731
+    S = lambda nm, m, val: self._pset(nm, pk, m, val)  # noqa: E731
+    # coverage of the access itself
+    known = torch.zeros_like(ld)
+    for i, o in enumerate(PREG_OFF):
+        self._hit(ld & (poff == o), F_PORT + i)
+        self._hit(st & (poff == o), F_PORT + len(PREG) + i)
+        known |= poff == o
+    self._hit(ld & ~known, PF["port_read:unmapped"])
+    self._hit(st & ~known, PF["port_write:unmapped"])
+    self._hit(st & (size < 4), PF["port:subword_store"])
+    self._hit((ld | st) & (pk != h), PF["port:other_port_access"])
+    # RX pop
+    pop = ld & (poff == 0x10)
+    self._hit(pop & (size < 4), PF["rx:pop_subword"])
+    for r in ("TX", "START_AT", "OUT_VAL", "OUT_AT", "WAIT", "STATUS", "CRC_POLY", "CRC_VALUE",
+              "CRC_CFG"):
+        self._hit(st & (poff == PREG_OFF[PREG.index(r)]) & (g("busy") == 1),
+                  PF["write_while_busy:" + r])
+    rq = self.rxq[ar, pk]
+    self.rxq[ar, pk] = torch.where(pop.unsqueeze(1), torch.roll(rq, -1, 1), rq)
+    S("rxlen", pop, g("rxlen") - 1)
+    w = lambda o: st & (poff == o)  # noqa: E731
+    m = w(0x00)
+    S("cfg", m, v & 0x801F_FFFF)
+    S("out_level", m, (v >> 16) & 1)
+    S("period", w(0x04), torch.clamp(v & 0xFFFF, min=2))
+    S("width", w(0x08), torch.clamp(v & 63, 1, 32))
+    m = w(0x0C)                                            # TX push
+    tl = g("txlen")
+    tq = self.txq[ar, pk]
+    slot = torch.nn.functional.one_hot(tl.clamp(max=3), 4).bool() & m.unsqueeze(1)
+    self.txq[ar, pk] = torch.where(slot, v.unsqueeze(1), tq)
+    S("txlen", m, tl + 1)
+    m = w(0x14)                                            # STATUS: write 1 to clear
+    for bit, nm, f in ((7, "late", "w1c:clear_late"), (8, "timed_out", "w1c:clear_timeout"),
+                       (9, "rx_ovf", "w1c:clear_overflow")):
+        c = m & (((v >> bit) & 1) == 1)
+        self._hit(c & (g(nm) == 1), PF[f])
+        S(nm, c, 0)
+    m = w(0x18)
+    S("st_armed", m, 1)
+    S("st_time", m, v)
+    S("out_val", w(0x1C), v & 1)
+    m = w(0x20)                                            # OUT_AT
+    late = m & _reached(now, v)
+    self._hit(late, PF["out_at:late"])
+    S("oat_val", m, g("out_val"))
+    S("oat_pend", m, 1)
+    S("oat_time", m, v)
+    S("late", late, 1)
+    m = w(0x24)                                            # WAIT
+    self._hit(m & (g("w_armed") == 1) & (g("w_fired") == 0), PF["wait:rearm_while_armed"])
+    to = (v >> 16) & 0xFFFF
+    S("w_dl", m, (now + to * g("period")) & M)
+    S("w_hasdl", m, (to != 0).long())
+    S("w_armed", m, 1)
+    S("w_fired", m, 0)
+    S("w_cond", m, v & 3)
+    S("w_armcyc", m, torch.full_like(v, now))
+    S("timed_out", m, 0)
+    for o, nm in ((0x40, "poly"), (0x44, "val"), (0x48, "cfg")):   # CRC: applied in the tick
+        S("cw_" + nm, w(o), v)
+        S("cw_" + nm + "_f", w(o), 1)
+
+
+def _port_data_clk(self):
+    """Out-pin and clock-pin levels of every port in the current cycle (state at its start)."""
+    P = self.P
+    cfg, per, busy = P["cfg"], P["period"], P["busy"] == 1
+    off = (self.now - P["t0"]) & M
+    i, ph = off // per, off % per
+    pos = torch.where(((cfg >> 15) & 1) == 1, i, P["width"] - 1 - i).clamp(0, 31)
+    dout = torch.where(busy, (P["word"] >> pos) & 1, P["out_level"])
+    cpol = (cfg >> 18) & 1
+    active = torch.where(((cfg >> 19) & 1) == 0, ph >= per // 2, ph < per // 2).long()
+    cout = torch.where(busy, cpol ^ active, cpol)
+    return dout, cout
+
+
+def _pads(self):
+    """Pin mux for this cycle: GPIO registers, overridden by enabled ports (lower k wins)."""
+    P = self.P
+    dout, cout = self._port_data_clk()
+    val = self.gpio_out & 0x7FFF
+    oe = self.gpio_oe & 0xFF
+    claimed = torch.zeros_like(val)
+    for k in range(4):
+        cfg = P["cfg"][:, k]
+        en = ((cfg >> 31) & 1) == 1
+        od = ((cfg >> 20) & 1) == 1
+        outp = cfg & 31
+        clkp = torch.where(((cfg >> 17) & 1) == 1, (cfg >> 10) & 31, 31)
+        self._hit(en & (clkp == outp) & (outp < 15), PF["pin:clk_on_own_out_pin"])
+        for pin, lvl in ((outp, dout[:, k]), (clkp, cout[:, k])):
+            pc = pin.clamp(max=14)
+            bit = torch.ones_like(pin) << pc
+            free = ((claimed >> pc) & 1) == 0
+            self._hit(en & (pin >= 15) & (pin != 31), PF["pin:claim_ge15_ignored"])
+            self._hit(en & (pin < 15) & ~free, PF["pin:conflict_lower_port_wins"])
+            take = en & (pin < 15) & free
+            claimed = torch.where(take, claimed | bit, claimed)
+            odm = take & od & (pin >= 7)
+            pp = take & ~odm
+            ubit = torch.ones_like(pin) << (pin - 7).clamp(0, 7)
+            val = torch.where(take, val & ~bit, val)
+            val = torch.where(pp, val | (lvl << pc), val)
+            oe = torch.where(odm, (oe & ~ubit) | torch.where(lvl == 0, ubit, 0), oe)
+            oe = torch.where(pp & (pin >= 7), oe | ubit, oe)
+            self._hit(odm & (lvl == 1), PF["pin:od_release"])
+            self._hit(odm & (lvl == 0), PF["pin:od_drive0"])
+            self._hit(pp & (pin < 7), PF["pin:port_drives_uo"])
+            self._hit(pp & (pin >= 7), PF["pin:port_drives_uio"])
+    return val, oe
+
+
+def _port_tick(self):
+    """End of the cycle: watcher, shifter (sample, CRC bit, end), CRC, start, OUT_AT."""
+    P, n = self.P, self.now
+    n1 = (n + 1) & M
+    hit = lambda m, f: self._hit(m.any(1), PF[f])  # noqa: E731
+    cfg = P["cfg"]
+    inpin = (cfg >> 5) & 31
+    pin_in = torch.where(inpin < 7, (self.pad_val.unsqueeze(1) >> inpin) & 1,
+                         torch.where(inpin < 20, (self.gpio_in.unsqueeze(1) >> inpin) & 1, 0))
+    # watcher
+    armed = (P["w_armed"] == 1) & (P["w_fired"] == 0)
+    cond, prev = P["w_cond"], P["prev_in"]
+    cnd = (((cond == 0) & (pin_in == 0)) | ((cond == 1) & (pin_in == 1)) |
+           ((cond == 2) & (prev == 0) & (pin_in == 1)) | ((cond == 3) & (prev == 1) & (pin_in == 0)))
+    fire = armed & cnd
+    tmo = armed & ~cnd & (P["w_hasdl"] == 1) & (P["w_dl"] == n)
+    for c, nm in enumerate(["low", "high", "rise", "fall"]):
+        hit(fire & (cond == c), "wait:fired_" + nm)
+    hit(tmo, "wait:timeout")
+    hit((fire | tmo) & (P["w_armcyc"] == n), "wait:fired_at_arm_cycle")
+    P["w_fired"] = torch.where(fire | tmo, 1, P["w_fired"])
+    P["event_time"] = torch.where(fire | tmo, n, P["event_time"])
+    P["timed_out"] = torch.where(tmo, 1, P["timed_out"])
+    P["prev_in"] = pin_in
+    # shifter
+    busy = P["busy"] == 1
+    per, width = P["period"], P["width"]
+    off = (n - P["t0"]) & M
+    i, ph = off // per, off % per
+    pos = torch.where(((cfg >> 15) & 1) == 1, i, width - 1 - i).clamp(0, 31)
+    feed = (P["crc_cfg"] >> 7) & 3
+    c1 = busy & (ph == 0) & (feed == 1)
+    crc_bit = torch.where(c1, (P["word"] >> pos) & 1, 0)
+    samp = busy & (ph == per // 2)
+    conn = inpin != 31
+    P["rxword"] = torch.where(samp & conn, P["rxword"] | (pin_in << pos), P["rxword"])
+    c2 = samp & (feed == 2)
+    crc_bit = torch.where(c2, pin_in, crc_bit)
+    crc_has = c1 | c2
+    last = samp & (i == width - 1) & conn
+    push = last & (P["rxlen"] < 4)
+    ovf = last & (P["rxlen"] >= 4)
+    slot = torch.nn.functional.one_hot(P["rxlen"].clamp(max=3), 4).bool() & push.unsqueeze(2)
+    self.rxq = torch.where(slot, P["rxword"].unsqueeze(2), self.rxq)
+    P["rxlen"] = P["rxlen"] + push.long()
+    P["rx_ovf"] = torch.where(ovf, 1, P["rx_ovf"])
+    hit(push, "rx:push")
+    hit(ovf, "rx:overflow")
+    hit(last & (inpin < 7), "rx:in_pin_uo_loopback")
+    hit(last & (inpin >= 7) & (inpin < 15), "rx:in_pin_uio")
+    hit(last & (inpin >= 15) & (inpin < 20), "rx:in_pin_input_only")
+    hit(last & (inpin >= 20), "rx:in_pin_unbonded")
+    end = busy & (off == width * per - 1)
+    P["busy"] = torch.where(end, 0, P["busy"])
+    # CRC: this cycle's register writes and fed bit (writes and bit see the old state;
+    # a VALUE write wins over a bit)
+    ccfg = P["crc_cfg"]
+    wv, wc, wp = P["cw_val_f"] == 1, P["cw_cfg_f"] == 1, P["cw_poly_f"] == 1
+    hit(crc_has & (((ccfg >> 5) & 1) == 1) & ~wv, "crc:step_reflected")
+    hit(crc_has & (((ccfg >> 5) & 1) == 0) & ~wv, "crc:step_normal")
+    hit(crc_has & wv, "crc:value_write_beats_bit")
+    hit(crc_has & wc, "crc:cfg_write_same_cycle_as_bit")
+    hit(crc_has & ~wv & ((ccfg & 31) == 31), "crc:step_w32")
+    hit(crc_has & ~wv & ((ccfg & 31) < 7), "crc:step_w_lt8")
+    hit(c1, "crc:feed_tx")
+    hit(c2, "crc:feed_rx")
+    nv = torch.where(crc_has, crc_next(ccfg, P["crc_poly"], P["crc_val"], crc_bit), P["crc_val"])
+    P["crc_val"] = torch.where(wv, P["cw_val"] & crc_width_mask(ccfg), nv)
+    P["crc_cfg"] = torch.where(wc, P["cw_cfg"] & 0x1BF, ccfg)
+    P["crc_poly"] = torch.where(wp, P["cw_poly"] & M, P["crc_poly"])
+    for k in ("cw_val_f", "cw_cfg_f", "cw_poly_f"):
+        P[k] = torch.zeros_like(P[k])
+    # start of a transfer at n+1
+    sa = P["st_armed"] == 1
+    go = ((P["busy"] == 0) & (P["txlen"] > 0) & (((cfg >> 31) & 1) == 1) &
+          (~sa | _reached(n1, P["st_time"])))
+    late = go & sa & (P["st_time"] != n1)
+    for k in range(4):
+        self._hit(go[:, k], PF[f"start:port{k}"])
+    clk_en = ((cfg >> 17) & 1) == 1
+    mode = ((cfg >> 18) & 1) * 2 + ((cfg >> 19) & 1)
+    for md in range(4):
+        hit(go & clk_en & (mode == md), f"start:spi_mode{md}")
+    hit(go & ~clk_en, "start:no_clock")
+    hit(go & (((cfg >> 15) & 1) == 1), "start:lsb_first")
+    hit(go & (((cfg >> 15) & 1) == 0), "start:msb_first")
+    hit(go & (((cfg >> 16) & 1) == 1), "start:idle_high")
+    od = ((cfg >> 20) & 1) == 1
+    hit(go & od & ((cfg & 31) >= 7) & ((cfg & 31) < 15), "start:od_uio")
+    hit(go & od & ((cfg & 31) < 7), "start:od_uo")
+    hit(go & (width == 1), "start:width_1")
+    hit(go & (width == 32), "start:width_32")
+    hit(go & (per == 2), "start:period_2")
+    hit(go & (per % 2 == 1), "start:period_odd")
+    hit(go & sa & ~late, "start:start_at_on_time")
+    hit(late, "start:start_at_late")
+    hit(go & end, "start:back_to_back")
+    hit(go & ~end, "start:after_idle_gap")
+    P["late"] = torch.where(late, 1, P["late"])
+    P["st_armed"] = torch.where(go, 0, P["st_armed"])
+    P["busy"] = torch.where(go, 1, P["busy"])
+    P["t0"] = torch.where(go, n1, P["t0"])
+    P["word"] = torch.where(go, self.txq[:, :, 0], P["word"])
+    P["rxword"] = torch.where(go, 0, P["rxword"])
+    self.txq = torch.where(go.unsqueeze(2), torch.roll(self.txq, -1, 2), self.txq)
+    P["txlen"] = P["txlen"] - go.long()
+    # OUT_AT
+    f = (P["oat_pend"] == 1) & _reached(n1, P["oat_time"])
+    hit(f & (P["oat_time"] == n1), "out_at:on_time")
+    hit(f & (P["out_level"] != P["oat_val"]), "out_at:level_change")
+    P["out_level"] = torch.where(f, P["oat_val"], P["out_level"])
+    P["oat_pend"] = torch.where(f, 0, P["oat_pend"])
+    for k in range(4):
+        for e, m_ in (("start", go), ("rx_push", push), ("wait_fired", fire),
+                      ("wait_timeout", tmo), ("out_at_fired", f), ("crc_step", crc_has),
+                      ("late", late)):
+            self._hit(m_[:, k], PF[f"port{k}:{e}"])
+    nb = (P["busy"] == 1).sum(1)
+    self._hit(nb >= 2, PF["busy:2_ports"])
+    self._hit(nb >= 3, PF["busy:3_ports"])
+    self._hit(nb == 4, PF["busy:4_ports"])
+
+
+def port_snapshot(g, i):
+    """Architectural port state of lane i, in the same form as python_port_snapshot()."""
+    P = {k: g.P[k][i].tolist() for k in PSTATE}
+    out = []
+    for k in range(4):
+        out.append((P["cfg"][k], P["period"][k], P["width"][k],
+                    g.txq[i, k, :P["txlen"][k]].tolist(), g.rxq[i, k, :P["rxlen"][k]].tolist(),
+                    P["late"][k], P["timed_out"][k], P["rx_ovf"][k], P["out_val"][k],
+                    P["out_level"][k], P["oat_pend"][k], P["event_time"][k], P["busy"][k],
+                    P["crc_cfg"][k], P["crc_poly"][k],
+                    P["crc_val"][k] & ((1 << ((P["crc_cfg"][k] & 31) + 1)) - 1)))
+    return out
+
+
+def python_port_snapshot(m):
+    out = []
+    for p in m.ports.ports:
+        out.append((p.cfg, p.period, p.width, list(p.txq), list(p.rxq), p.late, p.timed_out,
+                    p.rx_overflow, p.out_val, p.out_level, int(p.oat_pending), p.event_time,
+                    int(p.busy), p.crc.cfg, p.crc.poly, p.crc.value))
+    return out
+
+
+for _f in (_port_init, _pg, _pset, _port_read, _port_commit, _port_data_clk, _pads, _port_tick):
+    setattr(BatchISS, _f.__name__, _f)
