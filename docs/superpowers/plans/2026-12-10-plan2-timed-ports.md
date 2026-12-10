@@ -7,7 +7,7 @@ four ports usable at once from four threads.
 
 **Spec:** design doc §5.3, §5.4, §6, §9. **Builds on:** Plan 1 (everything there stays green).
 
-**Status:** draft, awaiting owner approval.
+**Status:** approved by the owner (2026-12-10, session 3). Execution: native, sized by `scripts/jobs.sh`.
 
 ## Global constraints (in addition to Plan 1's)
 - Every behaviour is defined first in the Python ISS (`model/metronome/iss.py`), then built in

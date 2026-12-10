@@ -34,6 +34,8 @@ done
 
 run_suite() {
   local name=${1%%|*} cmd=${1#*|}
+  # parallel cocotb benches must not share test/results.xml
+  [[ "$cmd" == make* ]] && cmd="$cmd RESULTS=$LOG/$name.results.xml"
   if (cd "$REPO" && eval "$cmd") >"$LOG/$name.log" 2>&1 \
      && ! grep -qE 'FAIL=[1-9]|[0-9]+ failed' "$LOG/$name.log"; then
     echo "PASS  $name"

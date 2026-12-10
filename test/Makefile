@@ -62,8 +62,10 @@ COCOTB_TOPLEVEL = $(TB)
 
 # List test modules to run, separated by commas and without the .py suffix:
 COCOTB_TEST_MODULES = $(TESTS)
-# Per-bench results file so several benches can run in parallel
-COCOTB_RESULTS_FILE = $(SIM_BUILD)/results.xml
+# Results file: test/results.xml by default (the TT CI workflow reads it). scripts/run-tests.sh
+# runs benches in parallel and gives each its own file with RESULTS=<path>.
+RESULTS ?= results.xml
+COCOTB_RESULTS_FILE = $(RESULTS)
 
 # include cocotb's make rules to take care of the simulator setup
 include $(shell cocotb-config --makefiles)/Makefile.sim
