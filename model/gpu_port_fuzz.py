@@ -22,8 +22,8 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(__file__))
-from metronome.gpu_iss import (BatchISS, F_PORT, HASH_MUL, feature_names, greedy_cover,  # noqa
-                               port_snapshot, python_port_snapshot)
+from metronome.gpu_iss import (BatchISS, F_PORT, HASH_MUL, feature_names,  # noqa
+                               greedy_cover, port_snapshot, python_port_snapshot)
 from metronome.iss import Machine  # noqa: E402
 from metronome.rgen_ports import RUN_CYCLES, gen_port_program  # noqa: E402
 
@@ -87,8 +87,9 @@ def main():
     t0 = time.time()
     lane_cycles = 0
     gpu_time = 0.0
-    with Pool(a.jobs) as pool:
-        ref_async = pool.map_async(python_final, sorted(check), chunksize=4)
+    # two pools: the reference runs must not queue ahead of the program generation
+    with Pool(max(1, a.jobs - 4)) as ref_pool, Pool(4) as pool:
+        ref_async = ref_pool.map_async(python_final, sorted(check), chunksize=4)
         feats, finals = [], {}
         for b0 in range(0, len(seeds), a.batch):
             bs = seeds[b0:b0 + a.batch]

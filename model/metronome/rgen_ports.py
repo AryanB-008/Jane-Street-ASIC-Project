@@ -15,7 +15,8 @@ in a 256-word code region:
     reads of every register (also of other ports and unmapped offsets), GPIO_IN/OUT/OE,
     NOW + WAIT_UNTIL, and a little ALU work;
   - ebreak.
-Nothing can block forever: TX words always drain (port enabled, START_AT at most ~1500
+PERIOD is only written after any WAIT has fired (EVENT_TIME read first), because RTL and ISS
+differ on a timeout whose PERIOD changes while it runs. Nothing can block forever: TX words always drain (port enabled, START_AT at most ~1500
 cycles ahead), OUT_AT times are near, every WAIT has a timeout, and RX pops never exceed the
 words that will certainly arrive. Every program halts within RUN_CYCLES.
 """
@@ -48,6 +49,7 @@ class _Thread:
         self.avail = 0            # RX words certainly poppable
         self.pushes = 0           # TX pushes since the last configuration
         self.period, self.width = 2, 8
+        self.wait_pending = False   # a WAIT may still be armed (not yet fired)
 
     def room(self, n):
         return len(self.w) + n <= self.budget
@@ -64,6 +66,12 @@ class _Thread:
     # ---------------------------------------------------------------- atoms
     def configure(self):
         r = self.r
+        # A pending WAIT timeout must not see a PERIOD change: the ISS fixes the deadline at
+        # the WAIT (n + to*P), the RTL reloads its period counter from PERIOD (open question,
+        # see docs/STATUS.md 2026-12-11). Wait for it to fire first.
+        if self.wait_pending:
+            self.emit(E.lw(self.rd(), R_PORT, EVENT_TIME))
+            self.wait_pending = False
         # wait for idle: lw t, STATUS; andi t, t, 0x47; bne t, x0, -8
         self.emit(E.lw(R_T, R_PORT, STATUS), E.andi(R_T, R_T, 0x47), E.bne(R_T, 0, -8))
         p = r.choice([2, 2, 3, 4, 5, 7, 8, 10, 16, 23] + [r.randint(2, 24)] * 3)
@@ -132,6 +140,9 @@ class _Thread:
             self.setreg(WAIT, r.randrange(4) | r.randint(1, 12) << 16 | r.getrandbits(8) << 2)
         if r.random() < 0.6:
             self.emit(E.lw(self.rd(), R_PORT, EVENT_TIME))
+            self.wait_pending = False
+        else:
+            self.wait_pending = True
 
     def crc(self):
         r = self.r
@@ -148,7 +159,10 @@ class _Thread:
     def read(self):
         r = self.r
         if r.random() < 0.8:
-            self.emit(E.lw(self.rd(), R_PORT, r.choice(READABLE)))
+            off = r.choice(READABLE)
+            self.emit(E.lw(self.rd(), R_PORT, off))
+            if off == EVENT_TIME:
+                self.wait_pending = False
         else:                                      # another port: read-only, never blocks
             k = r.choice([k for k in range(4) if k != self.h])
             self.emit(E.lw(self.rd(), R_PORT, 0x100 * (k - self.h) +

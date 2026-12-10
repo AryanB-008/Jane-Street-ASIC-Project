@@ -77,7 +77,7 @@ def _hand_programs():
               setreg(P.CFG, cfg(out=8, od=1, idle=1, lsb=1)),
               setreg(P.START_AT, 300), setreg(P.TX, 0b10)), None),
         (wrap(setreg(P.PERIOD, 2), setreg(P.WIDTH, 8), setreg(P.CFG, cfg(out=0, lsb=1)),
-              setreg(P.CRC_CFG, 31 | (1 << 5) | (1 << 7)), setreg(P.CRC_POLY, 0x04C11DB7),
+              setreg(P.CRC_CFG, 31 | (1 << 5) | (1 << 7)), setreg(P.CRC_POLY, 0xEDB88320),
               setreg(P.CRC_VALUE, 0xFFFFFFFF),
               [x for b in (0x31, 0x32, 0x33, 0) for x in setreg(P.TX, b)],
               lw(6, R_PORT, P.CRC_VALUE)), None),
@@ -103,9 +103,11 @@ def _python_ports(imem, dmem, start_pc, mask, inputs, cycles):
 def test_ports_match_python_iss(device):
     """Final state AND the registered pads in every cycle (hashed) must agree, on hand-written
     port programs and random ones (metronome.rgen_ports), compared at a fixed cycle."""
-    cycles = 1500
+    # short: each step is ~1500 small tensor ops (launch-bound on CUDA); the long runs are
+    # model/gpu_port_fuzz.py
+    cycles = 900
     hand = _hand_programs()
-    rnd = [gen_port_program(s) for s in range(10)]
+    rnd = [gen_port_program(s) for s in range(8)]
     lanes = ([(w, [], [0, 0, 0, 0], 1, inp) for w, inp in hand] +
              [(p.imem, p.dmem, p.start_pc, p.mask, p.inputs) for p in rnd])
     g = BatchISS([w + [0] * (1024 - len(w)) for w, *_ in lanes],

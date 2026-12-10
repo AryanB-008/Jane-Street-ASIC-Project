@@ -53,7 +53,7 @@ PREG_OFF = [0x00, 0x04, 0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C, 0x20, 0x24, 0x28, 0x
 PORT_FEATS = ([f"port_read:{r}" for r in PREG] + [f"port_write:{r}" for r in PREG] +
               ["replay:tx_full", "replay:rx_empty", "replay:out_at_pending",
                "replay:event_pending", "port:subword_store", "port:other_port_access",
-               "gpio_in:read_nonzero"] +
+               "gpio_in:read_nonzero", "gpio_in:read_on_change_cycle"] +
               [f"start:port{k}" for k in range(4)] +
               [f"start:spi_mode{m}" for m in range(4)] +
               ["start:no_clock", "start:lsb_first", "start:msb_first", "start:idle_high",
@@ -397,8 +397,12 @@ class BatchISS:
             self._port_commit(h, pk, poff, good & port_ld, good & port_st, sdata, size)
             for nm, m_ in nr_kinds.items():
                 self._hit(act & m_, PF["replay:" + nm])
-            self._hit(good & is_load & in_mmio & (mwa == 0x42) & ((self.gpio_in & 0xF_FF80) != 0),
-                      PF["gpio_in:read_nonzero"])
+            rd_in = good & is_load & in_mmio & (mwa == 0x42)
+            self._hit(rd_in & ((self.gpio_in & 0xF_FF80) != 0), PF["gpio_in:read_nonzero"])
+            if self.in_cyc is not None:
+                # a GPIO_IN read in the very cycle an input changes (it sees the new level)
+                self._hit(rd_in & (self.in_cyc == self.cycle).any(1),
+                          PF["gpio_in:read_on_change_cycle"])
 
         # ---- coverage
         self._hit(do, op)
@@ -483,14 +487,6 @@ def _reached(now, t):
     return ((now - t) & M) < 0x8000_0000
 
 
-def _rev32(x):
-    x = ((x >> 1) & 0x55555555) | ((x & 0x55555555) << 1)
-    x = ((x >> 2) & 0x33333333) | ((x & 0x33333333) << 2)
-    x = ((x >> 4) & 0x0F0F0F0F) | ((x & 0x0F0F0F0F) << 4)
-    x = ((x >> 8) & 0x00FF00FF) | ((x & 0x00FF00FF) << 8)
-    return ((x >> 16) & 0xFFFF) | ((x & 0xFFFF) << 16)
-
-
 def crc_width_mask(cfg):
     return (torch.ones_like(cfg) << ((cfg & 31) + 1)) - 1
 
@@ -498,14 +494,13 @@ def crc_width_mask(cfg):
 def crc_next(cfg, poly, val, bit):
     """THE CRC rule (one message bit), as documented in model/metronome/crc.py:
     normal:    fb = value[w-1] ^ bit; value' = ((value << 1) ^ (fb ? poly : 0)) & mask(w)
-    reflected: fb = value[0] ^ bit;   value' = ((value >> 1) ^ (fb ? rpoly : 0)) & mask(w),
-               rpoly = poly bit-reversed over w bits.
-    If the documented reflected-mode rule changes (e.g. the POLY register holding the already
-    reflected polynomial), only `rpoly` below changes."""
+    reflected: fb = value[0] ^ bit;   value' = ((value >> 1) ^ (fb ? poly : 0)) & mask(w)
+    (in reflected mode the POLY register already holds the bit-reversed polynomial; the
+    hardware does not reverse it). The rule lives only here."""
     w = (cfg & 31) + 1
     m = crc_width_mask(cfg)
     v = val & m
-    rpoly = _rev32(poly & m) >> (32 - w)
+    rpoly = poly                     # pre-reflected by software (crc.py, 2026-12-11)
     fb_r = (v ^ bit) & 1
     fb_n = ((v >> (w - 1)) ^ bit) & 1
     nr = (v >> 1) ^ torch.where(fb_r == 1, rpoly, 0)
