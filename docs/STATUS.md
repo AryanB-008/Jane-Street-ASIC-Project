@@ -32,6 +32,11 @@ tests pass) and merge into main, or continue the task there:
   tests pass, UART echo 7/7 on chip; still to re-run: SPI "no gaps" check (relaxed to READ data),
   uart_hello 7E1 P=23, test_uart_tx, test_uart_rx. Proposes WAIT[2] "start on event" (hardware
   START_AT at event+P) and a STATUS bit "WAIT armed, not fired".
+  Session 4 update: all done. test/test_protocols.py 28/28 on the chip (UART hello 8, tx P=2/3/
+  65535, echo 7 incl. 4%-fast sender and framing error, SPI flash 4 modes x CS by GPIO/OUT_AT
+  with exact CS->SCK timing), model/tests/test_protocols_iss.py 30/30. RX limits: in-thread
+  receive needs ~1.5 bit of slack per byte (echo back to back: P >= ~256); background receive
+  thread (uart_rx_thread_start) works back to back down to P ~ 53.
 - agent-a822426bb26536412 — H: Verilator coverage + mcy mutation testing (Plan 2 Task 10).
   5c1ea05 scripts/coverage.sh: line 96.7%, toggle 76.3%, expr 93.6% (mt_port 88% line, pinmux 42%
   toggle). Gaps: lockstep stops 8 cycles after the last ebreak so late START_AT waveforms are
