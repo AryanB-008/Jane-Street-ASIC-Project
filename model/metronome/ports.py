@@ -22,7 +22,8 @@ Timing model (cycle c, NOW = n during that cycle):
   cycle n + to*P. EVENT_TIME (read) blocks while the watcher is armed and has not fired; it
   returns NOW of the cycle that satisfied the condition (or timed out, flagged in STATUS[8]).
 - CFG keeps only its defined bits ([20:0] and [31]); PERIOD is clamped to 2..65535 and WIDTH
-  to 1..32. Do not change PERIOD/WIDTH while a transfer is running (the RTL counts bits).
+  to 1..32. Do not change PERIOD/WIDTH while a transfer is running, and do not change PERIOD
+  while a WAIT with a timeout is armed (the RTL counts periods; the result is undefined).
 - Blocking accesses (TX full, RX empty, OUT_AT pending, EVENT not yet) replay in the core and
   have no side effect.
 """
