@@ -28,8 +28,13 @@ The owner downloads CI artifacts in the browser when logs are needed (zip in ~/D
 
 **Open problems:** area 67.1% of die with 4 ports (logic 44.2%: four mt_port ~53k um^2 each,
 four CRCs ~11k each; flop register file 194k); slow-corner timing -1.97 ns at 60 MHz
-pre-layout (typ corner fine). Levers: 2P SRAM register file again (-89k) if its power issue is
-understood; FIFO depth 4 -> 2 (~-40k, after the agents finish); CRC poly reversal; share now+1.
+pre-layout (typ corner fine). Measured levers (scratch syntheses, 2026-12-10 18:35):
+CRC pre-reflected poly DONE (-11k total, mt_crc 11.1k -> 8.4k). Port FIFOs 4 -> 2 deep:
+mt_port 61.2k -> 51.1k (-40k for 4 ports, ~63% die) - after agents D/E/F/G finish (they assume
+depth 4). 2P SRAM register file: -89k (~56%) if its power issue is understood. IMEM 4 KB -> 2 KB
+(512x32 macro, 79.7k vs 140.2k um^2): -60k, but the design doc promises >= 4 KB; last resort.
+Second gds run (db5bea5, 1P macros only, flop register file) ALSO failed at "Build GDS": the
+owner is downloading its GDS_logs; the test workflow now passes.
 
 **Key numbers (2026-12-10):**
 - Area (Yosys, typ): logic 76k um^2 (6.2% of die); SRAMs 386k um^2 (31.5%): IMEM+DMEM
