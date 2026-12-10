@@ -41,6 +41,14 @@ for ((k = 0; k < SHARDS; k++)); do
   a=$(( k * RANDOM_COUNT / SHARDS )); b=$(( (k + 1) * RANDOM_COUNT / SHARDS - 1 ))
   SUITES+=$'\n'"random_$k|make -s -C test TB=tb_core TESTS=test_core_random SIM_BUILD=sim_build/rand_$k RANDOM_SEEDS=$a-$b"
 done
+# Random lockstep with timed-port atoms (gen_program(seed, ports=True), every pad every cycle):
+# RANDOM_PORT_COUNT seeds (default 100), sharded the same way.
+RANDOM_PORT_COUNT=${RANDOM_PORT_COUNT:-100}
+PSHARDS=$(( JOBS < RANDOM_PORT_COUNT ? JOBS : RANDOM_PORT_COUNT ))
+for ((k = 0; k < PSHARDS; k++)); do
+  a=$(( k * RANDOM_PORT_COUNT / PSHARDS )); b=$(( (k + 1) * RANDOM_PORT_COUNT / PSHARDS - 1 ))
+  SUITES+=$'\n'"random_port_$k|make -s -C test TB=tb_core TESTS=test_core_random SIM_BUILD=sim_build/rand_port_$k RANDOM_PORTS=1 RANDOM_SEEDS=$a-$b"
+done
 
 run_suite() {
   local name=${1%%|*} cmd=${1#*|}

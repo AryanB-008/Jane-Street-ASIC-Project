@@ -134,6 +134,25 @@ die; two 2048x32 would be ~43%. Smoke C program: 112 B of code.
 
 ## Log
 
+### 2026-12-11 — random lockstep covers the timed ports
+- `model/metronome/rgen.py`: `gen_program(seed, n, ports=True)` adds port atoms (configure
+  after an idle-wait, transfers with exact RX pops incl. overflow, START_AT, OUT_VAL/OUT_AT incl.
+  late, STATUS/W1C, WAIT with timeout + EVENT_TIME, CRC regs, reads). Thread h uses only port h
+  (x15 reserved); half the programs give the threads disjoint output pins so ports 1..3 reach
+  the pads. `inputs` = changing gpio_in bits 7..19. `ports=False` programs are unchanged.
+- `model/tests/test_rgen_ports.py`: 300 seeds terminate on the ISS, stay on their own port,
+  and cover every port register and corner (LATE, timeout, overflow, clock, CRC TX/RX feed,
+  open-drain, every port visible on a pad).
+- `test/test_core_random.py`: `RANDOM_PORTS=1` runs those programs in lockstep;
+  `scripts/run-tests.sh` adds `random_port_*` shards (`RANDOM_PORT_COUNT`, default 100).
+- `test/lockstep.py`: (1) after changing gpio_in it waits 1 ns before sampling (cocotb applies
+  the write after the callback, so a GPIO_IN load retiring in that cycle was traced with the old
+  level: 14 false mismatches in the first 3000 seeds, harness only, not RTL or ISS); (2) the run
+  only ends once every port is idle (nothing shifting, no word queued on an enabled port, no
+  OUT_AT pending), so late START_AT waveforms are compared after the threads stop.
+- Results: 3000/3000 (seeds 0..2999) and 6000/6000 (10000..15999) port programs match the ISS
+  instruction by instruction and on every pad, every cycle. No RTL-vs-ISS mismatch found.
+
 ### 2026-12-08 — session 2
 - Owner approved the design doc and Plan 1; chose native execution; asked for GPU offload where possible (see above).
 - Owner said CPU/RAM are free this session: setup-tools.sh now runs its installs in parallel and resumes downloads; scripts/run-tests.sh runs all suites in parallel.

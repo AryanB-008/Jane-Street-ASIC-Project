@@ -13,9 +13,11 @@ import sys
 import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge, RisingEdge
+from cocotb.triggers import Timer
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "model"))
 from metronome.iss import Machine, RUNNING, Retire  # noqa: E402
+from metronome.ports import cfg_enable  # noqa: E402
 
 FIELDS = ("hart", "pc", "insn", "rd", "rd_wdata", "mem_addr", "mem_wmask", "mem_wdata", "trap")
 START_CYCLE = 4
@@ -103,6 +105,9 @@ async def run_lockstep(dut, imem, dmem=(), start_mask=1, start_pc=(0, 0, 0, 0), 
         if inputs and cycle in inputs:
             dut.gpio_in.value = inputs[cycle]
             m.gpio_in = inputs[cycle]
+            # cocotb applies the write after this callback: let it (and the combinational
+            # GPIO_IN read path into the trace port) settle before sampling this cycle
+            await Timer(1, unit="ns")
         if cycle == 3:
             for h in range(4):
                 dut.u_periph.u_mmio.spc[h].value = (start_pc[h] & 0xFFC) >> 2
@@ -129,7 +134,7 @@ async def run_lockstep(dut, imem, dmem=(), start_mask=1, start_pc=(0, 0, 0, 0), 
             raise LockstepError(f"mismatch at cycle {cycle}\n  RTL: {_fmt(got) if got else None}"
                                 f"\n  ISS: {_fmt(e) if e else None}")
         if done_at is None and cycle >= START_CYCLE and all(s != RUNNING for s in m.status) \
-                and all(f is None for f in m._inflight):
+                and all(f is None for f in m._inflight) and ports_idle(m):
             done_at = cycle
         if done_at is not None and cycle >= done_at + extra_cycles:
             break
@@ -141,6 +146,14 @@ async def run_lockstep(dut, imem, dmem=(), start_mask=1, start_pc=(0, 0, 0, 0), 
 
     compare_state(dut, m)
     return trace, m
+
+
+def ports_idle(m):
+    """No port will change a pad any more: nothing shifting, no word queued on an enabled port
+    (it would still go out, e.g. at a late START_AT), no OUT_AT pending. Keeps the pad compare
+    running after the threads stop until every waveform has been compared."""
+    return all(not p.busy and not (p.txq and cfg_enable(p.cfg)) and not p.oat_pending
+               for p in m.ports.ports)
 
 
 def _pad_report(dut, m, hist):
