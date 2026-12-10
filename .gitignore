@@ -28,6 +28,8 @@ formal/isolation/
 formal/mmio/
 formal/spi_dbg/
 formal/regfile_equiv/
+formal/crc/
+formal/*_cover/
 formal/core_rvfi/checks/
 /tt
 /.claude/

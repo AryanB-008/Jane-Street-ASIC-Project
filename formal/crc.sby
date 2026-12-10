@@ -1,0 +1,31 @@
+# mt_crc properties (Plan 2, Task 7): the RTL against a reference written differently
+# (33-bit generator, per-bit loop), for every width and both bit orders.
+# Run: sby -f formal/crc.sby  (or make -C formal; `sby -f crc.sby cover` checks the covers)
+[tasks]
+bmc
+prove
+cover
+
+[options]
+bmc: mode bmc
+bmc: depth 24
+prove: mode prove
+prove: depth 4
+cover: mode cover
+cover: depth 8
+
+[engines]
+# Portfolio: the engines run in parallel and the first answer wins.
+bmc: smtbmc bitwuzla
+bmc: smtbmc yices
+prove: abc pdr
+prove: smtbmc bitwuzla
+prove: smtbmc yices
+cover: smtbmc bitwuzla
+
+[script]
+read -formal -D FORMAL mt_crc.v
+prep -top mt_crc
+
+[files]
+../src/mt_crc.v
