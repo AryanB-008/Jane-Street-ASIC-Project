@@ -2,14 +2,17 @@
 // Reads are synchronous (address in cycle n, data from cycle n+1). x0 reads as 0 and is
 // never written. Not reset: register contents are undefined at power-up, as on any RISC-V.
 //
-// USE_SRAM = 1 (ASIC): two IHP RM_IHPSG13_2P_64x32_c2 macros, both written through port A,
+// USE_SRAM = 1: two IHP RM_IHPSG13_2P_64x32_c2 macros, both written through port A,
 //   read through port B (one per read port). ~105k um^2 instead of ~194k um^2 of flops.
 //   The caller must never read and write the same entry in the same cycle (the pipeline
 //   cannot; the debug port waits for an empty D stage).
-// USE_SRAM = 0 (FPGA, formal): flip-flops. formal/regfile_equiv.sby proves both identical.
+// USE_SRAM = 0 (default; ASIC and FPGA): flip-flops. The first GitHub chip build failed the
+//   power-grid connectivity check with the 2P macros (see docs/STATUS.md), and flops also
+//   remove the macro's 5.1 ns read delay from the critical path. formal/regfile_equiv.sby
+//   proves both versions identical, so USE_SRAM=1 can come back if area gets tight.
 `default_nettype none
 module mt_regfile #(
-    parameter USE_SRAM = 1
+    parameter USE_SRAM = 0
 ) (
     input  wire        clk,
     input  wire [1:0]  r_hart,

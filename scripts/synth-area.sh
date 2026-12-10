@@ -39,10 +39,12 @@ yosys -q -l "$OUT/synth_$CORNER.log" -p "
   tee -o $OUT/area_flat_$CORNER.txt stat -liberty $LIBP
   write_verilog -noattr $OUT/netlist_$CORNER.v
 "
-# SRAM area from LEF: IMEM/DMEM 1024x32 = 416.64 x 336.46 um (x2); register file
-# 2P_64x32 = 702.83 x 74.87 um (x2, when mt_regfile USE_SRAM=1)
-SRAM_UM2=$(python3 -c "print(2 * 416.64 * 336.46 + 2 * 702.83 * 74.87)")
-python3 - "$OUT/area_$CORNER.txt" "$OUT/area_flat_$CORNER.txt" "$SRAM_UM2" <<'PY'
+# SRAM area from the LEF sizes of the macros actually in the netlist
+N1P=$(grep -c "RM_IHPSG13_1P_1024x32_c2_bm_bist " "$OUT/netlist_$CORNER.v" || true)
+N2P=$(grep -c "RM_IHPSG13_2P_64x32_c2 " "$OUT/netlist_$CORNER.v" || true)
+SRAM_UM2=$(python3 -c "print($N1P * 416.64 * 336.46 + $N2P * 702.83 * 74.87)")
+SRAM_DESC="${N1P} x 1P_1024x32 + ${N2P} x 2P_64x32"
+python3 - "$OUT/area_$CORNER.txt" "$OUT/area_flat_$CORNER.txt" "$SRAM_UM2" "$SRAM_DESC" <<'PY'
 import re, sys
 per, flat, sram = open(sys.argv[1]).read(), open(sys.argv[2]).read(), float(sys.argv[3])
 die = 1724 * 710   # 8x4 tiles, approx. um^2 (see design doc)
@@ -53,6 +55,6 @@ for m, a in re.findall(r"=== (\S+) ===.*?Chip area for module '\S+': ([\d.]+)", 
 total = float(re.findall(r"Chip area for (?:top )?module '\S+': ([\d.]+)", flat)[-1])
 cells = (re.findall(r"Number of cells:\s+(\d+)", flat) or re.findall(r"^\s+(\d+)\s+\S+\s+cells$", flat, re.M))[-1]
 print(f"Logic total: {total:.0f} um^2 in {cells} cells = {100*total/die:.1f}% of die")
-print(f"SRAM (2 x 1024x32 + 2 x 2P 64x32): {sram:.0f} um^2 = {100*sram/die:.1f}% of die")
+print(f"SRAM ({sys.argv[4]}): {sram:.0f} um^2 = {100*sram/die:.1f}% of die")
 print(f"Logic + SRAM: {100*(total+sram)/die:.1f}% of die (placement density limits usable area to ~60-70%)")
 PY

@@ -33,12 +33,11 @@
   "CLOCK_PORT": "clk",
 
   "//": "======== IHP SRAM macros (pattern: TinyTapeout/ttihp-cmos5l-sram-example) ========",
-  "//": "IMEM and DMEM: RM_IHPSG13_1P_1024x32_c2_bm_bist. Register file: two RM_IHPSG13_2P_64x32_c2.",
+  "//": "IMEM and DMEM: RM_IHPSG13_1P_1024x32_c2_bm_bist. (The register file is flip-flops: the",
+  "//": "2P_64x32 macros failed the CI power connectivity check on 2026-12-10, see docs/STATUS.md.)",
   "//": "All signal pins of these macros are on their bottom edge. The chip's I/O pins are on the top",
   "//": "edge at x = 30..191 um. Floorplan (die 1724.16 x 710.64 um):",
-  "//": "  bottom row, flipped (FS) so pins face up: IMEM x=3.36, DMEM x=430.48, regfile 1 x=857.60",
-  "//": "  top edge, N so pins face down: regfile 2 at the same x as regfile 1 (stacked macros",
-  "//": "  must share x: the power stripes run the full height). Logic sits in between.",
+  "//": "  bottom row, flipped (FS) so pins face up: IMEM x=3.36, DMEM x=430.48. Logic above/right.",
   "//": "x = 3.36 + n * 11.24 puts the 1P macros' power columns under the PDN stripes (FP_PDN_* below).",
 
   "//": "Insert the Project.ExtendPowerStripes step (librelane_plugin_sram_pdn.py) after the PDN generator.",
@@ -60,19 +59,6 @@
         "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_fast_1p32V_m55C.lib"],
         "*_slow_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_slow_1p08V_125C.lib"]
       }
-    },
-    "RM_IHPSG13_2P_64x32_c2": {
-      "instances": {
-        "u_top.u_core.u_rf.g_sram.u_rf1": { "location": [857.60, 3.78], "orientation": "FS" },
-        "u_top.u_core.u_rf.g_sram.u_rf2": { "location": [857.60, 631.26], "orientation": "N" }
-      },
-      "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_2P_64x32_c2.gds"],
-      "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_2P_64x32_c2.lef"],
-      "lib": {
-        "*_typ_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_2P_64x32_c2_typ_1p20V_25C.lib"],
-        "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_2P_64x32_c2_fast_1p32V_m55C.lib"],
-        "*_slow_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_2P_64x32_c2_slow_1p08V_125C.lib"]
-      }
     }
   },
 
@@ -81,11 +67,7 @@
     "u_top.u_imem.g_1k.u_mem VPWR VGND VDD! VSS!",
     "u_top.u_imem.g_1k.u_mem VPWR VGND VDDARRAY! VSS!",
     "u_top.u_dmem.g_1k.u_mem VPWR VGND VDD! VSS!",
-    "u_top.u_dmem.g_1k.u_mem VPWR VGND VDDARRAY! VSS!",
-    "u_top.u_core.u_rf.g_sram.u_rf1 VPWR VGND VDD! VSS!",
-    "u_top.u_core.u_rf.g_sram.u_rf1 VPWR VGND VDDARRAY! VSS!",
-    "u_top.u_core.u_rf.g_sram.u_rf2 VPWR VGND VDD! VSS!",
-    "u_top.u_core.u_rf.g_sram.u_rf2 VPWR VGND VDDARRAY! VSS!"
+    "u_top.u_dmem.g_1k.u_mem VPWR VGND VDDARRAY! VSS!"
   ],
 
   "//": "PDN: skip connecting the SRAMs in pdngen; ExtendPowerStripes powers them instead.",
