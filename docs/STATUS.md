@@ -45,7 +45,13 @@ tests pass) and merge into main, or continue the task there:
   does. To do: 100k run (`tools/venv/bin/python model/gpu_port_fuzz.py --seeds 100000 --batch
   50000 --check 10000`, ~10 min, ~2 GB GPU) -> test/selected_port_seeds.txt; speed up
   test_gpu_iss.py (now ~2.5 min, CPU-device case too big); merge.
-- agent-a0fb72afaae41f93c — K (had not reported when the session ended): scripts/place-estimate.sh (local OpenROAD placement/utilization
+- agent-a0fb72afaae41f93c — K: WIP 177caca. CI area breakdown: LibreLane SYNTH_STRATEGY
+  "DELAY 4" adds ~11.5k buffers (~94k um^2; try an "AREA x" strategy); one tie-hi cell per flop
+  (~38k; every flop is dfrbpq with reset tied high - wiring real resets would remove them); hold
+  buffers ~94k (no setup violations; most flops miss hold by ~0.035 ns because 0.25 ns clock
+  uncertainty + 0.1 margin at the fast corner; SRAM data inputs -0.705 ns) -> lower hold
+  margin/uncertainty. Local OpenROAD half of scripts/place-estimate.sh not written yet. Original
+  task: scripts/place-estimate.sh (local OpenROAD placement/utilization
   estimate calibrated on gds #3) and an option table (FIFO depth 2, 50 MHz, 3 ports, 2P
   register file, CTS/hold settings). THIS DRIVES THE NEXT DESIGN DECISION (area).
 Merged this session: sigrok tooling (A), CRC unit (B) + smaller CRC (J), device models (C), I2C
