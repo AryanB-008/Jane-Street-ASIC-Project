@@ -116,8 +116,8 @@ async def run_lockstep(dut, imem, dmem=(), start_mask=1, start_pc=(0, 0, 0, 0), 
         if cycle >= START_CYCLE:
             # every pad, every cycle: value and uio output enables (timed ports + pin mux)
             pv, po = u(dut.pad_val), u(dut.pad_oe)
-            hist = (hist + [(cycle, pv, po, m.pad_val, m.pad_oe)])[-12:]
-            if (pv, po) != (m.pad_val, m.pad_oe):
+            hist = (hist + [(cycle, pv, po, m.pad_out_val, m.pad_out_oe)])[-12:]
+            if (pv, po) != (m.pad_out_val, m.pad_out_oe):
                 raise LockstepError(f"pads differ at cycle {cycle}\n" + _pad_report(dut, m, hist))
         if len(exp) > 1:
             raise LockstepError("ISS retired two instructions in one cycle")

@@ -92,8 +92,10 @@ class Machine:
         self.gpio_in = 0
         self._inflight = [None] * NTHREADS   # fetch cycle of the in-flight insn, or None
         self.ports = Ports()
-        self.pad_val = 0          # pad outputs (GPIO bits 0..14) during the last stepped cycle
-        self.pad_oe = 0           # uio output enables during the last stepped cycle
+        self.pad_val = 0          # pin-mux outputs (GPIO bits 0..14) in the last stepped cycle
+        self.pad_oe = 0           # pin-mux uio output enables in the last stepped cycle
+        self.pad_out_val = 0      # the physical pads: pad_val/pad_oe of the previous cycle
+        self.pad_out_oe = 0       # (the chip registers the pin mux output, one cycle delay)
 
     def load_imem(self, words, base: int = 0):
         for i, w in enumerate(words):
@@ -121,7 +123,9 @@ class Machine:
         """Advance one clock. Returns the list of Retire records produced in this cycle."""
         c = self.cycle
         out = []
-        # Pads during this cycle come from the state at its start.
+        # Pin-mux outputs during this cycle come from the state at its start; the physical
+        # pads show what the mux produced in the previous cycle.
+        self.pad_out_val, self.pad_out_oe = self.pad_val, self.pad_oe
         self.pad_val, self.pad_oe = self.ports.pads(self.now, self.gpio_out, self.gpio_oe)
         # Fetch decision uses state as of the start of this cycle.
         h = c % NTHREADS

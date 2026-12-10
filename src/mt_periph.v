@@ -25,8 +25,8 @@ module mt_periph #(
     /* verilator lint_off UNUSEDSIGNAL */   // bits 0..6 are output pads (read back internally)
     input  wire [19:0]      pins_in,     // synchronized pad levels
     /* verilator lint_on UNUSEDSIGNAL */
-    output wire [14:0]      pad_val,     // GPIO bits 0..14 -> uo_out[6:0], uio_out[7:0]
-    output wire [7:0]       pad_oe       // uio output enables
+    output reg  [14:0]      pad_val,     // GPIO bits 0..14 -> uo_out[6:0], uio_out[7:0]
+    output reg  [7:0]       pad_oe       // uio output enables
 );
     wire        port_sel = addr[15:10] == 6'b000100;          // 0x1000..0x13FF
     wire [31:0] bm = {{8{wmask[3]}}, {8{wmask[2]}}, {8{wmask[1]}}, {8{wmask[0]}}};
@@ -43,20 +43,34 @@ module mt_periph #(
         .gpio_out(gpio_out), .gpio_oe(gpio_oe), .gpio_in({pins_in[19:7], gpio_out[6:0]})
     );
 
+    wire [14:0]  mux_val;               // pin mux output (internal pin levels)
+    wire [7:0]   mux_oe;
     wire [3:0]   p_data, p_clk;
     wire [127:0] p_cfg;
     mt_ports u_ports (
         .clk(clk), .rst_n(rst_n), .now(now),
         .sel(valid & port_sel), .we(we), .addr(addr), .wdata(wdata & bm),
         .rdata(pt_rdata), .ready(pt_ready),
-        .pins({pins_in[19:7], pad_val[6:0]}),
+        .pins({pins_in[19:7], mux_val[6:0]}),
         .data_out(p_data), .clk_out(p_clk), .cfg(p_cfg)
     );
 
+    // The pin mux output is registered before the pads: every pin changes exactly one cycle
+    // after its internal time (a constant delay), and the pads are driven straight from flops.
+    // Ports reading back uo_out pins see the internal (pre-register) level.
     mt_pinmux u_pinmux (
         .gpio_out(gpio_out), .gpio_oe(gpio_oe), .data_out(p_data), .clk_out(p_clk),
-        .cfg(p_cfg), .pad_val(pad_val), .pad_oe(pad_oe)
+        .cfg(p_cfg), .pad_val(mux_val), .pad_oe(mux_oe)
     );
+    always @(posedge clk) begin
+        if (!rst_n) begin
+            pad_val <= 15'd0;
+            pad_oe  <= 8'd0;
+        end else begin
+            pad_val <= mux_val;
+            pad_oe  <= mux_oe;
+        end
+    end
 
     assign rdata = port_sel ? pt_rdata : mm_rdata;
     assign ready = port_sel ? pt_ready : mm_ready;
