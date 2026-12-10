@@ -1,0 +1,276 @@
+{
+ "CELL_BB_VERILOG_MODELS": null,
+ "CELL_CDLS": [
+  "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/cdl/sg13cmos5l_stdcell.cdl"
+ ],
+ "CELL_GDS": [
+  "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/gds/sg13cmos5l_stdcell.gds"
+ ],
+ "CELL_LEFS": [
+  "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lef/sg13cmos5l_stdcell.lef"
+ ],
+ "CELL_LIBS": {
+  "*_fast_1p32V_m40C": [
+   "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lib/sg13cmos5l_stdcell_fast_1p32V_m40C.lib"
+  ],
+  "*_slow_1p08V_125C": [
+   "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lib/sg13cmos5l_stdcell_slow_1p08V_125C.lib"
+  ],
+  "*_typ_1p20V_25C": [
+   "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib"
+  ]
+ },
+ "CELL_PAD_EXCLUDE": [
+  "sg13cmos5l_fill_*",
+  "sg13cmos5l_decap_*"
+ ],
+ "CELL_SPICE_MODELS": [
+  "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/spice/sg13cmos5l_stdcell.spice"
+ ],
+ "CELL_VERILOG_MODELS": [
+  "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v"
+ ],
+ "CLOCK_NET": null,
+ "CLOCK_PERIOD": 16.667,
+ "CLOCK_PORT": "clk",
+ "CLOCK_TRANSITION_CONSTRAINT": 0.15,
+ "CLOCK_UNCERTAINTY_CONSTRAINT": 0.25,
+ "DECAP_CELLS": [
+  "sg13cmos5l_decap_*"
+ ],
+ "DEFAULT_CORNER": "nom_typ_1p20V_25C",
+ "DEFAULT_MAX_TRAN": null,
+ "DESIGN_DIR": "@CI_PATH@",
+ "DESIGN_NAME": "tt_um_metronome_protocol_emu",
+ "DIE_AREA": [
+  0.0,
+  0.0,
+  1724.16,
+  710.64
+ ],
+ "DIODE_CELL": "sg13cmos5l_antennanp/A",
+ "ENDCAP_CELL": null,
+ "EXTRA_CDLS": null,
+ "EXTRA_EXCLUDED_CELLS": null,
+ "EXTRA_GDS": null,
+ "EXTRA_LEFS": null,
+ "EXTRA_LIBS": null,
+ "EXTRA_SPICE_MODELS": null,
+ "EXTRA_VERILOG_MODELS": null,
+ "FALLBACK_SDC": "/nix/store/c71pi327p8z322294z4kv2bj3pcrdaj2-python3-3.14.10-env/lib/python3.14/site-packages/librelane/scripts/base.sdc",
+ "FILL_CELLS": [
+  "sg13cmos5l_fill_1",
+  "sg13cmos5l_fill_2"
+ ],
+ "GND_NETS": null,
+ "GND_PIN": "VGND",
+ "IO_DELAY_CONSTRAINT": 20.0,
+ "MACROS": {
+  "RM_IHPSG13_1P_1024x32_c2_bm_bist": {
+   "gds": [
+    "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x32_c2_bm_bist.gds"
+   ],
+   "instances": {
+    "u_top.u_dmem.g_1k.u_mem": {
+     "array": null,
+     "location": [
+      430.48,
+      3.78
+     ],
+     "orientation": "FS"
+    },
+    "u_top.u_imem.g_1k.u_mem": {
+     "array": null,
+     "location": [
+      3.36,
+      3.78
+     ],
+     "orientation": "FS"
+    }
+   },
+   "json_h": null,
+   "lef": [
+    "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x32_c2_bm_bist.lef"
+   ],
+   "lib": {
+    "*_fast_*": [
+     "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_fast_1p32V_m55C.lib"
+    ],
+    "*_slow_*": [
+     "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_slow_1p08V_125C.lib"
+    ],
+    "*_typ_*": [
+     "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_typ_1p20V_25C.lib"
+    ]
+   },
+   "nl": [],
+   "pnl": [],
+   "sdf": {},
+   "spef": {},
+   "spice": [],
+   "vh": []
+  }
+ },
+ "MAX_CAPACITANCE_CONSTRAINT": null,
+ "MAX_FANOUT_CONSTRAINT": 10,
+ "MAX_TRANSITION_CONSTRAINT": null,
+ "OUTPUT_CAP_LOAD": 6.0,
+ "PAD_BONDPAD_HEIGHT": 70.0,
+ "PAD_BONDPAD_NAME": "bondpad_70x70",
+ "PAD_BONDPAD_OFFSETS": {
+  "sg13cmos5l_IOPad*": [
+   5.0,
+   -70.0
+  ]
+ },
+ "PAD_BONDPAD_WIDTH": 70.0,
+ "PAD_CDLS": [
+  "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/cdl/sg13cmos5l_io.cdl"
+ ],
+ "PAD_CELL_LIBRARY": "sg13cmos5l_io",
+ "PAD_CORNER": [
+  "sg13cmos5l_Corner"
+ ],
+ "PAD_CORNER_SITE_NAME": "sg13cmos5l_cornerSite",
+ "PAD_EDGE_SPACING": 140.0,
+ "PAD_FAKE_SITES": null,
+ "PAD_FILLERS": [
+  "sg13cmos5l_Filler10000",
+  "sg13cmos5l_Filler4000",
+  "sg13cmos5l_Filler2000",
+  "sg13cmos5l_Filler1000",
+  "sg13cmos5l_Filler400",
+  "sg13cmos5l_Filler200"
+ ],
+ "PAD_GDS": [
+  "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/gds/sg13cmos5l_io.gds"
+ ],
+ "PAD_LEFS": [
+  "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/lef/sg13cmos5l_io.lef"
+ ],
+ "PAD_LIBS": {
+  "*_fast_1p32V_m40C": [
+   "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/lib/sg13cmos5l_io_fast_1p32V_3p6V_m40C.lib"
+  ],
+  "*_slow_1p08V_125C": [
+   "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/lib/sg13cmos5l_io_slow_1p08V_3p0V_125C.lib"
+  ],
+  "*_typ_1p20V_25C": [
+   "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/lib/sg13cmos5l_io_typ_1p2V_3p3V_25C.lib"
+  ]
+ },
+ "PAD_PLACE_IO_TERMINALS": null,
+ "PAD_ROTATION_CORNER": "R0",
+ "PAD_ROTATION_HORIZONTAL": "R0",
+ "PAD_ROTATION_VERTICAL": "R0",
+ "PAD_SITE_NAME": "sg13cmos5l_ioSite",
+ "PAD_SPICE_MODELS": [
+  "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/spice/sg13cmos5l_io.spice"
+ ],
+ "PAD_VERILOG_MODELS": [
+  "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/verilog/sg13cmos5l_io.v"
+ ],
+ "PDK": "ihp-sg13cmos5l",
+ "PDK_ROOT": "@PDK_ROOT@",
+ "PLACE_SITE": "CoreSite",
+ "PNR_EXCLUDED_CELL_FILE": "@PDK_ROOT@/ihp-sg13cmos5l/libs.tech/librelane/sg13cmos5l_stdcell/pnr_exclude.cells",
+ "PRIMARY_GDSII_STREAMOUT_TOOL": "klayout",
+ "RT_MAX_LAYER": "Metal4",
+ "RT_MIN_LAYER": "Metal2",
+ "SCL_GROUND_PINS": [
+  "VSS"
+ ],
+ "SCL_POWER_PINS": [
+  "VDD"
+ ],
+ "SLANG_ARGUMENTS": null,
+ "STA_CORNERS": [
+  "nom_fast_1p32V_m40C",
+  "nom_slow_1p08V_125C",
+  "nom_typ_1p20V_25C"
+ ],
+ "STD_CELL_LIBRARY": "sg13cmos5l_stdcell",
+ "SYNTH_ABC_AREA_USE_NF": false,
+ "SYNTH_ABC_BUFFERING": false,
+ "SYNTH_ABC_DFF": false,
+ "SYNTH_ABC_LEGACY_REFACTOR": false,
+ "SYNTH_ABC_LEGACY_REWRITE": false,
+ "SYNTH_ABC_NEW": false,
+ "SYNTH_ABC_STRATEGY_SCRIPT": null,
+ "SYNTH_ABC_USE_MFS3": false,
+ "SYNTH_ADDER_TYPE": "YOSYS",
+ "SYNTH_ARITH_TREE": true,
+ "SYNTH_AUTONAME": false,
+ "SYNTH_BUFFER_CELL": "sg13cmos5l_buf_1/A/X",
+ "SYNTH_CHECKS_ALLOW_TRISTATE": true,
+ "SYNTH_CLK_DRIVING_CELL": null,
+ "SYNTH_CLOCKGATE_MIN_WIDTH": null,
+ "SYNTH_CLOCKGATE_NEGEDGE_ICG": null,
+ "SYNTH_CLOCKGATE_POSEDGE_ICG": null,
+ "SYNTH_CLOCKGATE_TIE_LO": null,
+ "SYNTH_CORNER": null,
+ "SYNTH_CSA_MAP": null,
+ "SYNTH_DIRECT_WIRE_BUFFERING": true,
+ "SYNTH_DRIVING_CELL": "sg13cmos5l_buf_4/X",
+ "SYNTH_ELABORATE_ONLY": false,
+ "SYNTH_EXCLUDED_CELL_FILE": "@PDK_ROOT@/ihp-sg13cmos5l/libs.tech/librelane/sg13cmos5l_stdcell/synth_exclude.cells",
+ "SYNTH_EXTRA_MAPPING_FILE": null,
+ "SYNTH_FA_MAP": null,
+ "SYNTH_HIERARCHY_MODE": "flatten",
+ "SYNTH_KEEP_HIERARCHY_INSTANCES": null,
+ "SYNTH_KEEP_HIERARCHY_MIN_COST": null,
+ "SYNTH_KEEP_HIERARCHY_MODULES": null,
+ "SYNTH_LATCH_MAP": "@PDK_ROOT@/ihp-sg13cmos5l/libs.tech/librelane/sg13cmos5l_stdcell/latch_map.v",
+ "SYNTH_MUL_BOOTH": true,
+ "SYNTH_NORMALIZE_SINGLE_BIT_VECTORS": true,
+ "SYNTH_PARAMETERS": null,
+ "SYNTH_RCA_MAP": null,
+ "SYNTH_SHARE_RESOURCES": true,
+ "SYNTH_SHOW": false,
+ "SYNTH_SIZING": false,
+ "SYNTH_SPLITNETS": true,
+ "SYNTH_STAT_STDCELLS_ONLY": true,
+ "SYNTH_STRATEGY": "DELAY 4",
+ "SYNTH_TIEHI_CELL": "sg13cmos5l_tiehi/L_HI",
+ "SYNTH_TIELO_CELL": "sg13cmos5l_tielo/L_LO",
+ "SYNTH_TIE_UNDEFINED": "low",
+ "SYNTH_TRISTATE_MAP": "@PDK_ROOT@/ihp-sg13cmos5l/libs.tech/librelane/sg13cmos5l_stdcell/tribuff_map.v",
+ "SYNTH_WRITE_NOATTR": true,
+ "TECH_LEFS": {
+  "*": "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lef/sg13cmos5l_tech.lef"
+ },
+ "TIME_DERATING_CONSTRAINT": 5.0,
+ "TRISTATE_CELLS": [
+  "sg13cmos5l_ebufn_*",
+  "sg13cmos5l_einvn_*"
+ ],
+ "USE_SLANG": false,
+ "VDD_NETS": null,
+ "VDD_PIN": "VPWR",
+ "VERILOG_DEFINES": null,
+ "VERILOG_FILES": [
+  "@CI_PATH@",
+  "@CI_PATH@",
+  "@CI_PATH@",
+  "@CI_PATH@",
+  "@CI_PATH@",
+  "@CI_PATH@",
+  "@CI_PATH@",
+  "@CI_PATH@",
+  "@CI_PATH@",
+  "@CI_PATH@",
+  "@CI_PATH@",
+  "@CI_PATH@",
+  "@CI_PATH@",
+  "@CI_PATH@",
+  "@CI_PATH@"
+ ],
+ "VERILOG_INCLUDE_DIRS": null,
+ "VERILOG_POWER_DEFINE": "USE_POWER_PINS",
+ "WELLTAP_CELL": null,
+ "YOSYS_LOG_LEVEL": "ALL",
+ "meta": {
+  "librelane_version": "3.1.0rc1",
+  "step": "Yosys.Synthesis"
+ }
+}
