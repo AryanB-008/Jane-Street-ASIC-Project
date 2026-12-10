@@ -233,7 +233,7 @@ def test_gpio_out_oe_in():
                       sw(2, 1, 0x100), sw(2, 1, 0x104), lw(3, 1, 0x108),
                       lw(4, 1, 0x100), lw(5, 1, 0x104), sb(0, 1, 0x100), EBREAK),
                  setup=lambda m: setattr(m, "gpio_in", 0xFFF1_2345))
-    assert m.regs[0][3] == 0x1_2345                  # only 20 pins
+    assert m.regs[0][3] == 0x1_237F                  # 20 pins; bits 0..6 read back GPIO_OUT
     assert m.regs[0][4] == 0xF_FFFF and m.regs[0][5] == 0xFF
     assert m.gpio_out == 0xF_FF00                    # byte store cleared bits 7:0
     assert m.gpio_oe == 0xFF

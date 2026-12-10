@@ -27,6 +27,10 @@ project:
     - "mt_alu.v"
     - "mt_regfile.v"
     - "mt_mmio.v"
+    - "mt_periph.v"
+    - "mt_ports.v"
+    - "mt_port.v"
+    - "mt_pinmux.v"
     - "mt_crc.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.

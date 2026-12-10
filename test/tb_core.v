@@ -19,8 +19,6 @@ module tb_core ();
     wire [3:0]  mmio_wmask, thr_start, running;
     wire [39:0] start_pc;
     wire [11:0] status;
-    wire [19:0] gpio_out;
-    wire [7:0]  gpio_oe;
 
     wire        tr_valid, tr_trap;
     wire [1:0]  tr_hart;
@@ -51,10 +49,12 @@ module tb_core ();
     mt_sram #(.AW(10)) u_dmem (.clk(clk), .en(dmem_en), .we(dmem_we), .wmask(dmem_wmask),
                                .addr(dmem_addr), .wdata(dmem_wdata), .rdata(dmem_rdata));
 
-    mt_mmio #(.IAW(10)) u_mmio (
+    wire [14:0] pad_val;
+    wire [7:0]  pad_oe;
+    mt_periph #(.IAW(10)) u_periph (
         .clk(clk), .rst_n(rst_n), .valid(mmio_valid), .we(mmio_we), .addr(mmio_addr),
         .wdata(mmio_wdata), .wmask(mmio_wmask), .rdata(mmio_rdata), .ready(mmio_ready),
         .thr_start(thr_start), .start_pc(start_pc), .running(running), .now(now),
-        .gpio_out(gpio_out), .gpio_oe(gpio_oe), .gpio_in(gpio_in)
+        .pins_in(gpio_in), .pad_val(pad_val), .pad_oe(pad_oe)
     );
 endmodule

@@ -204,7 +204,6 @@ module mt_core #(
         else if (acc_tgt)                      fault = S_ACCESS;
         else                                   fault = S_RUNNING;   // 0: no fault
     end
-    wire x_ok = x_valid & fault == 3'd0;
 
     // store data and byte mask aligned to the word
     reg [3:0] smask;

@@ -259,6 +259,8 @@ class BatchISS:
         mmio_r = torch.where(spc_sel, spc_val, mmio_r)
         mmio_r = torch.where(mwa == 0x40, self.gpio_out, mmio_r)
         mmio_r = torch.where(mwa == 0x41, self.gpio_oe, mmio_r)
+        # GPIO_IN: external inputs are 0 in these runs; uo_out bits 0..6 read back GPIO_OUT
+        mmio_r = torch.where(mwa == 0x42, self.gpio_out & 0x7F, mmio_r)
         mmio_r = torch.where(mwa == 0x80, torch.full_like(w, self.now), mmio_r)
         dword = self.dmem[self.ar, widx]
         raw = torch.where(in_mmio, mmio_r, dword)

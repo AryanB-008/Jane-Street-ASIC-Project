@@ -317,7 +317,8 @@ class Machine:
         if a == GPIO_OE:
             return self.gpio_oe
         if a == GPIO_IN:
-            return self.gpio_in & GPIO_BITS
+            # bits 0..6 are the output-only uo_out pins: they read back the GPIO register
+            return (self.gpio_in & GPIO_BITS & ~0x7F) | (self.gpio_out & 0x7F)
         if a == NOW:
             return self.now
         return 0   # unmapped MMIO (including write-only WAIT_UNTIL) reads as 0

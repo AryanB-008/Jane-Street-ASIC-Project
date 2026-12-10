@@ -169,8 +169,8 @@ async def test_gpio_registers(dut):
                  lw(3, 1, 0x108), lw(4, 1, 0x100), lw(5, 1, 0x104), sb(0, 1, 0x100),
                  lw(6, 1, 0x200), lw(7, 1, 0x000), EBREAK)
     trace, m = await run_lockstep(dut, words, gpio_in=0x1_2345)
-    assert m.regs[0][3] == 0x1_2345 and m.gpio_out == 0xF_FF00 and m.gpio_oe == 0xFF
-    assert u(dut.gpio_out) == 0xF_FF00
+    assert m.regs[0][3] == 0x1_237F and m.gpio_out == 0xF_FF00 and m.gpio_oe == 0xFF
+    assert u(dut.pad_val) == 0x7F00          # GPIO bits 0..14 reach the pads
 
 
 @cocotb.test()

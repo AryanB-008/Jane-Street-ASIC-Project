@@ -4,7 +4,7 @@
 //   ui_in[0] SPI SCK, ui_in[1] SPI CS_n, ui_in[2] SPI MOSI, uo_out[7] SPI MISO
 //   GPIO bit -> pad: 0..6 = uo_out[0..6], 7..14 = uio[0..7], 15..19 = ui_in[3..7] (input only)
 // GPIO_IN reads the synchronized pad inputs (uio_in, ui_in[7:3]); for the output-only pads
-// uo_out[6:0] it reads back the driven value.
+// uo_out[6:0] it reads back the GPIO register. Timed ports and the pin mux: mt_periph.
 `default_nettype none
 module mt_top #(
     parameter IAW = 10,
@@ -98,11 +98,7 @@ module mt_top #(
         .wdata(spi_d ? spi_wdata : dmem_wdata), .rdata(dmem_rdata)
     );
 
-    // ---------------------------------------------------------------- MMIO and pins
-    /* verilator lint_off UNUSEDSIGNAL */   // bits 19:15 map to input-only pads
-    wire [19:0] gpio_out;
-    /* verilator lint_on UNUSEDSIGNAL */
-    wire [7:0]  gpio_oe;
+    // ---------------------------------------------------------------- MMIO, ports and pins
     reg  [12:0] in_s1, in_s2;           // {ui_in[7:3], uio_in[7:0]}, two-flop synchronizer
     always @(posedge clk) begin
         if (!rst_n) begin
@@ -113,16 +109,17 @@ module mt_top #(
             in_s2 <= in_s1;
         end
     end
-    wire [19:0] gpio_in = {in_s2, gpio_out[6:0]};
+    wire [14:0] pad_val;
+    wire [7:0]  pad_oe;
 
-    mt_mmio #(.IAW(IAW)) u_mmio (
+    mt_periph #(.IAW(IAW)) u_periph (
         .clk(clk), .rst_n(rst_n), .valid(mmio_valid), .we(mmio_we), .addr(mmio_addr),
         .wdata(mmio_wdata), .wmask(mmio_wmask), .rdata(mmio_rdata), .ready(mmio_ready),
         .thr_start(thr_start), .start_pc(start_pc), .running(running), .now(now),
-        .gpio_out(gpio_out), .gpio_oe(gpio_oe), .gpio_in(gpio_in)
+        .pins_in({in_s2, 7'd0}), .pad_val(pad_val), .pad_oe(pad_oe)
     );
 
-    assign uo_out  = {spi_miso, gpio_out[6:0]};
-    assign uio_out = gpio_out[14:7];
-    assign uio_oe  = gpio_oe;
+    assign uo_out  = {spi_miso, pad_val[6:0]};
+    assign uio_out = pad_val[14:7];
+    assign uio_oe  = pad_oe;
 endmodule

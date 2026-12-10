@@ -99,14 +99,20 @@ async def run_lockstep(dut, imem, dmem=(), start_mask=1, start_pc=(0, 0, 0, 0), 
     while cycle < max_cycles:
         if cycle == 3:
             for h in range(4):
-                dut.u_mmio.spc[h].value = (start_pc[h] & 0xFFC) >> 2
+                dut.u_periph.u_mmio.spc[h].value = (start_pc[h] & 0xFFC) >> 2
             if now0 is not None:
-                dut.u_mmio.now.value = (now0 - 1) & 0xFFFF_FFFF
+                dut.u_periph.u_mmio.now.value = (now0 - 1) & 0xFFFF_FFFF
             dut.tb_start.value = start_mask
         elif cycle == 4:
             dut.tb_start.value = 0
         got = rtl_record(dut, cycle) if dut.tr_valid.value == 1 else None
         exp = m.step() if cycle >= START_CYCLE else []
+        if cycle >= START_CYCLE:
+            # every pad, every cycle: value and uio output enables (timed ports + pin mux)
+            pv, po = u(dut.pad_val), u(dut.pad_oe)
+            if (pv, po) != (m.pad_val, m.pad_oe):
+                raise LockstepError(f"pads differ at cycle {cycle}: RTL val={pv:#06x} oe={po:#04x}"
+                                    f"  ISS val={m.pad_val:#06x} oe={m.pad_oe:#04x}")
         if len(exp) > 1:
             raise LockstepError("ISS retired two instructions in one cycle")
         e = exp[0] if exp else None
@@ -150,9 +156,9 @@ def compare_state(dut, m):
         if v != m.dmem[i]:
             errors.append(f"dmem[{i:#x}] RTL={v:#x} ISS={m.dmem[i]:#x}")
             break
-    if u(dut.u_mmio.gpio_out) != m.gpio_out:
+    if u(dut.u_periph.u_mmio.gpio_out) != m.gpio_out:
         errors.append("gpio_out differs")
-    if u(dut.u_mmio.gpio_oe) != m.gpio_oe:
+    if u(dut.u_periph.u_mmio.gpio_oe) != m.gpio_oe:
         errors.append("gpio_oe differs")
     if errors:
         raise LockstepError("final state differs:\n  " + "\n  ".join(errors[:20]))
