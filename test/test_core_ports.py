@@ -55,7 +55,7 @@ PROGRAMS = {
     "shared_pin": (wrap(setreg(P.CFG, cfg(out=3, idle=1), port=1),
                         setreg(P.CFG, cfg(out=3, idle=0))), None),
     "crc32_tx": (wrap(setreg(P.PERIOD, 2), setreg(P.WIDTH, 8), setreg(P.CFG, cfg(out=0, lsb=1)),
-                      setreg(P.CRC_CFG, 31 | (1 << 5) | (1 << 7)), setreg(P.CRC_POLY, 0x04C11DB7),
+                      setreg(P.CRC_CFG, 31 | (1 << 5) | (1 << 7)), setreg(P.CRC_POLY, 0xEDB88320),
                       setreg(P.CRC_VALUE, 0xFFFFFFFF),
                       [x for b in (0x31, 0x32, 0x33, 0) for x in setreg(P.TX, b)],
                       lw(5, R_PORT, P.STATUS), lw(6, R_PORT, P.CRC_VALUE)), None),
