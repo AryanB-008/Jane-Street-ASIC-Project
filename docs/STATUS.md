@@ -33,6 +33,12 @@ CRC pre-reflected poly DONE (-11k total, mt_crc 11.1k -> 8.4k). Port FIFOs 4 -> 
 mt_port 61.2k -> 51.1k (-40k for 4 ports, ~63% die) - after agents D/E/F/G finish (they assume
 depth 4). 2P SRAM register file: -89k (~56%) if its power issue is understood. IMEM 4 KB -> 2 KB
 (512x32 macro, 79.7k vs 140.2k um^2): -60k, but the design doc promises >= 4 KB; last resort.
+IMEM is tight: sw/examples/i2c_eeprom.c is 3469 B of 4 KB, so a 2 KB IMEM is out and the
+four-protocol demo may need code-size work or an 8 KB IMEM (2048x32, +~120k um^2).
+I2C (agent G, merged): two ports (SCL sent as data sub-bits, SDA a second port START_AT a
+fixed delay later), meets 100/400 kHz spec timing; clock stretching is only detected (ERR_BUS).
+Port changes it proposes (not done): clock gate/stretch follow, START_AT tagged per FIFO word,
+programmable clock high time + OUT_AT on the clock pin.
 Second gds run (db5bea5, 1P macros only, flop register file) ALSO failed at "Build GDS": the
 owner is downloading its GDS_logs; the test workflow now passes.
 
