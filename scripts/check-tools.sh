@@ -24,6 +24,15 @@ check cocotb            python -c 'import cocotb; print(cocotb.__version__)'
 check pytest            python -m pytest --version
 check pyelftools        python -c 'import elftools; print(elftools.__version__)'
 check ciel              ciel --version
+sigrok_check() { # version, and the protocol decoders the tests rely on
+  local v l; v=$(sigrok-cli --version 2>/dev/null | head -1) || return 1
+  l=$(sigrok-cli -L 2>/dev/null) || return 1
+  for d in uart spi i2c; do
+    grep -qE "^  $d " <<<"$l" || { echo "decoder $d missing"; return 1; }
+  done
+  echo "$v (uart, spi, i2c decoders)"
+}
+check sigrok-cli        sigrok_check
 [ -d "${PDK_ROOT:-/nonexistent}/${PDK:-x}/libs.ref/sg13cmos5l_sram" ] \
   && printf '  %-22s %s\n' PDK "$PDK_ROOT/$PDK" || { printf '  %-22s MISSING\n' PDK; fail=1; }
 [ -f "${RISCV_FORMAL:-/nonexistent}/checks/genchecks.py" ] \
