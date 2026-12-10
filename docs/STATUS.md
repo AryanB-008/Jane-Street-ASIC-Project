@@ -21,12 +21,23 @@ tests pass) and merge into main, or continue the task there:
   harness race, fixed with a 1 ns wait after input changes in lockstep.py). No RTL/ISS mismatch.
   To do: re-run core/ports/default-random/model suites after the lockstep.py change, then merge.
 - agent-a03027ef0e50f9236 — E: formal properties for mt_port/mt_pinmux (Plan 2 Task 9).
+  WIP d3e86d6: pinmux done (bmc/prove/cover, 4 injected bugs caught); mt_port prove passes (yices
+  k-ind depth 6), 21 covers reached, BMC to 10. To do: bmc depth 40 -> ~24, prove with all
+  engines, bug injection (its script was in /tmp and may be gone), make -C formal, merge.
+  Rule gaps found (no RTL bug): PERIOD written during a timed WAIT shifts the RTL timeout (ISS
+  fixes it at commit) - document or latch the period; OUT_AT with T = NOW-(2^31-1) sets LATE but
+  waits 2^31 cycles (both RTL and ISS).
 - agent-a3703b2832dd16f56 — F: UART + SPI C drivers, examples, full-chip tests with device
   models + sigrok (Plan 2 Tasks 4, 5). WIP commit 27c77da: drivers + examples done, 30 ISS
   tests pass, UART echo 7/7 on chip; still to re-run: SPI "no gaps" check (relaxed to READ data),
   uart_hello 7E1 P=23, test_uart_tx, test_uart_rx. Proposes WAIT[2] "start on event" (hardware
   START_AT at event+P) and a STATUS bit "WAIT armed, not fired".
 - agent-a822426bb26536412 — H: Verilator coverage + mcy mutation testing (Plan 2 Task 10).
+  5c1ea05 scripts/coverage.sh: line 96.7%, toggle 76.3%, expr 93.6% (mt_port 88% line, pinmux 42%
+  toggle). Gaps: lockstep stops 8 cycles after the last ebreak so late START_AT waveforms are
+  never compared (extend extra_cycles / run until ports idle); ports 2/3 unused in directed tests;
+  RX overflow, STATUS W1C, WAIT high, PERIOD>=1024 untested. WIP 01248b1 scripts/mutation.sh
+  (mcy): equivalence check needs the zero_init fix; full 300-mutant runs not done.
 - I: GPU port model — NOTE branch `gpu-ports`, worktree .claude/worktrees/gpu-ports (WIP 6badd51).
   Independent port model in gpu_iss.py (ports=True), rgen_ports.py, gpu_port_fuzz.py: 20 hand
   programs + 200 random match the Python ISS (regs, status, port state, per-cycle pad hash).
@@ -34,7 +45,7 @@ tests pass) and merge into main, or continue the task there:
   does. To do: 100k run (`tools/venv/bin/python model/gpu_port_fuzz.py --seeds 100000 --batch
   50000 --check 10000`, ~10 min, ~2 GB GPU) -> test/selected_port_seeds.txt; speed up
   test_gpu_iss.py (now ~2.5 min, CPU-device case too big); merge.
-- agent-a0fb72afaae41f93c — K: scripts/place-estimate.sh (local OpenROAD placement/utilization
+- agent-a0fb72afaae41f93c — K (had not reported when the session ended): scripts/place-estimate.sh (local OpenROAD placement/utilization
   estimate calibrated on gds #3) and an option table (FIFO depth 2, 50 MHz, 3 ports, 2P
   register file, CTS/hold settings). THIS DRIVES THE NEXT DESIGN DECISION (area).
 Merged this session: sigrok tooling (A), CRC unit (B) + smaller CRC (J), device models (C), I2C
