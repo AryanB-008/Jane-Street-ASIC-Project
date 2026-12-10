@@ -128,10 +128,21 @@ static inline int mt_port_busy(unsigned k) {
 }
 
 /* CRC unit of port k: fed by the bits the port shifts out (feed=1) or in (feed=2).
- * reflected=1 for LSB-first protocols (USB, Ethernet). Final XOR is up to the caller. */
+ * reflected=1 for LSB-first protocols (USB, Ethernet). Final XOR is up to the caller.
+ * poly is always given in normal form (as published, without the x^width term, e.g.
+ * 0x04C11DB7 for CRC-32). With reflected=1 the hardware wants it bit-reversed over width bits,
+ * so this reverses it here: the POLY register then reads back the reflected value
+ * (0xEDB88320 for CRC-32, 0xA001 for CRC-16/USB). init is written to VALUE as given. */
 static inline void mt_crc_config(unsigned k, unsigned width, uint32_t poly, unsigned reflected,
                                  unsigned feed, uint32_t init) {
     MT_PORT_CRC_CFG(k) = ((width - 1u) & 31u) | (reflected & 1u) << 5 | (feed & 3u) << 7;
+    if (reflected & 1u) {
+        uint32_t r = 0;
+        unsigned w = ((width - 1u) & 31u) + 1u;
+        for (unsigned i = 0; i < w; i++)
+            r |= ((poly >> i) & 1u) << (w - 1u - i);
+        poly = r;
+    }
     MT_PORT_CRC_POLY(k) = poly;
     MT_PORT_CRC_VALUE(k) = init;
 }
