@@ -27,7 +27,12 @@ for f in sorted(glob.glob(f"{out}/run/*/summary.txt")):
     raw = re.search(r"movable=(\d+)", fin.group(1)) if fin else None
     dpl = "ok" if "DPL ok" in s else ("FAIL" if "DPL failed" in s else "?")
     cfg = re.search(r"^config: .*?STRATEGY='([^']*)' PERIOD=(\S+) UNC=(\S+) HOLD_MARGIN=(\S+) DENSITY=(\S+) TIE_SINGLETON=(\S+)", s, re.M)
-    rows.append((name, key, cfg.groups() if cfg else ("?",) * 6, sa, fl,
+    cfg = list(cfg.groups()) if cfg else ["?"] * 6
+    # synthesis knobs are recorded with the netlist (runs reuse it via NETLIST=)
+    senv = open(f"{out}/syn/{key}/env").read() if os.path.exists(f"{out}/syn/{key}/env") else ""
+    m = re.search(r"^SYNTH_STRATEGY=(\S+)", senv, re.M)
+    cfg[0] = m.group(1).replace("_", " ") if m else "DELAY 4"
+    rows.append((name, key, cfg, sa, fl,
                  int(raw.group(1)) if raw else None,
                  int(cal.group(1)) if cal else None, cal.group(3) if cal else "?",
                  hold.groups() if hold else ("0", "0"), tim, dpl))
