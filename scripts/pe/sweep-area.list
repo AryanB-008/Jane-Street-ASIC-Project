@@ -1,0 +1,59 @@
+# Area/timing option sweep for the 90.9% utilization of gds #3 (scripts/pe/sweep.sh).
+# --- synthesis
+syn d4                                      # LibreLane default for this project: DELAY 4
+syn a0      SYNTH_STRATEGY=AREA_0
+syn a1      SYNTH_STRATEGY=AREA_1
+syn a2      SYNTH_STRATEGY=AREA_2
+syn a3      SYNTH_STRATEGY=AREA_3
+syn d4tie   TIE_SINGLETON=1
+syn a2tie   SYNTH_STRATEGY=AREA_2 TIE_SINGLETON=1
+syn d4fifo2 VARIANT=fifo2
+syn d4ports3 VARIANT=ports3
+syn d4areset VARIANT=areset
+syn d4rfsram VARIANT=rfsram MACROS=RFSRAM
+syn a2fifo2 SYNTH_STRATEGY=AREA_2 VARIANT=fifo2
+syn a2ports3 SYNTH_STRATEGY=AREA_2 VARIANT=ports3
+syn a2areset SYNTH_STRATEGY=AREA_2 VARIANT=areset
+syn a2rfsram SYNTH_STRATEGY=AREA_2 VARIANT=rfsram MACROS=RFSRAM
+syn a2tie_fifo2 SYNTH_STRATEGY=AREA_2 TIE_SINGLETON=1 VARIANT=fifo2
+syn a2tie_fifo2_ports3 SYNTH_STRATEGY=AREA_2 TIE_SINGLETON=1 VARIANT=fifo2,ports3
+# --- full flow (CI constraints: 16.667 ns, uncertainty 0.25, hold margin 0.1, density 60)
+run d4 d4
+run a2 a2
+run a0 a0
+run a1 a1
+run a3 a3
+run d4tie d4tie
+run a2tie a2tie
+run d4fifo2 d4fifo2
+run d4ports3 d4ports3
+run d4areset d4areset
+run d4rfsram d4rfsram
+run a2fifo2 a2fifo2
+run a2ports3 a2ports3
+run a2areset a2areset
+run a2rfsram a2rfsram
+run a2tie_fifo2 a2tie_fifo2
+run a2tie_fifo2_ports3 a2tie_fifo2_ports3
+run a2_d75 a2 DENSITY=75
+# --- timing-repair-only sweeps from the post-CTS databases
+rt d4_hm05 d4 HOLD_MARGIN=0.05
+rt d4_hm0 d4 HOLD_MARGIN=0
+rt d4_u15 d4 UNCERTAINTY=0.15
+rt d4_u10 d4 UNCERTAINTY=0.1
+rt d4_u10_hm05 d4 UNCERTAINTY=0.1 HOLD_MARGIN=0.05
+rt d4_p20 d4 CLOCK_PERIOD=20
+rt a2_hm05 a2 HOLD_MARGIN=0.05
+rt a2_hm0 a2 HOLD_MARGIN=0
+rt a2_u15 a2 UNCERTAINTY=0.15
+rt a2_u15_hm05 a2 UNCERTAINTY=0.15 HOLD_MARGIN=0.05
+rt a2_u10 a2 UNCERTAINTY=0.1
+rt a2_u10_hm05 a2 UNCERTAINTY=0.1 HOLD_MARGIN=0.05
+rt a2_p20 a2 CLOCK_PERIOD=20
+rt a2_p20_u15 a2 CLOCK_PERIOD=20 UNCERTAINTY=0.15
+rt a2tie_u15 a2tie UNCERTAINTY=0.15
+rt a2tie_u10_hm05 a2tie UNCERTAINTY=0.1 HOLD_MARGIN=0.05
+rt d4tie_u15 d4tie UNCERTAINTY=0.15
+rt a2tie_fifo2_u15 a2tie_fifo2 UNCERTAINTY=0.15
+rt a2tie_fifo2_ports3_u15 a2tie_fifo2_ports3 UNCERTAINTY=0.15
+rt d4fifo2_u15 d4fifo2 UNCERTAINTY=0.15
