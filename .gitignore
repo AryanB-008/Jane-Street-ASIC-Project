@@ -33,3 +33,6 @@ formal/*_cover/
 formal/core_rvfi/checks/
 /tt
 /.claude/
+formal/port/
+formal/pinmux/
+formal/port_mutants/

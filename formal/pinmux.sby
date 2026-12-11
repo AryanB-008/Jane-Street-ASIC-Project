@@ -1,0 +1,37 @@
+# mt_pinmux properties (Plan 2, Task 9): each pad has at most one driver (lowest port wins),
+# open-drain uio pads never drive 1, unclaimed pads follow the GPIO registers.
+# Combinational, so a 1-step proof covers every input. Run: sby -f formal/pinmux.sby
+# (or make -C formal; `sby -f pinmux.sby cover` checks the covers)
+[tasks]
+bmc
+prove
+cover
+
+[options]
+bmc: mode bmc
+bmc: depth 2
+prove: mode prove
+prove: depth 1
+cover: mode cover
+cover: depth 1
+
+[engines]
+bmc: smtbmc bitwuzla
+bmc: smtbmc yices
+prove: abc pdr
+prove: smtbmc bitwuzla
+prove: smtbmc yices
+cover: smtbmc bitwuzla
+
+[script]
+read -formal -D FORMAL mt_pinmux.v
+prep -top mt_pinmux
+# The RTL's loop indexing (claimed[pi], pi <= 14 when used) maps to shifts whose out-of-range
+# result is x; abc needs no x bits. A free value there is sound (the proof holds for any).
+flatten
+techmap
+opt -fast
+setundef -anyseq
+
+[files]
+../src/mt_pinmux.v

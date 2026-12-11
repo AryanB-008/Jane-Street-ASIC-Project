@@ -4,6 +4,7 @@
 # JOBS limits parallel solvers: they need RAM, and the desktop needs some too.
 JOBS ?= $(shell ../scripts/jobs.sh 1500 1000 3)
 NAMES = isolation spi_dbg mmio crc
+NAMES += port pinmux
 TASKS = $(foreach n,$(NAMES),$(n)_bmc $(n)_prove)
 
 all:

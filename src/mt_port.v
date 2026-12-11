@@ -267,4 +267,336 @@ module mt_port (
         .val_we(wr & woff == R_CVAL), .val_wdata(wdata), .value(crc_value),
         .bit_valid(crc_bit_valid), .bit_in(crc_bit)
     );
+`ifdef FORMAL
+    // ================================================================ formal properties
+    // (formal/port.sby) Not synthesized. NOW is a free-running input (now' = now + 1). The
+    // f_* registers are a second, spec-level model of the port written from the rules in
+    // model/metronome/ports.py (absolute times, a cycle counter per transfer, a shadow word
+    // per FIFO); the asserts tie the RTL to it.
+    //
+    // Software contract (assumed; model/metronome/ports.py and this file's header):
+    //   - PERIOD and WIDTH are not written while a transfer is running (busy);
+    //   - PERIOD is not written while a WAIT with a timeout is armed and has not fired (the
+    //     RTL reloads its period counter from PERIOD; the ISS fixes the deadline at commit;
+    //     documented as undefined in the plan's pinned rules).
+    // A CFG write during a transfer is allowed; the bit-content checks skip that transfer.
+    reg f_past;
+    initial f_past = 1'b0;
+    always @(posedge clk) f_past <= 1'b1;
+    initial assume (!rst_n);
+    always @(posedge clk) if (f_past && $past(rst_n)) assume (now == $past(now) + 32'd1);
+    always @(*) begin
+        if (busy) assume (!(wr && (woff == R_PERIOD || woff == R_WIDTH)));
+        if (wait_armed && !wait_fired && wait_has_to) assume (!(wr && woff == R_PERIOD));
+        // Excluded corner (reported): OUT_AT with T = NOW - (2^31 - 1) counts as late (T
+        // reached at NOW) but NOW + 1 is then 2^31 past T, which reads as "not reached", so
+        // the RTL and the ISS both keep it pending for 2^31 cycles instead of acting next cycle.
+        if (wr && woff == R_OUTAT) assume (now - wdata != 32'h7FFF_FFFF);
+    end
+
+    // (int32)(n - t) >= 0
+    function f_reached(input [31:0] n, input [31:0] t);
+        reg [31:0] d;
+        begin
+            d = n - t;
+            f_reached = ~d[31];
+        end
+    endfunction
+
+    // accesses that commit this cycle (the core replays the others)
+    wire f_w      = sel & we & ready;
+    wire f_r      = sel & ~we & ready;
+    wire f_wcfg   = f_w & woff == R_CFG;
+    wire f_wstat  = f_w & woff == R_STATUS;
+    wire f_wstart = f_w & woff == R_START;
+    wire f_woat   = f_w & woff == R_OUTAT;
+    wire f_wwait  = f_w & woff == R_WAIT;
+    wire f_push   = f_w & woff == R_TX;
+    wire f_pop    = f_r & woff == R_RX;
+
+    // ---------------------------------------------------------------- spec-level state
+    reg        f_lvl;                 // rest level of the out pin
+    reg        f_opend, f_oV;         // OUT_AT outstanding: level f_oV shows from NOW == f_oT
+    reg [31:0] f_oT;
+    reg        f_late;
+    reg        f_sarm;                // START_AT armed for f_sT
+    reg [31:0] f_sT;
+    reg [21:0] f_el;                  // cycles since the running transfer started
+    reg [15:0] f_ph;                  // phase within the bit
+    reg [5:0]  f_bi;                  // bit index
+    reg        f_xclean;              // no CFG write since the running transfer started
+    reg [31:0] f_racc;                // RX bits sampled so far, at their final positions
+    reg        f_wa, f_wd, f_whas, f_tout;
+    reg [1:0]  f_wc;
+    reg [31:0] f_wn, f_ev;            // NOW of the WAIT commit; event time
+    reg [15:0] f_wcyc, f_wper;        // cycles since the commit - 1 = f_wper * P + f_wcyc
+    reg        f_prev;
+    reg [15:0] f_wto;                 // timeout of the last WAIT, in periods
+
+    wire [15:0] f_half  = period >> 1;
+    // last cycle of the transfer: last phase of the last bit
+    wire        f_xend  = busy & (f_ph == period - 16'd1) & (f_bi == width - 6'd1);
+    wire        f_sarm_n = f_wstart | f_sarm;
+    wire [31:0] f_sT_n   = f_wstart ? wdata : f_sT;
+    wire        f_en_n   = f_wcfg ? wdata[31] : cfg[31];
+    // a transfer starts at the end of this cycle (first bit driven at NOW + 1)
+    wire        f_start  = (~busy | f_xend) & (tx_cnt != 3'd0 | f_push) & f_en_n &
+                           (~f_sarm_n | f_reached(now + 32'd1, f_sT_n));
+    wire        f_olate  = f_reached(now, wdata);              // OUT_AT time already reached
+    wire        f_samp   = busy & (f_ph == f_half);
+    wire [5:0]  f_pos    = cfg[15] ? f_bi : width - 6'd1 - f_bi;
+    wire [31:0] f_racc_n = f_samp ? (f_racc | ({31'd0, pin_in} << f_pos)) : f_racc;
+    wire        f_rxpush = f_samp & (f_bi == width - 6'd1) & (cfg[9:5] != 5'd31);
+    wire [1:0]  f_wc_n   = f_wwait ? wdata[1:0] : f_wc;
+    wire        f_hit    = (f_wc_n == 2'd0 & ~pin_in) | (f_wc_n == 2'd1 & pin_in) |
+                           (f_wc_n == 2'd2 & ~f_prev & pin_in) |
+                           (f_wc_n == 2'd3 & f_prev & ~pin_in);
+    // the timeout comes due in the cycle that is to*P cycles after the commit
+    wire        f_wdue   = f_whas & (f_wper == f_wto - 16'd1) & (f_wcyc == period - 16'd1);
+
+    always @(posedge clk) begin
+        if (!rst_n) begin
+            f_lvl <= 1'b0; f_opend <= 1'b0; f_oV <= 1'b0; f_oT <= 32'd0; f_late <= 1'b0;
+            f_sarm <= 1'b0; f_sT <= 32'd0;
+            f_el <= 22'd0; f_ph <= 16'd0; f_bi <= 6'd0; f_xclean <= 1'b0; f_racc <= 32'd0;
+            f_wa <= 1'b0; f_wd <= 1'b0; f_whas <= 1'b0; f_tout <= 1'b0; f_wc <= 2'd0;
+            f_wn <= 32'd0; f_ev <= 32'd0; f_prev <= 1'b0; f_wto <= 16'd0;
+            f_wcyc <= 16'd0; f_wper <= 16'd0;
+        end else begin
+            // rest level and OUT_AT: the level shows in the cycle whose NOW == T, or in the
+            // cycle after the commit when T was already reached (then LATE)
+            if (f_wcfg) f_lvl <= wdata[16];
+            if (f_opend && now + 32'd1 == f_oT) begin f_lvl <= f_oV; f_opend <= 1'b0; end
+            if (f_woat) begin
+                if (f_olate || now + 32'd1 == wdata) f_lvl <= out_val;
+                else begin f_opend <= 1'b1; f_oT <= wdata; f_oV <= out_val; end
+            end
+            // LATE
+            if (f_wstat && wdata[7]) f_late <= 1'b0;
+            if (f_woat && f_olate) f_late <= 1'b1;
+            if (f_start && f_sarm_n && now + 32'd1 != f_sT_n) f_late <= 1'b1;
+            // START_AT
+            if (f_wstart) begin f_sarm <= 1'b1; f_sT <= wdata; end
+            if (f_start) f_sarm <= 1'b0;
+            // transfer clock: bit f_bi, phase f_ph, f_el cycles since the start
+            if (f_start) begin
+                f_el <= 22'd0; f_ph <= 16'd0; f_bi <= 6'd0; f_xclean <= 1'b1; f_racc <= 32'd0;
+            end else begin
+                if (busy) begin
+                    f_el <= f_el + 22'd1;
+                    if (f_ph == period - 16'd1) begin f_ph <= 16'd0; f_bi <= f_bi + 6'd1; end
+                    else f_ph <= f_ph + 16'd1;
+                end
+                if (busy && f_wcfg) f_xclean <= 1'b0;
+                f_racc <= f_racc_n;
+            end
+            // WAIT: first cycle (from the commit on) whose pin satisfies the condition, or
+            // the commit cycle + to*P
+            f_prev <= pin_in;
+            if (f_wstat && wdata[8]) f_tout <= 1'b0;
+            if (f_wwait) begin
+                f_wa <= 1'b1; f_wd <= 1'b0; f_wc <= wdata[1:0]; f_tout <= 1'b0;
+                f_whas <= wdata[31:16] != 16'd0; f_wto <= wdata[31:16];
+                f_wn <= now; f_wcyc <= 16'd0; f_wper <= 16'd0;
+            end else if (f_wa && !f_wd) begin
+                if (f_wcyc == period - 16'd1) begin f_wcyc <= 16'd0; f_wper <= f_wper + 16'd1; end
+                else f_wcyc <= f_wcyc + 16'd1;
+            end
+            if (f_wwait || (f_wa && !f_wd)) begin
+                if (f_hit) begin
+                    f_wd <= 1'b1; f_ev <= now;
+                end else if (!f_wwait && f_wdue) begin
+                    f_wd <= 1'b1; f_ev <= now; f_tout <= 1'b1;
+                end
+            end
+        end
+    end
+
+    // ---------------------------------------------------------------- TX word tracking
+    // One symbolic pushed word, picked by the solver: it sits at position f_tpos behind the
+    // FIFO head, moves forward one place per transfer start, enters the shifter exactly once
+    // (at position 0) and is shifted out bit by bit in order.
+    (* anyseq *) wire f_pick_tx;
+    reg [1:0]  f_tst;                 // 0 not picked, 1 in TX FIFO, 2 being shifted, 3 done
+    reg [2:0]  f_tpos;
+    reg [31:0] f_tw;
+    always @(posedge clk) begin
+        if (!rst_n) begin
+            f_tst <= 2'd0; f_tpos <= 3'd0; f_tw <= 32'd0;
+        end else case (f_tst)
+            2'd0: if (f_pick_tx && f_push) begin
+                      f_tw <= wdata;
+                      if (f_start && tx_cnt == 3'd0) f_tst <= 2'd2;
+                      else begin f_tst <= 2'd1; f_tpos <= tx_cnt - {2'd0, f_start}; end
+                  end
+            2'd1: if (f_start) begin
+                      if (f_tpos == 3'd0) f_tst <= 2'd2;
+                      else f_tpos <= f_tpos - 3'd1;
+                  end
+            2'd2: if (f_xend) f_tst <= 2'd3;
+            default: ;
+        endcase
+    end
+
+    // ---------------------------------------------------------------- RX word tracking
+    (* anyseq *) wire f_pick_rx;
+    reg [1:0]  f_rst;                 // 0 not picked, 1 in RX FIFO, 2 popped
+    reg [2:0]  f_rpos;
+    reg [31:0] f_rw;
+    wire       f_rxfits = rx_cnt - {2'd0, f_pop} != 3'd4;
+    always @(posedge clk) begin
+        if (!rst_n) begin
+            f_rst <= 2'd0; f_rpos <= 3'd0; f_rw <= 32'd0;
+        end else case (f_rst)
+            2'd0: if (f_pick_rx && f_rxpush && f_rxfits) begin
+                      f_rst <= 2'd1; f_rpos <= rx_cnt - {2'd0, f_pop}; f_rw <= rx_word;
+                  end
+            2'd1: if (f_pop) begin
+                      if (f_rpos == 3'd0) f_rst <= 2'd2;
+                      else f_rpos <= f_rpos - 3'd1;
+                  end
+            default: ;
+        endcase
+    end
+
+    // ---------------------------------------------------------------- assertions
+    wire [5:0]  f_k     = f_bi + {5'd0, f_ph > f_half};          // RX samples taken so far
+    wire [1:0]  f_tidx  = tx_rd + f_tpos[1:0];
+    wire [1:0]  f_ridx  = rx_rd + f_rpos[1:0];
+    always @(*) if (f_past) begin
+        // register ranges and FIFO counts
+        assert (period >= 16'd2);
+        assert (width >= 6'd1 && width <= 6'd32);
+        assert (tx_cnt <= 3'd4 && rx_cnt <= 3'd4);
+        assert (tx_wr == tx_rd + tx_cnt[1:0]);
+        assert (rx_wr == rx_rd + rx_cnt[1:0]);
+        // blocking accesses: exactly these four replay, with no side effect
+        assert (ready == !((sel & we & woff == R_TX & tx_cnt == 3'd4) |
+                           (sel & ~we & woff == R_RX & rx_cnt == 3'd0) |
+                           (sel & we & woff == R_OUTAT & f_opend) |
+                           (sel & ~we & woff == R_EVENT & f_wa & ~f_wd)));
+        assert (push_tx == f_push);                  // no push when full
+        assert (pop_rx == f_pop);                    // no pop when empty
+        if (f_pop) assert (rx_cnt != 3'd0);
+        // OUT_AT / rest level / LATE / START_AT
+        assert (out_level == f_lvl);
+        assert (oat_pending == f_opend);
+        if (f_opend) assert (oat_time == f_oT && oat_val == f_oV && !f_reached(now, f_oT));
+        assert (late == f_late);
+        assert (start_armed == f_sarm);
+        if (f_sarm) assert (start_time == f_sT);
+        if (!busy) assert (data_out == out_level && clk_out == cpol);
+        // transfers: start exactly when the rules say, last exactly W*P cycles
+        assert (can_start == f_start);
+        if (busy) begin
+            assert (f_ph < period && f_bi < width);
+            assert (phase == f_ph && bitcnt == f_bi);
+            assert (sample == f_samp);
+        end
+        // RX: a word is pushed after the last sample, built from the sampled bits
+        assert (rx_done == f_rxpush);
+        if (busy && f_xclean) begin
+            // k = f_k samples so far; LSB first: they sit in bits W-k..W-1 of the shift
+            // register (sample j at W-k+j); MSB first: in bits 0..k-1 (sample j at k-1-j)
+            if (cfg[15]) assert (sh_rx == f_racc << (width - f_k) &&
+                                 f_racc == sh_rx >> (width - f_k) && (sh_rx >> width) == 32'd0);
+            else         assert (f_racc == sh_rx << (width - f_k) &&
+                                 sh_rx == f_racc >> (width - f_k) && (sh_rx >> f_k) == 32'd0);
+            if (rx_done) assert (rx_word == f_racc_n);
+        end
+        // TX tracked word
+        if (f_tst == 2'd1) assert (f_tpos < tx_cnt && txq[f_tidx] == f_tw);
+        if (f_tst == 2'd2) begin
+            assert (busy);
+            if (f_xclean) begin
+                assert (data_out == f_tw[f_pos]);
+                if (cfg[15]) assert (sh_tx == f_tw >> f_bi);
+                else         assert (sh_tx == f_tw << f_bi);
+            end
+        end
+        // RX tracked word: popped in order, with the value pushed
+        if (f_rst == 2'd1) begin
+            assert (f_rpos < rx_cnt && rxq[f_ridx] == f_rw);
+            if (f_pop && f_rpos == 3'd0) assert (rdata == f_rw);
+        end
+        // WAIT
+        assert (wait_armed == f_wa && wait_fired == f_wd && timed_out == f_tout);
+        assert (event_time == f_ev);
+        if (f_wa) assert (wait_cond == f_wc && wait_has_to == f_whas);
+        if (f_wa && !f_wd && f_whas) begin
+            assert (f_wper < f_wto && f_wcyc < period);
+            assert (wait_tcnt == f_wto - f_wper && wait_pcnt == period - f_wcyc);
+        end
+        if (sel && !we && woff == R_EVENT && ready) assert (rdata == f_ev);
+        assert (prev_in == f_prev);
+    end
+
+    // transitions
+    always @(posedge clk) if (f_past && rst_n && $past(rst_n)) begin
+        // the transfer runs without a gap for exactly W*P cycles
+        if ($past(busy) && !$past(f_xend)) assert (busy && !$past(can_start));
+        if (!$past(busy) && busy) assert ($past(can_start));
+        // while shifting, the out pin changes only at a bit boundary, the clock pin only at
+        // a bit boundary or half way through the bit
+        if (busy && f_ph != 16'd0 && !$past(f_wcfg)) assert (data_out == $past(data_out));
+        if (busy && f_ph != 16'd0 && f_ph != f_half && !$past(f_wcfg))
+            assert (clk_out == $past(clk_out));
+        // the rest level changes only by a CFG write or an OUT_AT coming due
+        if (out_level != $past(out_level))
+            assert ($past(f_wcfg) || ($past(f_opend) && now == $past(f_oT)) ||
+                    ($past(f_woat) && ($past(f_olate) || now == $past(wdata))));
+        // LATE rises only for a late OUT_AT or a START_AT start that missed its time
+        if (late && !$past(late))
+            assert (($past(f_woat) && $past(f_olate)) ||
+                    ($past(f_start) && $past(f_sarm_n) && now != $past(f_sT_n)));
+        // an armed start never comes early
+        if ($past(f_start) && $past(f_sarm_n)) assert (f_reached(now, $past(f_sT_n)));
+    end
+
+`ifdef F_ARITH
+    // Absolute-time forms of the two counting rules, with multiplications (nonlinear, so
+    // checked by BMC only; the unbounded proof covers the counter forms above):
+    //   a transfer lasts exactly WIDTH*PERIOD cycles; a WAIT timeout fires at commit + to*P.
+    wire [21:0] f_len = {16'd0, width} * {6'd0, period};
+    always @(*) if (f_past && busy) begin
+        assert (f_el < f_len);
+        if (f_xend) assert (f_el == f_len - 22'd1);
+    end
+    always @(posedge clk) if (f_past && rst_n && $past(rst_n))
+        if (f_tout && !$past(f_tout))
+            assert (f_ev == $past(f_wn) + {16'd0, $past(f_wto)} * {16'd0, period});
+`endif
+
+    // ---------------------------------------------------------------- covers (non-vacuity)
+    always @(posedge clk) if (f_past && rst_n && $past(rst_n)) begin
+        // OUT_AT on time (pending >= 2 cycles) and late
+        cover ($past(f_opend) && !f_opend && out_level != $past(out_level));
+        cover ($past(f_woat) && $past(f_olate) && late);
+        // START_AT exactly on time, and late
+        cover ($past(f_start) && $past(f_sarm_n) && now == $past(f_sT_n) && !late);
+        cover ($past(f_start) && $past(f_sarm_n) && late && !$past(late));
+        // TX FIFO full and a push replayed; back-to-back transfers
+        cover (sel && we && woff == R_TX && tx_cnt == 3'd4 && !ready);
+        cover (can_start && busy);
+        // tracked TX word fully shifted out (two bits or more), MSB and LSB first
+        cover (f_tst == 2'd2 && f_xend && f_xclean && width >= 6'd2 && !cfg[15]);
+        cover (f_tst == 2'd2 && f_xend && f_xclean && width >= 6'd2 && cfg[15]);
+        // data and clock pins changing while shifting
+        cover (busy && $past(busy) && data_out != $past(data_out) && f_bi != 6'd0);
+        cover (busy && f_ph == f_half && clk_out != $past(clk_out));
+        // tracked RX word popped (two bits or more); RX pop replayed; RX overflow
+        cover (f_rst == 2'd1 && f_rpos == 3'd0 && f_pop && width >= 6'd2);
+        cover (f_rst == 2'd1 && f_rpos == 3'd1);
+        cover (sel && !we && woff == R_RX && rx_cnt == 3'd0 && !ready);
+        cover (rx_ovf);
+        // WAIT: each condition hit after the commit cycle, the timeout, EVENT_TIME replay
+        cover ($past(f_wa && !f_wd && !f_wwait) && f_wd && !f_tout && f_wc == 2'd2);
+        cover ($past(f_wa && !f_wd && !f_wwait) && f_wd && !f_tout && f_wc == 2'd3);
+        cover ($past(f_wa && !f_wd && !f_wwait) && f_wd && !f_tout && f_wc == 2'd0);
+        cover ($past(f_wa && !f_wd && !f_wwait) && f_wd && !f_tout && f_wc == 2'd1);
+        cover (f_tout && f_wto == 16'd1 && period == 16'd3);
+        cover (f_tout && f_wto == 16'd2);
+        cover (sel && !we && woff == R_EVENT && !ready);
+    end
+`endif
 endmodule
