@@ -52,6 +52,23 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
 
 ## Log
 
+### 2026-12-11 — demo board loader (RP2350 MicroPython firmware + DemoBoardBackend)
+
+- `tools/mtload/rp2350/mtload_fw.py`: runs on the TT demo board under the `ttboard` SDK; selects
+  the project, RP2350 drives ui_in, clock 60 MHz (or slower), resets, then bridges USB serial
+  frames ([len_hi, len_lo, bytes] -> len MISO bytes, the FPGA bridge's framing) to bit-banged
+  SPI mode 0. Stalled frames are dropped before touching the chip. Length-0 commands: exit,
+  uo_out logic capture, chip reset.
+- `DemoBoardBackend` (`--backend demoboard`, `--clock-mhz`, `--fw-on-board`; `Rp2350Backend` is
+  now an alias): uploads the firmware through the raw REPL, waits for its banner, then the same
+  transfer() as FpgaUartBackend; plus capture() and reset_chip().
+- `tools/mtload/tests/test_demoboard.py` (14 tests): firmware under CPython with a fake ttboard
+  driving a Python model of mt_spi_dbg, behind a fake USB port emulating the raw REPL; covers
+  the whole Loader path (ELF load, run, status, regs, PCs, step). A mutation (MISO sampled after
+  SCK rises) fails 4 tests.
+- Next: owner checks the VERIFY list in `tools/mtload/README.md` on a real demo board (ttboard
+  API names, USB stdio binary mode, clock accuracy at 60 MHz).
+
 ### 2026-12-11 — link-time optimization for C programs (IMEM headroom)
 - `sw/Makefile`: `-flto` (+ `-fno-unwind-tables -fno-asynchronous-unwind-tables`). IMEM
   (.text) before -> after: all_four 3912 -> 3372 (-540), i2c_eeprom 2940 -> 2572,
