@@ -33,6 +33,8 @@ typedef struct {
     unsigned scl_pin, sda_pin;    /* GPIO pin numbers; must be uio pins (MT_PIN_UIO(n)) */
     uint32_t period;              /* SCL period P in cycles (multiple of `sub`) */
     uint32_t sub;                 /* sub-bits per SCL period (2..10) */
+    uint32_t q;                   /* cycles per sub-bit: must be period / sub (kept as a
+                                     field so the driver needs no division routine) */
     uint32_t low;                 /* sub-bits with SCL low (1..sub-1) */
     uint32_t sda_delay;           /* cycles from SCL falling to the SDA change */
     uint32_t t_cond;              /* START/STOP setup and hold, and bus free time (cycles) */

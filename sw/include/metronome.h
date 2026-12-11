@@ -97,6 +97,13 @@ static inline void mt_port_config(unsigned k, const mt_port_cfg_t *c) {
                      (c->open_drain & 1u) << 20 | 1u << 31;
 }
 static inline void mt_port_disable(unsigned k) { MT_PORT_CFG(k) = 0; }
+/* Out-of-line setup for drivers (sw/lib/port.c): PERIOD, WIDTH, then CFG = cfg | enable,
+ * then clears the STATUS flags. cfg holds CFG bits [20:0] as mt_port_config() packs them.
+ * One shared copy keeps programs with several drivers small (IMEM is 4 KB). */
+void mt_port_setup(unsigned k, uint32_t cfg, uint32_t period, uint32_t width);
+#define MT_CFG_PINS(out, in, clk) (((out) & 31u) | ((in) & 31u) << 5 | ((clk) & 31u) << 10)
+enum { MT_CFG_LSB_FIRST = 1u << 15, MT_CFG_IDLE_HIGH = 1u << 16, MT_CFG_CLK_OUT = 1u << 17,
+       MT_CFG_CPOL = 1u << 18, MT_CFG_CPHA = 1u << 19, MT_CFG_OPEN_DRAIN = 1u << 20 };
 
 /* Queue a word to shift out (waits if the FIFO is full). */
 static inline void mt_port_put(unsigned k, uint32_t w) { MT_PORT_TX(k) = w; }

@@ -1,25 +1,11 @@
 /* SPI controller on timed ports. See include/spi.h. */
 #include "spi.h"
 
-/* Port setup without a struct initializer (gcc would call memset, which this freestanding
- * runtime does not have). */
 static void port_cfg(unsigned k, unsigned out, unsigned in, unsigned clk, uint32_t period,
                      unsigned width, unsigned idle, unsigned clk_out, unsigned cpol,
                      unsigned cpha) {
-    mt_port_cfg_t c;
-    c.out_pin = out;
-    c.in_pin = in;
-    c.clk_pin = clk;
-    c.period = period;
-    c.width = width;
-    c.lsb_first = 0;
-    c.idle_level = idle;
-    c.clk_out = clk_out;
-    c.cpol = cpol;
-    c.cpha = cpha;
-    c.open_drain = 0;
-    mt_port_config(k, &c);
-    mt_port_clear_flags(k);
+    mt_port_setup(k, MT_CFG_PINS(out, in, clk) | idle << 16 | clk_out << 17 | cpol << 18 |
+                  cpha << 19, period, width);
 }
 
 static void cs_gpio(const spi_t *s, unsigned level) {

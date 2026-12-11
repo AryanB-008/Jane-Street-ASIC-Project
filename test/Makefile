@@ -7,6 +7,8 @@
 #   one group only: add COCOTB_TEST_FILTER=test_uart (or test_spi, test_i2c) and its own SIM_BUILD=...
 # UART/SPI C drivers on the full chip, checked by the device models and sigrok:
 #   make TB=tb TESTS=test_protocols WAVES=0 SIM_BUILD=sim_build/rtl_proto [COCOTB_TEST_FILTER=test_spi]
+# Four protocols at once (sw/examples/all_four.c), incl. each one alone vs together:
+#   make TB=tb TESTS=test_all_four WAVES=0 SIM_BUILD=sim_build/rtl_all_four
 
 # defaults
 SIM ?= icarus

@@ -43,6 +43,37 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
 
 ## Log
 
+### 2026-12-11 — four protocols at once (Plan 2, Task 8)
+- `sw/examples/all_four.c`: thread 0 UART (banner + 8-byte echo), thread 1 SPI NOR flash
+  (JEDEC, WREN, page program, WIP polling, read back), thread 2 I2C EEPROM (page write, ACK
+  polling, random + sequential read), thread 3 timed blink; all start at a common cycle
+  `t_start`; `run_mask` picks which threads do their job.
+- Port budget: the drivers need 5 ports (UART 2, SPI 1, I2C 2). Port 0 = UART TX (FIFO) and
+  RX on one port: the port's WAIT watcher timestamps the start edge, the thread samples the
+  bits itself with mt_wait_until() + GPIO_IN at E + P/2 + (i+1)P. Port 1 SPI (CS# by GPIO_OUT,
+  written whole: the SPI thread is its only writer), ports 2/3 I2C SCL/SDA, blink on uio[4]
+  open-drain via GPIO_OE (blink thread is its only writer). No read-modify-write races: GPIO
+  registers have no set/clear aliases, so each has exactly one writer thread.
+- Pins: UART TX uo_out[0], RX uio[2]; SPI SCK uo_out[1], MOSI uo_out[2], CS# uo_out[3],
+  MISO uio[3]; I2C SDA uio[0], SCL uio[1]; blink uio[4].
+- Code size: 3960 B of 4096 B IMEM (first draft 5136 B). Cuts: i2c.c has no division (new
+  field `q` = period/sub, -180 B libgcc), i2c_write/read/write_read share one body (-380 B in
+  i2c_eeprom), drivers share `mt_port_setup()` (sw/lib/port.c, new in metronome.h with
+  MT_CFG_* bits) instead of one inlined mt_port_config() each, app writes CS# itself so
+  spi_select/deselect (by-port CS# option) are not linked. i2c_eeprom.elf 3469 -> 2949 B,
+  spi_flash.elf 1800 -> 1724 B. -flto would save another ~700 B (not used; needs memset).
+- RX bug found while building it: arming the next start-bit watcher after the stop-bit
+  sample was ~P/2 late at P = 64, each late arm shifted the next byte's sampling and the
+  error accumulated (byte 5 off by a bit). Fixed by arming WAIT_FALL during data bit 7.
+- `test/test_all_four.py` (suite `all_four`, ~70 s): DMEM results, device models, sigrok
+  (uart/spi/i2c) and I2C timing rules per protocol, open-drain, then each protocol ALONE
+  (run_mask = 1 thread): its pins change at exactly the same picosecond as with all four
+  (UART 143, SPI 874, I2C 518, blink 41 changes). Negative control: delaying the blink's
+  start by 4 cycles only when thread 2 runs is caught; a 2-cycle delay is not visible at
+  all (a thread issues every 4th cycle, so mt_wait_until() resolves to the thread's slot).
+- Regression after the driver changes: model 660, i2c sim/400k/100k, proto spi/uart echo/
+  uart hello, ports, system: all pass.
+
 ### 2026-12-11 — GPU model of the timed ports; RTL/ISS open question on WAIT timeouts
 - `model/metronome/gpu_iss.py`: `BatchISS(..., ports=True, inputs=[{cycle: gpio_in}])` is a
   second, independent implementation of the ports (Plan 2 rules + ports.py docstring + crc.py),

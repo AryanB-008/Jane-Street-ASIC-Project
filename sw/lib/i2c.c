@@ -49,16 +49,11 @@ static inline __attribute__((always_inline)) void out_at(unsigned k, unsigned le
 static inline uint32_t later(uint32_t a, uint32_t b) { return (int32_t)(a - b) >= 0 ? a : b; }
 
 void i2c_apply(i2c_t *b) {
-    mt_port_cfg_t c = { .out_pin = b->scl_pin, .in_pin = b->scl_pin, .clk_pin = MT_PIN_NONE,
-                        .period = b->period / b->sub, .width = 3 * b->sub,
-                        .idle_level = 1, .open_drain = 1 };
-    mt_port_config(b->port_scl, &c);
-    c.out_pin = c.in_pin = b->sda_pin;
-    c.period = b->period;
-    c.width = 9;
-    mt_port_config(b->port_sda, &c);
-    mt_port_clear_flags(b->port_scl);
-    mt_port_clear_flags(b->port_sda);
+    const uint32_t od = MT_CFG_IDLE_HIGH | MT_CFG_OPEN_DRAIN;
+    mt_port_setup(b->port_scl, MT_CFG_PINS(b->scl_pin, b->scl_pin, MT_PIN_NONE) | od, b->q,
+                  3 * b->sub);
+    mt_port_setup(b->port_sda, MT_CFG_PINS(b->sda_pin, b->sda_pin, MT_PIN_NONE) | od,
+                  b->period, 9);
     uint32_t clk = (1u << (b->sub - b->low)) - 1u, w = 0;   /* `low` zeros, then ones */
     for (unsigned i = 0; i < 3; i++)
         w = (w << b->sub) | clk;
@@ -78,15 +73,15 @@ void i2c_init(i2c_t *b, unsigned port_scl, unsigned port_sda, unsigned scl_pin,
         /* 600 cycles = 10 us: low 5.0 us (>= 4.7), high 5.0 us (>= 4.0); SDA moves 2.5 us
          * after SCL falls (valid time <= 3.45 us) and 2.5 us before it rises (>= 250 ns);
          * START/STOP setup/hold and bus free 5.0 us (>= 4.7 / 4.0). */
-        b->period = 600; b->sub = 2; b->low = 1; b->sda_delay = 150; b->t_cond = 300;
+        b->period = 600; b->sub = 2; b->q = 300; b->low = 1; b->sda_delay = 150; b->t_cond = 300;
     } else if (speed == I2C_400K) {
         /* 150 cycles = 2.5 us: low 100 = 1.67 us (>= 1.3), high 50 = 0.83 us (>= 0.6);
          * SDA moves 0.83 us after SCL falls (valid time <= 0.9 us), 0.83 us before it rises
          * (>= 100 ns); START/STOP setup/hold and bus free 1.67 us (>= 0.6 / 1.3). */
-        b->period = 150; b->sub = 3; b->low = 2; b->sda_delay = 50; b->t_cond = 100;
+        b->period = 150; b->sub = 3; b->q = 50; b->low = 2; b->sda_delay = 50; b->t_cond = 100;
     } else {
         /* simulation: same shape as 400 kHz, 48 cycles per SCL period (1.25 MHz) */
-        b->period = 48; b->sub = 3; b->low = 2; b->sda_delay = 16; b->t_cond = 32;
+        b->period = 48; b->sub = 3; b->q = 16; b->low = 2; b->sda_delay = 16; b->t_cond = 32;
     }
     i2c_apply(b);
 }
@@ -220,34 +215,32 @@ static int read_bytes(i2c_t *b, uint8_t *data, unsigned n) {
     return I2C_OK;
 }
 
-int i2c_write(i2c_t *b, unsigned addr, const uint8_t *data, unsigned n) {
-    int r = addr_byte(b, addr, 0);
-    if (r == I2C_ERR_BUS && !b->in_xfer)
-        return r;
-    if (!r)
-        r = write_bytes(b, data, n);
-    return end(b, r);
-}
-
-int i2c_read(i2c_t *b, unsigned addr, uint8_t *data, unsigned n) {
-    int r = addr_byte(b, addr, 1);
-    if (r == I2C_ERR_BUS && !b->in_xfer)
-        return r;
-    if (!r)
-        r = read_bytes(b, data, n);
-    return end(b, r);
-}
-
-int i2c_write_read(i2c_t *b, unsigned addr, const uint8_t *w, unsigned nw, uint8_t *r,
-                   unsigned nr) {
-    int e = addr_byte(b, addr, 0);
+/* Every whole transfer: START, address (read if rd), nw bytes written, then (if r is given and
+ * the address was a write) repeated START + address read, nr bytes read, STOP. One body for
+ * the three calls keeps the code small (IMEM is 4 KB). */
+static int xfer(i2c_t *b, unsigned addr, unsigned rd, const uint8_t *w, unsigned nw,
+                uint8_t *r, unsigned nr) {
+    int e = addr_byte(b, addr, rd);
     if (e == I2C_ERR_BUS && !b->in_xfer)
         return e;
     if (!e)
         e = write_bytes(b, w, nw);
-    if (!e)
+    if (!e && r && !rd)
         e = addr_byte(b, addr, 1);       /* in a transfer: repeated START */
     if (!e)
         e = read_bytes(b, r, nr);
     return end(b, e);
+}
+
+int i2c_write(i2c_t *b, unsigned addr, const uint8_t *data, unsigned n) {
+    return xfer(b, addr, 0, data, n, 0, 0);
+}
+
+int i2c_read(i2c_t *b, unsigned addr, uint8_t *data, unsigned n) {
+    return xfer(b, addr, 1, 0, 0, data, n);
+}
+
+int i2c_write_read(i2c_t *b, unsigned addr, const uint8_t *w, unsigned nw, uint8_t *r,
+                   unsigned nr) {
+    return xfer(b, addr, 0, w, nw, r, nr);
 }
