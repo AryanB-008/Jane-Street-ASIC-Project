@@ -96,3 +96,33 @@ def test_port_loopback_c():
     rises = [n for (n, v), (_, pv) in zip(pulse[1:], pulse) if v and not pv]
     falls = [n for (n, v), (_, pv) in zip(pulse[1:], pulse) if pv and not v]
     assert len(rises) == 1 and falls and falls[-1] - rises[0] == 100
+
+
+def test_libc_mem_and_lto_globals():
+    """sw/lib/mem.c under -flto, and non-volatile globals shared with the host (sw/tests/libc.c)."""
+    elf = build("libc")
+    syms = subprocess.run(["riscv-none-elf-nm", elf], capture_output=True, text=True,
+                          check=True).stdout
+    for f in ("memset", "memcpy", "memmove", "memcmp"):
+        assert f" T {f}\n" in syms, f            # really linked and called
+    im, dm, entry = load_elf(elf)
+    m = Machine()
+    m.load_imem(im)
+    m.load_dmem(dm)
+    m.dmem[(symbol(elf, "input") - DMEM_BASE) // 4] = 7   # host-set, not volatile
+    m.start_pc[0] = entry
+    m.enable(1)
+    m.run_until_halted(50_000)
+    assert m.status[0] == HALT_EBREAK
+    s32 = lambda v: (v + 2**31) % 2**32 - 2**31  # noqa: E731
+    res = [word(m, elf, "res", i) for i in range(8)]
+    assert res[0] == 7 and res[1] == 21
+    assert [s32(r) for r in res[2:5]] == [-6, 0, 6]
+    assert res[5] == 0x04030201 and res[7] == 0x600D
+    base = (symbol(elf, "buf") - DMEM_BASE) // 4
+    buf = b"".join(m.dmem[base + i].to_bytes(4, "little") for i in range(4))
+    ref = bytearray(range(16))
+    ref[2:12] = ref[0:10]
+    ref[0:4] = ref[4:8]
+    ref[12:16] = b"\xab" * 4
+    assert buf == bytes(ref)
