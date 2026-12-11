@@ -20,8 +20,16 @@
   "//": "Metronome targets 60 MHz (16.667 ns). Pre-layout STA: met at typ; ~0 slack at the slow corner.",
   "CLOCK_PERIOD": 16.667,
 
+  "//": "Area fix (owner's choice, 2026-12-11; measured with scripts/place-estimate.sh, calibrated",
+  "//": "on CI gds #3): area-oriented synthesis instead of DELAY 4 (~-100k um^2 of buffers), and a",
+  "//": "smaller clock uncertainty + hold margin (TT default 0.25 / 0.1 made ~5,000 flop inputs miss",
+  "//": "hold by ~0.035 ns -> ~100k um^2 of hold buffers). Estimate: 89% -> 66% utilization; 60 MHz",
+  "//": "at typ, ~59.5 MHz at the slow corner.",
+  "SYNTH_STRATEGY": "AREA 2",
+  "CLOCK_UNCERTAINTY_CONSTRAINT": 0.15,
+
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
-  "PL_RESIZER_HOLD_SLACK_MARGIN": 0.1,
+  "PL_RESIZER_HOLD_SLACK_MARGIN": 0.05,
   "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.05,
 
   "//": "RUN_LINTER, LINTER_INCLUDE_PDK_MODELS - Disabling the linter is not recommended!",

@@ -14,7 +14,7 @@ all:
 
 $(foreach n,$(NAMES),$(n)_bmc): %_bmc:
 	-@sby -f $*.sby bmc >/dev/null 2>&1
-$(foreach n,$(NAMES),$(n)_prove): %_prove:
+$(foreach n,$(NAMES),$(n)_prove): %_prove: | %_bmc   # same .sby: run after its bmc (shared sby status files)
 	-@sby -f $*.sby prove >/dev/null 2>&1
 
 rvfi:
