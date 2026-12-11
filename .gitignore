@@ -40,3 +40,6 @@ fpga/out/
 .Xil/
 vivado*.jou
 vivado*.log
+formal/port/
+formal/pinmux/
+formal/port_mutants/

@@ -1,0 +1,39 @@
+# mt_port properties (Plan 2, Task 9): OUT_AT timing, LATE, START_AT, FIFO order/no loss/no
+# duplicate (one symbolic tracked word per FIFO), bit timing and transfer length, RX sampling,
+# WAIT event time and timeout. Run: sby -f formal/port.sby  (or make -C formal;
+# `sby -f port.sby cover` checks the covers)
+[tasks]
+bmc
+prove
+cover
+
+[options]
+bmc: mode bmc
+bmc: depth 24
+prove: mode prove
+prove: depth 6
+cover: mode cover
+cover: depth 20
+
+[engines]
+# Portfolio: the engines run in parallel and the first answer wins.
+bmc: smtbmc bitwuzla
+bmc: smtbmc yices
+prove: abc pdr
+prove: smtbmc bitwuzla
+prove: smtbmc yices
+cover: smtbmc bitwuzla
+cover: smtbmc yices
+
+[script]
+# mt_crc without its own properties (formal/crc.sby proves those)
+read -sv mt_crc.v
+# bmc also checks the absolute-time (multiplying) forms of the counting rules
+bmc: read -formal -D FORMAL -D F_ARITH mt_port.v
+prove: read -formal -D FORMAL mt_port.v
+cover: read -formal -D FORMAL mt_port.v
+prep -top mt_port
+
+[files]
+../src/mt_crc.v
+../src/mt_port.v
