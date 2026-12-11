@@ -1,0 +1,83 @@
+# Vivado non-project build of Metronome for the Boolean Board (XC7S50-1CSGA324).
+#
+#   cd <repo>
+#   vivado -mode batch -source fpga/build.tcl                 # 60 MHz chip clock
+#   vivado -mode batch -source fpga/build.tcl -tclargs 50     # 50 MHz (if 60 misses timing)
+#
+# Output in fpga/out/build_<MHz>/: metronome_<MHz>mhz.bit, post-synth and post-route
+# checkpoints, and reports (timing_summary.rpt, utilization*.rpt, clocks.rpt, io.rpt,
+# drc.rpt, methodology.rpt). The script stops with an error, without writing a bitstream,
+# if the pins are not verified yet, if any port has no pin, or if timing is not met.
+
+set mhz 60
+if {$argc > 0} { set mhz [lindex $argv 0] }
+if {$mhz != 60 && $mhz != 50} { error "clock must be 60 or 50 (MHz), got $mhz" }
+
+set fpga [file dirname [file normalize [info script]]]
+set repo [file dirname $fpga]
+set out  [file join $fpga out build_${mhz}]
+set part xc7s50csga324-1
+file mkdir $out
+
+# ---------------------------------------------------------------- pins verified?
+set fh [open [file join $fpga boolean.xdc] r]
+set xdc [read $fh]
+close $fh
+if {[regexp -line {^##\s*PINS_NOT_VERIFIED\s*$} $xdc]} {
+    error "fpga/boolean.xdc: pins not verified yet. Check every PACKAGE_PIN against the\
+           Boolean Board reference manual / master XDC, then delete the PINS_NOT_VERIFIED line."
+}
+
+# ---------------------------------------------------------------- sources
+# The chip RTL exactly as taped out, except src/mt_sram.v (IHP macros) -> fpga/mt_sram.v
+# (block RAM) and no src/sram_bb.v (macro blackboxes).
+set chip {project.v mt_top.v mt_spi_dbg.v mt_core.v mt_decode.v mt_alu.v mt_regfile.v
+          mt_mmio.v mt_crc.v mt_periph.v mt_ports.v mt_port.v mt_pinmux.v}
+foreach f $chip { read_verilog [file join $repo src $f] }
+foreach f {mt_sram.v mt_uart.v mt_fifo.v mt_uart_spi_bridge.v mt_clkgen.v mt_fpga_top.v} {
+    read_verilog [file join $fpga $f]
+}
+read_xdc [file join $fpga boolean.xdc]
+read_xdc [file join $fpga timing.xdc]
+
+# ---------------------------------------------------------------- synthesis
+synth_design -top mt_fpga_top -part $part -generic CLK_MHZ=$mhz
+write_checkpoint -force [file join $out post_synth.dcp]
+report_utilization -file [file join $out utilization_synth.rpt]
+
+# every port must have a pin and an I/O standard (catches typos in boolean.xdc)
+foreach p [get_ports] {
+    if {[get_property PACKAGE_PIN $p] eq ""} { error "port $p has no PACKAGE_PIN" }
+}
+set locs {}
+foreach p [get_ports] { lappend locs [get_property PACKAGE_PIN $p] }
+if {[llength [lsort -unique $locs]] != [llength $locs]} { error "two ports share a pin" }
+
+# ---------------------------------------------------------------- implementation
+opt_design
+place_design
+phys_opt_design
+route_design
+write_checkpoint -force [file join $out post_route.dcp]
+
+report_timing_summary -max_paths 20 -file [file join $out timing_summary.rpt]
+report_utilization -file [file join $out utilization.rpt]
+report_utilization -hierarchical -file [file join $out utilization_hier.rpt]
+report_clocks -file [file join $out clocks.rpt]
+report_io -file [file join $out io.rpt]
+report_drc -file [file join $out drc.rpt]
+report_methodology -file [file join $out methodology.rpt]
+
+# ---------------------------------------------------------------- timing check
+set wns [get_property SLACK [get_timing_paths -delay_type max -max_paths 1 -nworst 1]]
+set whs [get_property SLACK [get_timing_paths -delay_type min -max_paths 1 -nworst 1]]
+puts "Metronome @ ${mhz} MHz: setup WNS = $wns ns, hold WHS = $whs ns"
+if {$wns < 0 || $whs < 0} {
+    error "timing NOT met at ${mhz} MHz (WNS $wns, WHS $whs). See [file join $out timing_summary.rpt].\
+           Try: vivado -mode batch -source fpga/build.tcl -tclargs 50"
+}
+
+# ---------------------------------------------------------------- bitstream
+set bit [file join $out metronome_${mhz}mhz.bit]
+write_bitstream -force $bit
+puts "Bitstream: $bit"

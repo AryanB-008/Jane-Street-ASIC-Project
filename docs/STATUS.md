@@ -31,6 +31,15 @@ lines, tests pass, then merge):**
 - worktree-agent-a822426bb26536412 — H: coverage (96.7% line) + mcy mutation campaign.
 All other agent branches are merged; their worktrees can be removed (git worktree remove).
 
+**Done 2026-12-11 (session 5):** four-protocols-at-once demo merged (sw/examples/all_four.c,
+test/test_all_four.py: each protocol's pins identical alone vs together; IMEM 3960/4096 B —
+adding memset/memcpy to the runtime would enable -flto, ~700 B saved; GPIO has no set/clear
+aliases, so the demo gives each GPIO register one owner thread). FPGA build for the Boolean
+Board merged (fpga/: wrapper, MMCM 60/50 MHz, block-RAM SRAM, UART->SPI bridge, build.tcl,
+README; tools/mtload FpgaUartBackend; all simulated, ~20% LUTs of XC7S50). OWNER: verify every
+pin in fpga/boolean.xdc against the Boolean Board manual (all marked VERIFY), then run
+fpga/build.tcl in Vivado on the laptop; pip install pyserial pyelftools there.
+
 **Rules decided (in ports.py docstring + Plan 2):** PERIOD/WIDTH must not change during a
 transfer; PERIOD must not change while a timed WAIT is armed. Pads are registered (pins change
 1 cycle after internal time). Candidate port improvements (not done): WAIT "start on event"
