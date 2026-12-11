@@ -19,6 +19,11 @@ core|make -s -C test TB=tb_core TESTS=test_core
 ports|make -s -C test TB=tb_core TESTS=test_core_ports SIM_BUILD=sim_build/rtl_ports
 system|make -s -C test TB=tb TESTS=test_system WAVES=0 SIM_BUILD=sim_build/rtl_system
 models|make -s -C test TB=tb_models TESTS=test_models
+mtload|python -m pytest -q tools/mtload/tests
+fpga_wrapper|make -s -C fpga/sim WAVES=0
+fpga_bridge|make -s -C fpga/sim TB=tb_bridge TESTS=test_bridge WAVES=0
+fpga_sram_eq|make -s -C fpga/sim TB=tb_sram_eq TESTS=test_sram_eq
+fpga_sram|make -s -C fpga/sim TB=tb_sram TESTS=test_sram
 S
 )
 # Coverage-selected seeds (model/gpu_fuzz.py picks the few programs that together cover every
