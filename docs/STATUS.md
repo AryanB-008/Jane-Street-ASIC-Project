@@ -50,6 +50,30 @@ die; two 2048x32 would be ~43%. Smoke C program: 112 B of code.
 
 ## Log
 
+### 2026-12-11 — FPGA wrapper for the Boolean Board (design doc 9, item 13)
+- `fpga/`: `mt_fpga_top.v` (wrapper around the unchanged `tt_um_metronome_protocol_emu`),
+  `mt_clkgen.v` (MMCM 100 -> 60 MHz, 50 MHz option, VCO 900 MHz), `mt_sram.v` (block-RAM
+  drop-in for `src/mt_sram.v`), `mt_uart_spi_bridge.v` + `mt_uart.v` + `mt_fifo.v`
+  (1 Mbaud, frames `[len_hi, len_lo, bytes]`, SCK = clk/8, 50 ms stall timeout), IOBUFs on
+  uio, LEDs, BTN0 reset. `build.tcl` (Vivado non-project: synth/impl/reports/bitstream, stops
+  if timing fails), `program.tcl`, `boolean.xdc` + `timing.xdc`, `README.md` (owner steps,
+  pin map, LEDs), `synth_estimate.sh` (Yosys synth_xilinx).
+- **Pins in `fpga/boolean.xdc` are from memory and unverified** (clock/switches/buttons/LEDs
+  "medium", UART and Pmods "LOW" confidence). build.tcl refuses to run until the owner checks
+  them against the Boolean Board master XDC and deletes the `PINS_NOT_VERIFIED` line.
+- `tools/mtload` `FpgaUartBackend` implemented (pyserial imported only when a port is
+  opened); `tools/mtload/tests` (9 pytest tests, fake serial port).
+- Tests (all in run-tests.sh): `fpga_wrapper` (5: chip ID, blink 600-cycle edges on Pmod
+  JA1, smoke, pins/tristates with new `sw/tests/fpga_pins.c`, reset button; everything
+  loaded through the simulated 1 Mbaud UART with the real FpgaUartBackend code),
+  `fpga_bridge` (5: SPI timing rules, random frames, zero-length, back-to-back, stall
+  recovery, framing error), `fpga_sram_eq` (BRAM vs IHP macro model, 20k random cycles),
+  `fpga_sram` (chip's own SRAM tests on the BRAM version). Hand mutations 3/3 caught
+  (SCK high phase too short, write-first BRAM, inverted IOBUF enable).
+- Yosys estimate at 60 MHz: ~6,400 LUTs (20% of XC7S50), ~2,650 FFs (4%), 2 RAMB36, 0 DSP.
+- Next (owner, on the laptop): verify pins, `vivado -mode batch -source fpga/build.tcl`,
+  check WNS (fallback `-tclargs 50`), program, `pip install pyserial`, load blink.
+
 ### 2026-12-08 — session 2
 - Owner approved the design doc and Plan 1; chose native execution; asked for GPU offload where possible (see above).
 - Owner said CPU/RAM are free this session: setup-tools.sh now runs its installs in parallel and resumes downloads; scripts/run-tests.sh runs all suites in parallel.

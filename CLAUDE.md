@@ -63,6 +63,9 @@ scripts/run-tests.sh           # every test suite, in parallel (NICE=1 when the 
 python -m pytest model/tests   # golden-model (ISS) + C runtime tests only
 make -C test TB=tb_sram TESTS=test_sram   # one cocotb bench (default TB=tb TESTS=test)
 make -C sw build/<name>.elf    # build a C program from sw/tests or sw/examples
+make -C fpga/sim                # FPGA wrapper sim (other benches: see fpga/README.md)
+fpga/synth_estimate.sh         # Yosys resource estimate for the Boolean Board
+# Vivado (owner's laptop only): vivado -mode batch -source fpga/build.tcl [-tclargs 50]
 ```
 (Extend this list as new flows are added.)
 
