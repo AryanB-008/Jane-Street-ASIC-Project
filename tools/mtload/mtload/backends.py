@@ -60,12 +60,67 @@ class SimBackend:
 
 
 class FpgaUartBackend:
-    """Boolean Board through the FPGA wrapper's UART->SPI bridge (implemented in Plan 3).
+    """Boolean Board through the FPGA wrapper's UART->SPI bridge (fpga/mt_uart_spi_bridge.v).
     Framing: host sends [len_hi, len_lo, tx bytes...]; the bridge asserts CS_n for the frame
-    and returns exactly len received bytes."""
+    and returns exactly len received bytes.
 
-    def __init__(self, port, baud=1_000_000):
-        raise NotImplementedError("FPGA bridge arrives with the FPGA wrapper (Plan 3)")
+    `port`: serial device (Linux: the FTDI's second channel, usually /dev/ttyUSB1; Windows:
+    COMn). `ser`: any object with pyserial's write()/read()/timeout instead of opening a port
+    (tests). pyserial is imported only when a port is opened, so code and tests that never
+    open one do not need it.
+
+    On open the backend waits `settle` seconds (longer than the bridge's 50 ms stall timeout)
+    and discards anything pending, so a frame left half-sent by an earlier, killed session is
+    flushed by the bridge before the first new header arrives."""
+
+    MAX_LEN = 0xFFFF
+
+    def __init__(self, port=None, baud=1_000_000, ser=None, settle=0.1):
+        self.baud = baud
+        if ser is None:
+            if port is None:
+                raise ValueError("FpgaUartBackend needs a serial port (or ser=)")
+            try:
+                import serial
+            except ImportError as e:
+                raise ImportError("FpgaUartBackend needs pyserial: pip install pyserial") from e
+            import time
+            ser = serial.Serial(port, baud, timeout=1.0)
+            time.sleep(settle)
+            ser.reset_input_buffer()
+        self.ser = ser
+
+    @classmethod
+    def frame(cls, tx: bytes) -> bytes:
+        """The bytes sent over the UART for one SPI frame."""
+        if len(tx) > cls.MAX_LEN:
+            raise ValueError(f"frame of {len(tx)} bytes > {cls.MAX_LEN} (CS_n must span it)")
+        return bytes([len(tx) >> 8, len(tx) & 0xFF]) + bytes(tx)
+
+    async def _exchange(self, data: bytes, n: int) -> bytes:
+        """Send `data`, return the `n` reply bytes (fewer only on timeout). Blocking: the
+        bridge answers within one UART byte time, so this never stalls an event loop long."""
+        self.ser.timeout = 0.5 + 20.0 * len(data) / self.baud    # 2x the wire time + margin
+        self.ser.write(data)
+        return bytes(self.ser.read(n))
+
+    async def idle(self):
+        pass
+
+    async def transfer(self, tx: bytes, abort_after_bits=None) -> bytes:
+        if abort_after_bits is not None:
+            raise NotImplementedError("the UART bridge always sends whole frames")
+        tx = bytes(tx)
+        if not tx:
+            return b""
+        rx = await self._exchange(self.frame(tx), len(tx))
+        if len(rx) != len(tx):
+            raise IOError(f"UART bridge returned {len(rx)} of {len(tx)} bytes "
+                          "(board not configured, wrong port/baud, or chip in reset?)")
+        return rx
+
+    def close(self):
+        self.ser.close()
 
 
 class Rp2350Backend:

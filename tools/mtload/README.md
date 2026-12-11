@@ -12,3 +12,7 @@ with CS_n held low):
 - `FpgaUartBackend` — Boolean Board through a UART→SPI bridge (Plan 3; framing documented
   in the class).
 - `Rp2350Backend` — Tiny Tapeout demo board (Plan 3).
+
+`FpgaUartBackend(port)` is implemented (fpga/README.md has the board steps; needs pyserial):
+`python -m mtload --backend fpga-uart --port /dev/ttyUSB1 prog.elf` (with `PYTHONPATH=tools/mtload`).
+Tests: `python -m pytest tools/mtload/tests`.
