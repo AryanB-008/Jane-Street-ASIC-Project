@@ -1,0 +1,23 @@
+{
+ "blackbox_models": [
+  "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib",
+  "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/lib/sg13cmos5l_io_typ_1p2V_3p3V_25C.lib",
+  "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_typ_1p20V_25C.lib"
+ ],
+ "libs_synth": [
+  "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib",
+  "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/lib/sg13cmos5l_io_typ_1p2V_3p3V_25C.lib"
+ ],
+ "all_libs": [
+  "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib",
+  "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/lib/sg13cmos5l_io_typ_1p2V_3p3V_25C.lib",
+  "@PDK_ROOT@/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_typ_1p20V_25C.lib"
+ ],
+ "excluded_cell_patterns": [
+  "sg13cmos5l_lgcp_1",
+  "sg13cmos5l_slgcp_1",
+  "sg13cmos5l_dfrbp_2",
+  "sg13cmos5l_sdfbbp_1",
+  "sg13cmos5l_sighold"
+ ]
+}

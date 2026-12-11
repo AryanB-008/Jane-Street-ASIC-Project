@@ -1,0 +1,302 @@
+DESIGN tt_um_metronome_protocol_emu ;
+TRACKS X 420 DO 4104 STEP 420 LAYER Metal1 ;
+TRACKS Y 420 DO 1691 STEP 420 LAYER Metal1 ;
+TRACKS X 480 DO 3591 STEP 480 LAYER Metal2 ;
+TRACKS Y 480 DO 1480 STEP 480 LAYER Metal2 ;
+TRACKS X 420 DO 4104 STEP 420 LAYER Metal3 ;
+TRACKS Y 420 DO 1691 STEP 420 LAYER Metal3 ;
+TRACKS X 480 DO 3591 STEP 480 LAYER Metal4 ;
+TRACKS Y 480 DO 1480 STEP 480 LAYER Metal4 ;
+TRACKS X 1640 DO 756 STEP 2280 LAYER TopMetal1 ;
+TRACKS Y 1640 DO 311 STEP 2280 LAYER TopMetal1 ;
+PINS 45 ;
+    - VGND + NET VGND + SPECIAL + DIRECTION INOUT + USE GROUND
+      + PORT
+        + LAYER Metal4 ( -1050 -351760 ) ( 1050 351760 )
+        + LAYER Metal4 ( -46010 -351760 ) ( -43910 351760 )
+        + LAYER Metal4 ( -90970 -351760 ) ( -88870 351760 )
+        + LAYER Metal4 ( -135930 -351760 ) ( -133830 351760 )
+        + LAYER Metal4 ( -180890 -351760 ) ( -178790 351760 )
+        + LAYER Metal4 ( -225850 -351760 ) ( -223750 351760 )
+        + LAYER Metal4 ( -270810 -351760 ) ( -268710 351760 )
+        + LAYER Metal4 ( -315770 -351760 ) ( -313670 351760 )
+        + LAYER Metal4 ( -360730 -351760 ) ( -358630 351760 )
+        + LAYER Metal4 ( -405690 -351760 ) ( -403590 351760 )
+        + LAYER Metal4 ( -450650 -351760 ) ( -448550 351760 )
+        + LAYER Metal4 ( -495610 -351760 ) ( -493510 351760 )
+        + LAYER Metal4 ( -540570 -351760 ) ( -538470 351760 )
+        + LAYER Metal4 ( -585530 -351760 ) ( -583430 351760 )
+        + LAYER Metal4 ( -630490 -351760 ) ( -628390 351760 )
+        + LAYER Metal4 ( -675450 -351760 ) ( -673350 351760 )
+        + LAYER Metal4 ( -720410 -351760 ) ( -718310 351760 )
+        + LAYER Metal4 ( -765370 -351760 ) ( -763270 351760 )
+        + LAYER Metal4 ( -810330 -351760 ) ( -808230 351760 )
+        + LAYER Metal4 ( -854980 -351540 ) ( -852170 351540 )
+        + LAYER Metal4 ( -877460 -351540 ) ( -874650 351540 )
+        + LAYER Metal4 ( -899940 -351540 ) ( -897130 351540 )
+        + LAYER Metal4 ( -922420 -351540 ) ( -919610 351540 )
+        + LAYER Metal4 ( -944900 -351540 ) ( -942090 351540 )
+        + LAYER Metal4 ( -967380 -351540 ) ( -964570 351540 )
+        + LAYER Metal4 ( -989860 -351540 ) ( -987050 351540 )
+        + LAYER Metal4 ( -1033050 -351540 ) ( -1030240 351540 )
+        + LAYER Metal4 ( -1048500 -351540 ) ( -1045690 351540 )
+        + LAYER Metal4 ( -1080450 -351540 ) ( -1077640 351540 )
+        + LAYER Metal4 ( -1102930 -351540 ) ( -1100120 351540 )
+        + LAYER Metal4 ( -1125410 -351540 ) ( -1122600 351540 )
+        + LAYER Metal4 ( -1147890 -351540 ) ( -1145080 351540 )
+        + LAYER Metal4 ( -1170370 -351540 ) ( -1167560 351540 )
+        + LAYER Metal4 ( -1192850 -351540 ) ( -1190040 351540 )
+        + LAYER Metal4 ( -1215330 -351540 ) ( -1212520 351540 )
+        + LAYER Metal4 ( -1237810 -351540 ) ( -1235000 351540 )
+        + LAYER Metal4 ( -1270860 -351540 ) ( -1268050 351540 )
+        + LAYER Metal4 ( -1282100 -351540 ) ( -1279290 351540 )
+        + LAYER Metal4 ( -1304580 -351540 ) ( -1301770 351540 )
+        + LAYER Metal4 ( -1327060 -351540 ) ( -1324250 351540 )
+        + LAYER Metal4 ( -1349540 -351540 ) ( -1346730 351540 )
+        + LAYER Metal4 ( -1372020 -351540 ) ( -1369210 351540 )
+        + LAYER Metal4 ( -1394500 -351540 ) ( -1391690 351540 )
+        + LAYER Metal4 ( -1416980 -351540 ) ( -1414170 351540 )
+        + LAYER Metal4 ( -1439460 -351540 ) ( -1436650 351540 )
+        + LAYER Metal4 ( -1449870 -351540 ) ( -1447060 351540 )
+        + LAYER Metal4 ( -1485920 -351540 ) ( -1483110 351540 )
+        + LAYER Metal4 ( -1507570 -351540 ) ( -1504760 351540 )
+        + LAYER Metal4 ( -1530050 -351540 ) ( -1527240 351540 )
+        + LAYER Metal4 ( -1552530 -351540 ) ( -1549720 351540 )
+        + LAYER Metal4 ( -1575010 -351540 ) ( -1572200 351540 )
+        + LAYER Metal4 ( -1597490 -351540 ) ( -1594680 351540 )
+        + LAYER Metal4 ( -1619970 -351540 ) ( -1617160 351540 )
+        + LAYER Metal4 ( -1642450 -351540 ) ( -1639640 351540 )
+        + LAYER Metal4 ( -1664930 -351540 ) ( -1662120 351540 )
+        + FIXED ( 1678170 355320 ) N ;
+    - VPWR + NET VPWR + SPECIAL + DIRECTION INOUT + USE POWER
+      + PORT
+        + LAYER Metal4 ( -1050 -351760 ) ( 1050 351760 )
+        + LAYER Metal4 ( -46010 -351760 ) ( -43910 351760 )
+        + LAYER Metal4 ( -90970 -351760 ) ( -88870 351760 )
+        + LAYER Metal4 ( -135930 -351760 ) ( -133830 351760 )
+        + LAYER Metal4 ( -180890 -351760 ) ( -178790 351760 )
+        + LAYER Metal4 ( -225850 -351760 ) ( -223750 351760 )
+        + LAYER Metal4 ( -270810 -351760 ) ( -268710 351760 )
+        + LAYER Metal4 ( -315770 -351760 ) ( -313670 351760 )
+        + LAYER Metal4 ( -360730 -351760 ) ( -358630 351760 )
+        + LAYER Metal4 ( -405690 -351760 ) ( -403590 351760 )
+        + LAYER Metal4 ( -450650 -351760 ) ( -448550 351760 )
+        + LAYER Metal4 ( -495610 -351760 ) ( -493510 351760 )
+        + LAYER Metal4 ( -540570 -351760 ) ( -538470 351760 )
+        + LAYER Metal4 ( -585530 -351760 ) ( -583430 351760 )
+        + LAYER Metal4 ( -630490 -351760 ) ( -628390 351760 )
+        + LAYER Metal4 ( -675450 -351760 ) ( -673350 351760 )
+        + LAYER Metal4 ( -720410 -351760 ) ( -718310 351760 )
+        + LAYER Metal4 ( -765370 -351760 ) ( -763270 351760 )
+        + LAYER Metal4 ( -810330 -351760 ) ( -808230 351760 )
+        + LAYER Metal4 ( -855290 -351760 ) ( -853190 351760 )
+        + LAYER Metal4 ( -899940 -351540 ) ( -897130 351540 )
+        + LAYER Metal4 ( -922420 -351540 ) ( -919610 351540 )
+        + LAYER Metal4 ( -944900 -351540 ) ( -942090 351540 )
+        + LAYER Metal4 ( -967380 -351540 ) ( -964570 351540 )
+        + LAYER Metal4 ( -989860 -351540 ) ( -987050 351540 )
+        + LAYER Metal4 ( -1012340 -351540 ) ( -1009530 351540 )
+        + LAYER Metal4 ( -1034820 -351540 ) ( -1032010 351540 )
+        + LAYER Metal4 ( -1067240 -351540 ) ( -1064430 351540 )
+        + LAYER Metal4 ( -1082690 -351540 ) ( -1079880 351540 )
+        + LAYER Metal4 ( -1125410 -351540 ) ( -1122600 351540 )
+        + LAYER Metal4 ( -1147890 -351540 ) ( -1145080 351540 )
+        + LAYER Metal4 ( -1170370 -351540 ) ( -1167560 351540 )
+        + LAYER Metal4 ( -1192850 -351540 ) ( -1190040 351540 )
+        + LAYER Metal4 ( -1215330 -351540 ) ( -1212520 351540 )
+        + LAYER Metal4 ( -1237810 -351540 ) ( -1235000 351540 )
+        + LAYER Metal4 ( -1260290 -351540 ) ( -1257480 351540 )
+        + LAYER Metal4 ( -1282770 -351540 ) ( -1279960 351540 )
+        + LAYER Metal4 ( -1304580 -351540 ) ( -1301770 351540 )
+        + LAYER Metal4 ( -1327060 -351540 ) ( -1324250 351540 )
+        + LAYER Metal4 ( -1349540 -351540 ) ( -1346730 351540 )
+        + LAYER Metal4 ( -1372020 -351540 ) ( -1369210 351540 )
+        + LAYER Metal4 ( -1394500 -351540 ) ( -1391690 351540 )
+        + LAYER Metal4 ( -1416980 -351540 ) ( -1414170 351540 )
+        + LAYER Metal4 ( -1439460 -351540 ) ( -1436650 351540 )
+        + LAYER Metal4 ( -1461940 -351540 ) ( -1459130 351540 )
+        + LAYER Metal4 ( -1473180 -351540 ) ( -1470370 351540 )
+        + LAYER Metal4 ( -1494360 -351540 ) ( -1491550 351540 )
+        + LAYER Metal4 ( -1520110 -351540 ) ( -1517300 351540 )
+        + LAYER Metal4 ( -1552530 -351540 ) ( -1549720 351540 )
+        + LAYER Metal4 ( -1575010 -351540 ) ( -1572200 351540 )
+        + LAYER Metal4 ( -1597490 -351540 ) ( -1594680 351540 )
+        + LAYER Metal4 ( -1619970 -351540 ) ( -1617160 351540 )
+        + LAYER Metal4 ( -1642450 -351540 ) ( -1639640 351540 )
+        + LAYER Metal4 ( -1664930 -351540 ) ( -1662120 351540 )
+        + LAYER Metal4 ( -1687410 -351540 ) ( -1684600 351540 )
+        + LAYER Metal4 ( -1709890 -351540 ) ( -1707080 351540 )
+        + FIXED ( 1717510 355320 ) N ;
+    - clk + NET clk + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 187200 710140 ) N ;
+    - ena + NET ena + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 191040 710140 ) N ;
+    - rst_n + NET rst_n + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 183360 710140 ) N ;
+    - ui_in[0] + NET ui_in[0] + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 179520 710140 ) N ;
+    - ui_in[1] + NET ui_in[1] + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 175680 710140 ) N ;
+    - ui_in[2] + NET ui_in[2] + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 171840 710140 ) N ;
+    - ui_in[3] + NET ui_in[3] + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 168000 710140 ) N ;
+    - ui_in[4] + NET ui_in[4] + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 164160 710140 ) N ;
+    - ui_in[5] + NET ui_in[5] + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 160320 710140 ) N ;
+    - ui_in[6] + NET ui_in[6] + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 156480 710140 ) N ;
+    - ui_in[7] + NET ui_in[7] + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 152640 710140 ) N ;
+    - uio_in[0] + NET uio_in[0] + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 148800 710140 ) N ;
+    - uio_in[1] + NET uio_in[1] + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 144960 710140 ) N ;
+    - uio_in[2] + NET uio_in[2] + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 141120 710140 ) N ;
+    - uio_in[3] + NET uio_in[3] + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 137280 710140 ) N ;
+    - uio_in[4] + NET uio_in[4] + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 133440 710140 ) N ;
+    - uio_in[5] + NET uio_in[5] + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 129600 710140 ) N ;
+    - uio_in[6] + NET uio_in[6] + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 125760 710140 ) N ;
+    - uio_in[7] + NET uio_in[7] + DIRECTION INPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 121920 710140 ) N ;
+    - uio_oe[0] + NET uio_oe[0] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 56640 710140 ) N ;
+    - uio_oe[1] + NET uio_oe[1] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 52800 710140 ) N ;
+    - uio_oe[2] + NET uio_oe[2] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 48960 710140 ) N ;
+    - uio_oe[3] + NET uio_oe[3] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 45120 710140 ) N ;
+    - uio_oe[4] + NET uio_oe[4] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 41280 710140 ) N ;
+    - uio_oe[5] + NET uio_oe[5] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 37440 710140 ) N ;
+    - uio_oe[6] + NET uio_oe[6] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 33600 710140 ) N ;
+    - uio_oe[7] + NET uio_oe[7] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 29760 710140 ) N ;
+    - uio_out[0] + NET uio_out[0] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 87360 710140 ) N ;
+    - uio_out[1] + NET uio_out[1] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 83520 710140 ) N ;
+    - uio_out[2] + NET uio_out[2] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 79680 710140 ) N ;
+    - uio_out[3] + NET uio_out[3] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 75840 710140 ) N ;
+    - uio_out[4] + NET uio_out[4] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 72000 710140 ) N ;
+    - uio_out[5] + NET uio_out[5] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 68160 710140 ) N ;
+    - uio_out[6] + NET uio_out[6] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 64320 710140 ) N ;
+    - uio_out[7] + NET uio_out[7] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 60480 710140 ) N ;
+    - uo_out[0] + NET uo_out[0] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 118080 710140 ) N ;
+    - uo_out[1] + NET uo_out[1] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 114240 710140 ) N ;
+    - uo_out[2] + NET uo_out[2] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 110400 710140 ) N ;
+    - uo_out[3] + NET uo_out[3] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 106560 710140 ) N ;
+    - uo_out[4] + NET uo_out[4] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 102720 710140 ) N ;
+    - uo_out[5] + NET uo_out[5] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 98880 710140 ) N ;
+    - uo_out[6] + NET uo_out[6] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 95040 710140 ) N ;
+    - uo_out[7] + NET uo_out[7] + DIRECTION OUTPUT + USE SIGNAL
+      + PORT
+        + LAYER Metal4 ( -150 -500 ) ( 150 500 )
+        + PLACED ( 91200 710140 ) N ;
+END PINS
