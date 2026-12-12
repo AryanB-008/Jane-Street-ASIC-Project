@@ -3,6 +3,28 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Session 5-6 update (2026-12-12) — READ THIS FIRST, then the session 4 block below
+
+- **Area fix (owner's choice)** in src/config.json: SYNTH_STRATEGY "AREA 2", clock uncertainty
+  0.15, hold margin 0.05. Local estimate 66.4% (was 90.9%). Pushed to GitHub (bc69a42, owner
+  approved). CI: test + docs passed; **gds #4 was cancelled at GitHub's 6-hour limit in
+  "Build GDS"** (earlier builds took ~40 min). Investigating with a local run
+  (scripts/harden-local.sh -> runs/harden.log) to find the slow step. Next push needs permission.
+- **Merged this session:** four-protocols demo (Task 8), port/pinmux formal (Task 9, 11/11
+  injected bugs caught; formal Makefile runs _prove after _bmc), Boolean Board FPGA build
+  (fpga/, pins all VERIFY — owner checks against the board manual), K's estimator
+  (scripts/place-estimate.sh, scripts/pe/), write-up draft docs/writeup/WRITEUP.md + datasheet
+  docs/info.md, LTO + mem.c (all_four 3372 B of 4096), demo-board loader (tools/mtload/rp2350,
+  VERIFY list in tools/mtload/README.md).
+- **Plan 3 approved** (docs/superpowers/plans/2026-12-11-plan3-stretch-and-finish.md).
+- **Agents in progress (worktrees .claude/worktrees/agent-*):** P port upgrades (Plan 3 T1),
+  Q sniffer mode (T2), H coverage+mutation, R1 WS2812+1-Wire, R2 JTAG+SWD, S gate-level flow,
+  U riscv-arch-test (owner approved cloning riscv-non-isa/riscv-arch-test into tools/).
+  Merge each after: no attribution lines, regression passes, area re-measured for RTL changes
+  (P and Q both touch mt_port.v: merge one at a time).
+- **Owner to-do:** team names (write-up + info.yaml); confirm WRITEUP.md section 9 (AI use);
+  verify fpga/boolean.xdc pins; later demo board VERIFY list.
+
 ## Current state (2026-12-11, end of session 4) — READ THIS FIRST
 
 **Start of next session:** ask the owner for (1) permission to push main (many commits ahead;
