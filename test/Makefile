@@ -9,6 +9,9 @@
 #   make TB=tb TESTS=test_protocols WAVES=0 SIM_BUILD=sim_build/rtl_proto [COCOTB_TEST_FILTER=test_spi]
 # Four protocols at once (sw/examples/all_four.c), incl. each one alone vs together:
 #   make TB=tb TESTS=test_all_four WAVES=0 SIM_BUILD=sim_build/rtl_all_four
+# WS2812 LED chain and 1-Wire (DS18B20 model) C drivers on the full chip, with sigrok:
+#   make TB=tb TESTS=test_ws2812 WAVES=0 SIM_BUILD=sim_build/rtl_ws2812
+#   make TB=tb TESTS=test_onewire WAVES=0 SIM_BUILD=sim_build/rtl_onewire
 # JTAG and SWD hosts (sw/examples/jtag_idcode.c, swd_mem.c) vs TAP-chain / SWD-target models:
 #   make TB=tb TESTS=test_jtag_swd WAVES=0 SIM_BUILD=sim_build/rtl_jtag_swd [COCOTB_TEST_FILTER=test_swd]
 # Edge capture: the chip records its own UART line (sw/examples/sniff.c):
@@ -42,16 +45,26 @@ ifeq ($(WAVES),0)
 COMPILE_ARGS    += -DNO_WAVES
 endif
 
+# Verilator (make SIM=verilator ...): 2-state, cycle-based, several times faster on long
+# benches. No delays are simulated (--no-timing; cocotb makes the clock and drives every input),
+# test/verilator.vlt waives the warnings this gives in simulation-only files. Waves: VCD/FST
+# come from cocotb's VERILATOR_TRACE=1 (dump.vcd), so the benches' $dumpfile is skipped. Builds
+# go to their own directories (vl_* instead of rtl_*), so both simulators' builds coexist.
+ifeq ($(SIM),verilator)
+COMPILE_ARGS    += --no-timing -DNO_WAVES $(CURDIR)/verilator.vlt
+VL_PREFIX = vl_
+endif
+
 ifneq ($(GATES),yes)
 
 # RTL simulation:
-SIM_BUILD				= sim_build/rtl_$(TB)
+SIM_BUILD				= sim_build/$(or $(VL_PREFIX),rtl_)$(TB)
 VERILOG_SOURCES += $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES))
 
 else
 
 # Gate level simulation:
-SIM_BUILD				= sim_build/gl_$(TB)
+SIM_BUILD				= sim_build/$(VL_PREFIX)gl_$(TB)
 COMPILE_ARGS    += -DGL_TEST
 # Cell models for the PDK in $(PDK) (ihp-sg13cmos5l or ihp-sg13g2), e.g. sg13cmos5l_stdcell.v
 PDK ?= ihp-sg13cmos5l

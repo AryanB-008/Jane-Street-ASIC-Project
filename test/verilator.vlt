@@ -1,0 +1,8 @@
+// Lint waivers for the cocotb benches under SIM=verilator (see test/Makefile). The IHP SRAM
+// models check A_DLY after a "#0" at time 0; --no-timing drops the delay, which is harmless
+// here (A_DLY is a constant 1). No delays are needed: cocotb makes the clock and drives inputs.
+`verilator_config
+lint_off -rule STMTDLY -file "*sram_model/*"
+// fpga/mt_uart.v loads its counter from integer parameter expressions (DIV / 2 - 1); with the
+// short bench divider (tb_bridge) the counter is 4 bits wide and the truncation is intended.
+lint_off -rule WIDTHTRUNC -file "*fpga/mt_uart.v"

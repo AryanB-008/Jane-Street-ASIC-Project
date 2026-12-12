@@ -34,6 +34,11 @@ module mt_mmio #(
                       A_GPIO_OUT      = 14'h040,   // 0x2000_0100
                       A_GPIO_OE       = 14'h041,   // 0x2000_0104
                       A_GPIO_IN       = 14'h042,   // 0x2000_0108
+                      // write-1-to-set / write-1-to-clear aliases (write-only, read 0)
+                      A_GPIO_OUT_SET  = 14'h044,   // 0x2000_0110
+                      A_GPIO_OUT_CLR  = 14'h045,   // 0x2000_0114
+                      A_GPIO_OE_SET   = 14'h046,   // 0x2000_0118
+                      A_GPIO_OE_CLR   = 14'h047,   // 0x2000_011C
                       A_NOW           = 14'h080,   // 0x2000_0200
                       A_WAIT_UNTIL    = 14'h081;   // 0x2000_0204
 
@@ -86,6 +91,11 @@ module mt_mmio #(
             if (wr) begin
                 if (wa == A_GPIO_OUT) gpio_out <= gpo_new[19:0];
                 if (wa == A_GPIO_OE)  gpio_oe  <= oe_new[7:0];
+                // unwritten bytes of wv are 0: they change nothing
+                if (wa == A_GPIO_OUT_SET) gpio_out <= gpio_out | wv[19:0];
+                if (wa == A_GPIO_OUT_CLR) gpio_out <= gpio_out & ~wv[19:0];
+                if (wa == A_GPIO_OE_SET)  gpio_oe  <= gpio_oe | wv[7:0];
+                if (wa == A_GPIO_OE_CLR)  gpio_oe  <= gpio_oe & ~wv[7:0];
                 if (sel_spc)          spc[wa[1:0]] <= spc_new[IAW+1:2];
             end
         end
@@ -124,9 +134,22 @@ module mt_mmio #(
     always @(posedge clk) if (f_past && rst_n && $past(rst_n)) begin
         assert (now == $past(now) + 32'd1);
         if (gpio_out != $past(gpio_out))
-            assert ($past(valid && we && addr[15:2] == A_GPIO_OUT));
+            assert ($past(valid && we && (addr[15:2] == A_GPIO_OUT ||
+                                          addr[15:2] == A_GPIO_OUT_SET ||
+                                          addr[15:2] == A_GPIO_OUT_CLR)));
         if (gpio_oe != $past(gpio_oe))
-            assert ($past(valid && we && addr[15:2] == A_GPIO_OE));
+            assert ($past(valid && we && (addr[15:2] == A_GPIO_OE ||
+                                          addr[15:2] == A_GPIO_OE_SET ||
+                                          addr[15:2] == A_GPIO_OE_CLR)));
+        // set/clear aliases: exactly the written 1 bits change, to 1 (set) or 0 (clear)
+        if ($past(valid && we && addr[15:2] == A_GPIO_OUT_SET))
+            assert (gpio_out == ($past(gpio_out) | $past(wv[19:0])));
+        if ($past(valid && we && addr[15:2] == A_GPIO_OUT_CLR))
+            assert (gpio_out == ($past(gpio_out) & ~$past(wv[19:0])));
+        if ($past(valid && we && addr[15:2] == A_GPIO_OE_SET))
+            assert (gpio_oe == ($past(gpio_oe) | $past(wv[7:0])));
+        if ($past(valid && we && addr[15:2] == A_GPIO_OE_CLR))
+            assert (gpio_oe == ($past(gpio_oe) & ~$past(wv[7:0])));
     end
 `endif
 endmodule

@@ -17,6 +17,77 @@ step, so a fresh session (possibly on another account) can continue.
   next frame's start edge), dmx512 (new BREAK only after 512 slots: per-packet slices),
   ir_nec (no extended addresses).
 
+## Session 8 end (2026-12-13, night) — READ THIS FIRST
+
+- Blocker unchanged: routing congestion. Resume agent V FIRST (worktree
+  agent-ae5b5a009941f0da6): it must merge main (now incl. port upgrades) and recommend a variant
+  measured on it; then CI chip build with owner permission.
+- Merged this session: WS2812 + 1-Wire (57f8587), Plan 3 Task 1 port upgrades (9c81544:
+  start-on-event WAIT, STATUS[10], GPIO set/clear at 0x2000_0110..011C, OUT_AT wrap fix; UART
+  RX back-to-back down to P=22; +8,965 um^2 synth, estimate 68.4%). Regression after that merge
+  was stopped at 9 suites, all PASS: re-run the full regression first thing.
+- Agents with WIP to resume: V routing; H mutation round 2 + coverage (new illegal/thread/pin/
+  debug tests pass); S gate-level + EQY; X PS/2 (12.5k passes), NEC (done=0 was a harness bug:
+  debug port reads DMEM only when threads are halted), DMX512 — at stop (9dcb5e9): PS/2 all 3
+  PASS, DMX512 PASS, NEC ÷16 loopback PASS; NEC remote-to-chip needs one re-run after a sigrok
+  tolerance fix; NEC real-time FAILS (thread 0 still running at 8.1 M cycles; debug per X's
+  next steps); Y Verilator
+  for all cocotb benches (speed-up, second simulator); Z Plan 3 Task 3 target roles (external
+  clock; RTL not to be merged before V's routing budget is known).
+- S at stop (1811633): gate-level on the pre-merge netlist: tt_top, system 12/12, uart_rx,
+  uart_hello 8/8, i2c_400k, i2c_sim 2/2 PASS; others partial (stopped, not failed). EQY runs to
+  completion: 869/920 proved, 51 unproven (believed naming/cut-point mismatches: start_pc,
+  sh_tx, spi_miso, SRAM enables) — not yet a pass. Next: re-synth on current main, re-run.
+- Merged Verilator support (14244cc): SIM=icarus|verilator|both in scripts/run-tests.sh
+  (default icarus; owner decides). All 32 suites pass on Verilator (370 s total, 2 jobs);
+  full-chip suites 3-6x faster. Verilator has no X/Z, so Icarus stays the reference for X checks.
+- V at stop (f0d03dc, table in scripts/pe/route-sweep-results.md on its branch): local router
+  calibrated vs CI (M3 92.0% vs 90.2%). Best keep-all-features candidate: LATCH register file
+  (MT_RF_LATCH) + auto clock gating (SYNTH_CLOCKGATE_MIN_WIDTH 8): M3 77.5%, overflow 1,455
+  (from 6,228); synth 541k -> 434k um^2. KEY NEW FINDING: CI's stuck detailed-routing violations
+  are on METAL4 (5,434 shorts), not M3 — suspects: SRAM macro areas + extra power stripes; not yet
+  located. Open: lgcp_1 clock-gate cell is on the PDK dont-use list (check why); measure on
+  current main incl. start-on-event adders; detailed-route check. 2P SRAM power-stripe pairing
+  bug fixed (989e426), may explain gds #1 PSM-0069 (unproven).
+- Owner: Vivado will be installed on THIS machine (owner, 2026-12-13; under the home folder,
+  Spartan-7 only). Then: run fpga/build.tcl for real timing/utilization (60 and 50 MHz) and
+  verify fpga/boolean.xdc pins against the official Boolean Board XDC (download needs owner OK).
+  FPGA board and logic analyzer arrive later.
+## Verilator for the cocotb benches (2026-12-12, late; WIP)
+
+- Every cocotb bench (test/ and fpga/sim) builds and passes under `SIM=verilator`
+  (`--no-timing`, `-DNO_WAVES`, waivers in `test/verilator.vlt`, builds in `sim_build/vl_*`).
+  `SIM=verilator|both scripts/run-tests.sh` (default stays icarus). Full suite on Verilator,
+  JOBS=2: all 32 suites pass, same test counts, 370 s wall.
+- Bench fixes: `test/models/pins.py` remembers a 'z' a model wrote (2-state sim), and
+  `test_models.py` no longer changes SCK with MOSI/CS# in one time step (Icarus and Verilator
+  order same-step writes differently). Both pass on both simulators.
+- Speed-up so far (wall s, JOBS=2, machine shared): system 17 -> 6, proto_spi 73 -> 21,
+  proto_uart_echo 139 -> 28, proto_uart_hello 38 -> 11, proto_uart_tx 104 -> 17,
+  proto_uart_rx 18 -> 5, i2c_sim 49 -> 14, i2c_400k 29 -> 10. Short unit benches ~1x.
+- Next: finish the Icarus reference run (`SIM=icarus scripts/run-tests.sh 2`) for the rest
+  of the table (i2c_100k, all_four, jtag, swd, sniff, fpga_*, random_*), then
+  `SIM=both scripts/run-tests.sh` once; owner decides whether Verilator becomes the default.
+
+## Session 7 end (2026-12-12, evening) — READ THIS FIRST
+
+- Same blocker: routing congestion (see the session 6 block). Agent V (worktree
+  agent-ae5b5a009941f0da6) has a routing estimator + latch register file option (WIP); resume it
+  FIRST. Its preliminary synth numbers: latch regfile -87k um^2; latch + FIFO 2 + 3 ports -186k.
+  Then: CI chip build of its recommendation (push only with owner permission).
+- Merged this session: write-up + datasheet update (78d7ab9: JTAG/SWD, sniffer, arch tests,
+  verification numbers, routing story, port limitations; TODO list in the write-up appendix).
+- Agents with WIP branches to resume (SendMessage by agent id, or re-launch with the branch):
+  V routing fix; P port upgrades (Plan 3 T1); H mutation/coverage + new gap tests; R1 1-Wire
+  re-run then merge WS2812/1-Wire; S gate-level suites + EQY; X PS/2, NEC IR, DMX512 (new).
+- After V: Plan 3 T3 (SPI/I2C target roles) needs P merged first.
+- Session 8 (2026-12-12 night): agents resumed with FIXED job budgets (V 8, H 5, S 4, X 3, P 2,
+  R1 1) because independent jobs.sh sizing overloaded the machine (load 30-46). Interim: 1-Wire
+  full chip passes (sigrok link+network); H added illegal-encoding, thread-restart, pin-conflict
+  and 4-thread debug tests (all pass, no bugs); X has PS/2, NEC IR, DMX512 drivers, one open
+  issue: NEC ÷16 loopback, ISS completes but chip leaves done=0 (investigating; possible real
+  mismatch).
+
 ## Session 6 end (2026-12-12, midday) — READ THIS FIRST
 
 - **Blocker: routing congestion.** CI gds #4 (bc69a42) placed fine (area fix worked) but timed
@@ -117,6 +188,93 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
 (scripts/jobs.sh sizes jobs, keeps 4 cores + 3 GB free) and wants the GPU used to cut CPU load.
 
 ## Log
+
+### 2026-12-12 — WS2812 and 1-Wire drivers (Plan 3 stretch protocols, existing port hardware)
+- `sw/lib/ws2812.c` + `include/ws2812.h`, example `sw/examples/ws2812_chain.c` (up to 16
+  LEDs on uo_out[4], port 0). Each data bit = 3 port sub-bits of 25 cycles (1 -> 110,
+  0 -> 100, MSB first), one colour byte per 24-bit word: T0H 0.417 us, T1H 0.833 us, bit
+  1.250 us at 60 MHz, frames back to back with no gap, 80 us low reset between frames,
+  START_AT for an exact frame start. Underrun (FIFO ran dry) is detected by checking the port
+  is idle at the frame's exact end cycle. Size: ws2812_chain.elf 780 B text.
+- `sw/lib/onewire.c` + `include/onewire.h`, example `sw/examples/onewire_ds18b20.c` (uio[5],
+  open-drain, port 0): slot = 14 sub-bits of 5 us (write-1/read: 5 us low, write-0: 65 us
+  low, slot 70 us; read sampled at 12.5 us); reset by two OUT_ATs (500 us low), presence
+  edges timed exactly by the port's WAIT watcher; READ/SKIP/MATCH ROM; DS18B20 CONVERT T
+  (polling), READ/WRITE SCRATCHPAD; Dallas CRC8 in software and on a spare port's CRC unit
+  (a port with no pins shifting the bytes to nowhere). Size: onewire_ds18b20.elf 2496 B text.
+- Models (`test/models/ws2812.py`, `onewire.py`): plain-Python cores in clock cycles shared by
+  the ISS and cocotb; datasheet tolerance checks. Tests: `model/tests/test_ws2812_onewire_iss.py`
+  (10 tests incl. negative controls), `test/test_ws2812.py` (suite `ws2812`: model, exact
+  cycles, sigrok rgb_led_ws281x), `test/test_onewire.py` (suite `onewire`, 5-13 min: model,
+  exact pad timing vs Maxim spec, sigrok onewire_link + onewire_network, no-device case).
+- Port limitations found: (1) the CRC unit sees every port sub-bit, so with multi-sub-bit
+  encodings (WS2812, 1-Wire) it cannot run on the bus port itself; (2) no per-port flag for
+  "the TX FIFO ran dry mid-stream" (WS2812 underrun is inferred from busy at the end time and
+  misses gaps of a few cycles); (3) every slot's 14 samples land in the RX FIFO, so the CPU
+  must pop each word (depth 4) even when only one sample matters.
+### 2026-12-12 — cheap port upgrades (Plan 3, Task 1)
+- Rules (ports.py docstring + Plan 2 pinned table): WAIT[2] start on event: when the condition
+  is met at cycle E, START_AT = E + PERIOD is armed in that cycle; from the WAIT write until then
+  no transfer starts (the word that clocks a receive can be queued in advance). A timeout keeps
+  the hold (nothing to receive); a START_AT write or a WAIT with [2] = 0 ends it. PERIOD must not
+  change while such a WAIT is armed. STATUS[10] = WAIT armed and not fired. GPIO aliases
+  0x2000_0110 OUT_SET, 0x114 OUT_CLR, 0x118 OE_SET, 0x11C OE_CLR (write-1-to-set/clear,
+  write-only, sub-word stores touch only their bytes). A late OUT_AT now acts next cycle even at
+  T = commit - (2^31 - 1): RTL fix `oat_fire |= oat_w & ~ldiff[31]` (no new flops); the formal
+  assume that excluded this corner is gone.
+- Order followed: ports.py/iss.py -> gpu_iss.py (independent: own soe/st_ev/oat_now state,
+  16 new coverage features) -> mt_port.v (one flop wait_soe + a 32-bit add), mt_mmio.v ->
+  formal (spec model f_soe/f_sev, new asserts: event arms E + P, late OUT_AT acts next cycle,
+  STATUS[10], hold blocks starts; 5 new covers; mmio set/clear asserts) -> tests.
+- Tests: model/tests/test_ports_plan3.py (ISS, exact cycles; shared PLAN3_PROGRAMS), GPU
+  cross-check on those programs (test_gpu_iss.py), 10 new RTL lockstep programs
+  (test_core_ports.py), rgen.py ports=True + rgen_ports.py generate start-on-event (with held
+  words and a release after a timeout), STATUS[10] reads, GPIO aliases, OUT_AT at the exact wrap
+  edge.
+- UART (sw/lib/uart.c): RX uses start on event: no software in the sampling path. uart_getc()
+  re-arms (WAIT + held dummy word) right after the RX word arrives: the WAIT store is the very
+  next instruction after the RX load (value and stop mask preloaded through volatile reads, so
+  the compiler cannot put work in between), then the stop bit is checked. That matters for a
+  sender a few % fast: its next start edge comes a few cycles after our stop-bit sample (the
+  full-chip test_uart_rx_framing_and_baud_errors caught a re-arm 15 cycles late; new ISS test
+  test_uart_echo_baud_error_back_to_back_iss, +-4%). getc_timeout uses STATUS[10].
+  Smallest P for back-to-back echo, measured on the ISS (24 bytes, every larger even P passes):
+  caller's thread 8N1 22 (with uart_getc_timeout 26), 8E1 54 (58); receive thread 8N1 16 (lowest
+  tried; timeout 30), 8E1 48 (64). Before start on event the in-thread echo needed P >= ~256.
+  Full chip: test_uart_echo_in_thread_back_to_back P = 22 and 34 pass.
+- C API: MT_GPIO_OUT_SET/CLR, MT_GPIO_OE_SET/CLR, mt_gpio_set/clear/oe_set/oe_clear,
+  MT_WAIT_START, MT_STATUS_WAIT_ARMED, mt_port_wait_arm, mt_port_event_time,
+  mt_port_wait_armed, mt_port_recv_on.
+- Merged with main (sniffer CFG[30], JTAG/SWD, arch tests): no bit clashes (STATUS[9] RX
+  overflow and CFG[30] are main's, WAIT[2] and STATUS[10] are mine); rgen_ports wait_start()
+  counts no RX words while sniffing.
+- Verified on the merged design: model/tests 712 passed (incl. GPU cross-check of the new
+  programs); RTL port lockstep 33/33 (10 new); full chip uart_echo 10/10, uart_rx 1/1,
+  uart_hello 8/8, uart_tx 2/2, spi 8/8, all_four 5/5, system 12/12; formal mmio bmc+prove,
+  pinmux bmc+prove; Verilator -Wall clean. GPU port fuzz (100k programs, 500 cross-checked on
+  the Python ISS every cycle, 0 disagree, 159/159 port features incl. the 16 new); its 4
+  coverage-picked seeds (test/selected_port_seeds.txt, regenerated) pass the RTL lockstep. Random RTL lockstep on the final code: 125 rgen ports=True +
+  125 rgen_ports seeds, all pass. Formal port: bmc, prove (unbounded) and cover all PASS.
+  Before the merge: 200 + 200 random seeds, port prove/cover.
+- Area, combined design (place-estimate AREA 2, unc 0.15, hold margin 0.05): CALIBRATED
+  util_ci_dpl 68.4% (rows 67.5%, raw 70.9%) vs main's 66.3%; hold met at every corner (slow
+  0.274, typ 0.136, fast 0.047); setup slow -0.005 (typ +6.0). Before the merge this task alone
+  measured 66.7% vs 66.4%. Synthesis only, same tools, same day: main 544,372 um^2,
+  main + this task 553,337 um^2 (+8,965 um^2, +1.6%; one adder now+PERIOD, a 32-bit mux on
+  start_time and the soe flop per port, plus the GPIO alias logic; not split by feature).
+  Within the 70% budget, but it adds logic to a routing-congested chip; per-feature synthesis
+  would show which part to drop first if agent V needs the room.
+- Next: sw/lib/spi.c CS# could use GPIO_OUT_SET/CLR instead of read-modify-write; all_four.c
+  RX could use start on event too (check the IMEM size).
+
+### 2026-12-12 — write-up and datasheet updated for the merged work
+- `docs/writeup/WRITEUP.md` (~5,300 words of prose): JTAG, SWD, sniffer ("the chip debugs its
+  own bus"), riscv-arch-test 39/39, demo-board loader, IMEM sizes after LTO; coverage,
+  mutation (with survivor analysis) and gate-level status marked preliminary with branch
+  commits; physical design: area 90.9% -> 66%, gds #4 routing congestion, latch register file
+  and other variants (preliminary, b5577c4), TSPC/HLFF rejected; port limitations from the
+  driver work. `docs/info.md`: protocol list, CFG[30] SNIFF rules, JTAG/SWD drivers and pins,
+  demo-board loader command. Remaining TODOs: the write-up's appendix.
 
 ### 2026-12-12 — RISC-V architectural tests (riscv-arch-test, ACT4) on ISS and RTL
 - `scripts/arch-test.sh` (suite `arch_test` in run-tests.sh) runs the official suite's RV32E

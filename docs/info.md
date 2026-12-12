@@ -1,8 +1,9 @@
 ## How it works
 
-Metronome is a protocol emulator you program in C. It has no UART, SPI or I2C block. Instead
-it has a small 4-thread RISC-V processor and four generic **timed ports**, and every protocol
-is a C library that uses them.
+Metronome is a protocol emulator you program in C. It has no UART, SPI, I2C, JTAG or SWD
+block. Instead it has a small 4-thread RISC-V processor and four generic **timed ports**, and
+every protocol is a C library that uses them. Any port can also record every edge on any pin
+with a timestamp, so the chip can debug its own bus.
 
 **The processor.** RV32E (16 registers), one instruction per clock. Four hardware threads
 take turns in a fixed order, so each thread runs every 4th clock (15 MIPS per thread at
@@ -24,7 +25,9 @@ output with CPOL/CPHA (SPI modes 0-3), "start the next transfer at cycle T" (`ST
 "set the pin level at cycle T" (`OUT_AT`), a pin watcher that records the exact cycle of an
 edge or level with an optional timeout (`WAIT` / `EVENT_TIME`), open-drain output, and a
 programmable CRC unit (width 1 to 32, normal or reflected) fed by the bits the port shifts
-out or in. Queued words leave back to back with no gap.
+out or in. Queued words leave back to back with no gap. In **edge-capture (sniffer) mode**
+the port pushes `{level, NOW[30:0]}` into its RX FIFO on every change of its input pin,
+without claiming any pin.
 
 **Timing rules.** A command for time T acts on the first cycle c with `(int32)(c - T) >= 0`.
 A transfer starting at cycle t0 drives bit i from `t0 + i*P` and samples the input pin at
@@ -36,7 +39,7 @@ Port k (0..3) is at `0x2000_1000 + 0x100*k` in the processor's address space.
 
 | Offset | Name | Access | Meaning |
 |---|---|---|---|
-| 0x00 | CFG | RW | [4:0] out pin, [9:5] in pin, [14:10] clock-out pin (31 = none); [15] LSB first; [16] idle level; [17] clock out enable; [18] CPOL; [19] CPHA; [20] open-drain; [31] enable |
+| 0x00 | CFG | RW | [4:0] out pin, [9:5] in pin, [14:10] clock-out pin (31 = none); [15] LSB first; [16] idle level; [17] clock out enable; [18] CPOL; [19] CPHA; [20] open-drain; [30] SNIFF edge capture; [31] enable |
 | 0x04 | PERIOD | RW | bit period P in clocks, 2..65535 |
 | 0x08 | WIDTH | RW | bits per word, 1..32 |
 | 0x0C | TX | W, blocking | push a word (waits while the 4-word FIFO is full) |
@@ -53,6 +56,13 @@ Port k (0..3) is at `0x2000_1000 + 0x100*k` in the processor's address space.
 
 Software rules: do not change PERIOD or WIDTH during a transfer, and do not change PERIOD
 while a WAIT with a timeout is armed.
+
+Edge capture (CFG[30] SNIFF): while set, each cycle whose input level differs from the
+previous cycle's pushes `(level << 31) | NOW[30:0]` into the RX FIFO; if the FIFO is full the
+word is dropped and STATUS[9] RX overflow is set. The port's own received words are not
+pushed while sniffing. SNIFF works with enable = 0 (the port claims no pins). Do not change
+the in pin in the same CFG write that sets SNIFF. Pins 0..6 are captured at the pin-mux
+output, so the pad edge is one cycle after the captured time.
 
 Other registers: `THREAD_ENABLE` 0x2000_0000 (write 1 to start a thread), `START_PC[h]`
 0x2000_0010+4h, `GPIO_OUT` 0x2000_0100 (20 bits), `GPIO_OE` 0x2000_0104 (8 bits, uio),
@@ -86,17 +96,31 @@ mt_port_put(0, 0x200u | ('A' << 1));   /* start bit, 8 data bits, stop bit */
 `mt_port_config`, `mt_port_put`, `mt_port_get`, `mt_port_start_at`, `mt_port_out_at`,
 `mt_port_wait` (returns the exact event cycle), `mt_port_status`, `mt_port_late`,
 `mt_crc_config`, `mt_crc_value`, `mt_now`, `mt_wait_until`, `mt_thread_start`,
-`mt_gpio_*`. Protocol drivers built on it: `sw/lib/uart.c` (5-9 data bits, parity, 1-2 stop
-bits, TX and RX), `sw/lib/spi.c` (controller, modes 0-3, chip select by GPIO or by a port at
-an exact cycle), `sw/lib/i2c.c` (controller, 100 kHz and 400 kHz, open-drain, repeated
-START, ACK polling).
+`mt_gpio_*`, and for edge capture `mt_port_sniff_start/stop/read`, `mt_port_rx_count`,
+`mt_sniff_level`, `mt_sniff_time`, `mt_port_overflowed`. Protocol drivers built on it:
+
+- `sw/lib/uart.c`: 5-9 data bits, parity, 1-2 stop bits, TX and RX;
+- `sw/lib/spi.c`: controller, modes 0-3, chip select by GPIO or by a port at an exact cycle;
+- `sw/lib/i2c.c`: controller, 100 kHz and 400 kHz, open-drain, repeated START, ACK polling;
+- `sw/lib/jtag.c`: JTAG host on two ports (TCK/TDI/TDO and TMS), TAP state tracked in C,
+  shortest-path `jtag_goto()`, IR/DR scans of any length; TCK at most clk/8;
+- `sw/lib/swd.c`: SWD host on one port (SWCLK, SWDIO with a pull-up), parity, ACK
+  OK/WAIT/FAULT with WAIT retry, line reset, JTAG-to-SWD switch (tested at SWCLK = clk/8
+  to clk/33).
+
+Programs are built with `-flto`; all of them fit the 4 KB instruction memory (the largest,
+`all_four`, is 3372 bytes).
 
 ### Protocols demonstrated (in simulation of the full chip)
 
 UART TX/RX, SPI controller in modes 0-3 talking to a SPI NOR flash model, I2C controller at
-100 kHz and 400 kHz talking to a 24C02 EEPROM model, and all of them at once on four threads
-(`sw/examples/all_four.c`), where each protocol's pins change on exactly the same cycles as
-when it runs alone.
+100 kHz and 400 kHz talking to a 24C02 EEPROM model, a JTAG host enumerating a two-device
+scan chain, an SWD host reading and writing target memory through a MEM-AP (with WAIT and
+FAULT handling), the chip capturing and decoding its own UART output with the sniffer, and
+UART, SPI and I2C at once on four threads (`sw/examples/all_four.c`), where each protocol's
+pins change on exactly the same cycles as when it runs alone. Every wire is checked by a
+device model and by sigrok's decoders. The core also passes the RISC-V architectural test
+suite for RV32E (39/39).
 
 ## How to test
 
@@ -140,21 +164,26 @@ make -C test TB=tb TESTS=test_protocols COCOTB_TEST_FILTER=test_uart_hello
 make -C test TB=tb TESTS=test_all_four
 ```
 
-From Python the loader also gives halt, single step, PC/register read and write, and memory
-read/write (`Loader.halt()`, `step(h)`, `read_reg(h, r)`, ...). A backend for the Tiny
-Tapeout demo board's RP2350 is not written yet (TODO), so on the real chip the SPI frames
-above must be sent by any SPI host until then.
-Update: the demo board loader now exists (`--backend demoboard`, firmware
-`tools/mtload/rp2350/mtload_fw.py`, see `tools/mtload/README.md`); it still has to be checked
-on a real board.
+On the Tiny Tapeout demo board, the loader uploads a small MicroPython firmware
+(`tools/mtload/rp2350/mtload_fw.py`) to the RP2350, which bridges USB to the SPI port:
+
+```bash
+PYTHONPATH=tools/mtload python -m mtload --backend demoboard --port /dev/ttyACM0 sw/build/uart_hello.elf
+```
+
+(Tested against a simulated board; still to be checked on a real one, see
+`tools/mtload/README.md`.) From Python the loader also gives halt, single step, PC/register
+read and write, and memory read/write (`Loader.halt()`, `step(h)`, `read_reg(h, r)`, ...).
 
 Example programs in `sw/examples/`: `blink.c` (uo_out[0] toggles every 600 cycles),
 `uart_hello.c` (TX uo_out[0]), `uart_echo.c` (TX uo_out[0], RX uio[0]), `spi_flash.c`
 (SCK uo_out[1], MOSI uo_out[2], CS# uo_out[3], MISO uio[1]), `i2c_eeprom.c` (SDA uio[0],
 SCL uio[1], external pull-ups), `all_four.c` (UART TX uo_out[0] / RX uio[2]; SPI SCK
 uo_out[1], MOSI uo_out[2], CS# uo_out[3], MISO uio[3]; I2C SDA uio[0], SCL uio[1]; blink
-uio[4]). Settings such as baud period or SPI mode are variables in data memory that the host
-may change after loading and before starting.
+uio[4]), `jtag_idcode.c` (TCK uo_out[4], TDI uo_out[5], TMS uo_out[6], TDO uio[3]),
+`swd_mem.c` (SWCLK uo_out[4], SWDIO uio[2] with a pull-up), `sniff.c` (UART TX uo_out[0],
+captured by port 1 from the same pin). Settings such as baud period or SPI mode are
+variables in data memory that the host may change after loading and before starting.
 More examples: `ps2_keyboard.c` (PS/2 host: CLK uio[0], DATA uio[1], open-drain, pull-ups
 to the keyboard's 5 V through a level shifter), `nec_remote.c` (NEC infrared: IR LED driver
 on uo_out[2], 38 kHz; IR receiver module output on uio[4]), `dmx_frames.c` (DMX512 TX on
@@ -165,5 +194,6 @@ uo_out[1] into an RS-485 driver).
 - An SPI host for loading programs (the demo board's RP2350, or any USB-SPI adapter at up to
   clk/4).
 - For the demos: a USB-UART adapter (3.3 V), a SPI NOR flash (25-series), an I2C EEPROM
-  (24C02-style at address 0x50) with pull-up resistors on SDA and SCL, an LED, or a logic
-  analyzer on the pins listed above.
+  (24C02-style at address 0x50) with pull-up resistors on SDA and SCL, a JTAG device or an
+  Arm Cortex-M target with SWD (pull-up on SWDIO), an LED, or a logic analyzer on the pins
+  listed above.

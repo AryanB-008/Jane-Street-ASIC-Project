@@ -8,11 +8,23 @@ from the LSB of a ``[N-1:0]`` vector.
 Writes to single bits of a vector go through a per-signal shadow value, so two models that
 write different bits of the same vector (``ui_in``) in the same time step never undo each
 other (a plain read-modify-write would, because cocotb applies writes later in the step).
+
+Two-state simulators (Verilator) store a written 'z' or 'x' as 0. So that "released" (z)
+stays visible to the other models and the checks there, ``raw()`` reports the 'z'/'x' a model
+last wrote through a Pin while the simulator still shows the 0 it turned into. Only bench
+inputs are written this way (never chip outputs), so the result is what Icarus would show.
 """
+import cocotb
 from cocotb.triggers import First
 from cocotb.types import Logic, LogicArray
 
 _shadows = {}   # id(handle) -> list of chars, MSB first, for handles written bit-wise
+_released = {}  # (id(handle), bit) -> 'z' or 'x' last written there (two-state simulators)
+
+
+def two_state():
+    """True on a simulator without x/z (Verilator)."""
+    return "verilator" in (getattr(cocotb, "SIM_NAME", "") or "").lower()
 
 
 class Pin:
@@ -31,7 +43,10 @@ class Pin:
     def raw(self):
         """The pin's level as a character: '0', '1', 'x' or 'z' (lower case)."""
         s = str(self.handle.value).lower()
-        return s[-1] if self.bit is None else s[-1 - self.bit]
+        c = s[-1] if self.bit is None else s[-1 - self.bit]
+        if c == "0" and _released:
+            return _released.get((id(self.handle), self.bit), c)
+        return c
 
     def read(self):
         """1 or 0; None when the pin is x or z."""
@@ -41,6 +56,11 @@ class Pin:
     def write(self, v):
         """Drive 0, 1, or 'z' / 'x' (str)."""
         c = str(v).lower() if isinstance(v, str) else str(int(v))
+        if two_state():
+            if c in "xz":
+                _released[(id(self.handle), self.bit)] = c
+            else:
+                _released.pop((id(self.handle), self.bit), None)
         if self.bit is None:
             self.handle.value = Logic(c)
             return
