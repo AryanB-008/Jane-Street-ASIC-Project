@@ -1,37 +1,64 @@
 # Routing-congestion investigation (gds #4 timeout): results so far (WIP, 2026-12-12)
 
+## The CI failure
 CI gds #4 (bc69a42) GRT: Metal2 83.09% (ov 1187), Metal3 90.20% (ov 6835), Metal4 36.95% (ov 188),
-total 72.28% / ov 8210, WL 3,783,708 um; DRT 58,509 -> 36,899 -> stuck ~6.5-8k violations.
-DRT iteration 0 wire: M2 896k um, M3 1,310k um, M4 442k um. Iteration 0 shorts: M2 19,974,
-M3 8,130, M4 8,658; Metal2 spacing 8,961.
+total 72.28% / ov 8210, WL 3,783,708 um. Detailed routing: 58,509 -> 36,899 -> ... stuck ~6.5-8k.
+**The violations that never clear are on Metal4** (final iteration: M4 short 5,434 + spacing 725;
+M2 72, M3 283). Iteration 0: M2 short 19,974, M3 8,130, M4 8,658; iteration 3: M4 short 8,790.
+So M2/M3 congestion clears; Metal4 does not, although GRT put M4 at only 37%. Unexplained yet:
+suspects are the SRAM areas (1P macro LEF: M1/M3 fully blocked, M4 only partly blocked, power
+columns at 5.62 um pitch, plus the full-height Project.ExtendPowerStripes stripes over them) and
+detours forced onto M4 by the full M3. A local detailed-routing run (runs/psm/drt.tcl on the base
+placement + ExtendPowerStripes stripes, scripts/pe/drc_summary.py to bin the violations) was 40%
+through iteration 0 (17,616 violations) when stopped.
 
-Key reading: Metal3 is the ONLY horizontal signal layer (M1 is not routed, TopMetal1 is the TT
-power layer, RT_MAX_LAYER is forced to Metal4 by tt-support-tools), while vertical demand has M2
-and M4. Utilization (66%) is above the 60% target, so GPL already spreads cells uniformly:
-lowering PL_TARGET_DENSITY or adding cell padding cannot spread them further (padding raises
-the effective utilization). The fix has to cut wire/cell count (or horizontal wire).
+Metal3 is the ONLY horizontal signal layer (M1 not routed, TopMetal1 = TT power, RT_MAX_LAYER forced
+to Metal4 by tt-support-tools).
 
-## Local flow (scripts/route-estimate.sh, 2022 OpenROAD in tools/eda), gds #4 netlist/config
+## Local estimator calibration (scripts/route-estimate.sh, 2022 OpenROAD)
+Same netlist/config as gds #4: local GRT M2 77.3%, M3 92.0% (ov 6,228), M4 33.3%, WL 3.97M um vs CI
+83.1 / 90.2 (ov 6,835) / 37.0, WL 3.78M. Usage % within ~2-6 points. GRT run-to-run noise between
+similar variants is about +-4 points of M3 (placement differences).
 
-| stage | movable um^2 | util rows | note |
-|---|---|---|---|
-| GPL (routability-driven) | 546,187 | 60.0% | |
-| repair_design | 612,360 | 67.2% | |
-| CTS | 618,727 | 67.9% | |
-| post-CTS repair | 633,875 | 69.6% | hold 13k/820; slow setup -0.24 ns, typ +5.89 |
-| GRT | (stopped by owner before the report) | | calibration still to do |
+## Where the demand is (scripts/pe/hotspots.py, base)
+Metal3 demand by signal: register file storage + read muxes (u_rf rf) 23.5%, port FIFOs txq 7.3% +
+rxq 4.8%, periph p_cfg 5.4%, port event/start times, CRC, shifters ~2-3% each. By module: ports
+38%, register file 29%. Hot area: the region above the SRAMs (x 0-850, y 340-711) and x 850-1250.
 
-## Synthesis-only std-cell area (LibreLane synthesize.py, AREA 2)
+## Sweep (local GRT; d = PL_TARGET_DENSITY_PCT; all AREA 2, unc 0.15, hold 0.05, routability GPL)
+| variant | synth um^2 | M2 % | M3 % / overflow | M4 % | WL um | note |
+|---|---|---|---|---|---|---|
+| base (gds #4) | 541,318 | 77.3 | 92.0 / 6,228 | 33.3 | 3.97M | CI: 90.2 / 6,835 |
+| base, no routability GPL | 541,318 | 64.6 | 83.2 / 9,274 | 18.3 | 3.29M | |
+| base, macros bottom-right | 541,318 | 74.8 | 95.2 / 12,285 | 23.4 | 3.80M | worse |
+| fifo2 | 500,343 | 83.1 | 95.4 / 10,109 | 46.2 | 4.39M | worse (util just under 60%) |
+| ports3 | 477,734 | 56.0 | 75.8 / 4,406 | 11.0 | 2.79M | drops a port (feature) |
+| rfsram (2 x 2P_64x32) | 340,514 | 62.2 | 80.4 / 2,692 | 26.6 | 2.86M | PSM risk, 5.1 ns read |
+| latch d60 | 454,281 | 74.1 | 88.4 / 4,926 | 37.0 | 3.81M | |
+| latch d50 / d40 | 454,281 | 70.2 | 86.6 / 4,897 ; 86.5 / 4,939 | 28 | 3.55M | |
+| cg8 d40 (clock gating only) | 494,140 | 69.2 | 84.6 / 3,375 | 26.5 | 3.43M | config only |
+| latch + cg8 d40 | 434,383 | 64.4 | 81.4 / 3,326 | 22.9 | 3.21M | |
+| latch + cg8 d40, macros right | 434,383 | 64.4 | 81.7 / 1,809 | 23.0 | 3.21M | |
+| **latch + cg8 d60** | 434,383 | 60.8 | **77.5 / 1,455** | 28.7 | 3.13M | best keeping all features |
+| latch + cg8 d70 | 434,383 | 62.9 | 80.1 / 1,841 | 37.5 | 3.33M | |
+| latch + fifo2 d60 | 410,526 | 59.8 | 75.4 / 2,261 | 28.1 | 3.10M | FIFO depth 2 |
+| latch + fifo2 d40 | 410,526 | 66.0 | 82.1 / 5,557 | 26.2 | 3.36M | spreading hurts |
+| latch + fifo2 + cg8 d60 | 397,099 | 57.4 | 74.3 / 1,668 | 25.2 | 2.92M | |
+| latch + fifo2 + cg8 d40 | 397,099 | 61.8 | 78.5 / 3,504 | 20.6 | 3.07M | |
+| latch + fifo2 + ports3 d60 | 355,259 | 51.9 | 67.3 / 1,325 | 22.8 | 2.63M | drops a port |
 
-| variant | synth um^2 | vs a2 |
-|---|---|---|
-| a2 (gds #4) | 541,318 | - |
-| a2 fifo2 | 500,343 | -41k |
-| a2 ports3 | 477,734 | -64k |
-| a2 latch (register file in dlhq_1 latches + 60 lgcp_1 clock gates) | 454,281 | -87k |
-| a2 latch + fifo2 | 410,526 | -131k |
-| a2 latch + fifo2 + ports3 | 355,259 | -186k |
-| a2 rfsram (2 x 2P_64x32 macros, +2 x 703x75 um macro area) | 340,514 | -201k |
+latch = mt_regfile USE_LATCH (define MT_RF_LATCH); cg8 = SYNTH_CLOCKGATE_MIN_WIDTH 8 with
+SYNTH_CLOCKGATE_POSEDGE_ICG sg13cmos5l_lgcp_1/GATE/CLK/GCLK (LibreLane automatic clock gating:
+enable flops lose their hold muxes). Lower density only helps while utilization is above it;
+spreading a design that fits under 60% lengthens wires and raises M3 usage.
 
-The latch register file saves about as much standard-cell area as the 2P SRAM version, with no
-macro (no PSM-0069 risk, no 703 um-wide routing wall, no 5.1 ns SRAM read in the critical path).
+On current main (Plan 3 T1 port upgrades): synth base 553,337 (+12k), latch+cg8 442,116,
+latch+cg4 443,135; their route runs were stopped before GRT.
+
+## 2P SRAM register file / PSM-0069
+odb_stripes.py paired VPWR/VGND stripes only within 6.5 um (the 1P macros' 5.62 um column pitch);
+the 2P_64x32 arrays have 8.84 um, so every 2P array stripe stayed unpaired ("array L: 0 pairs,
+array R: 0 pairs", VPWR 34 / VGND 30). Fixed (commit 989e426): the pitch is measured per macro
+region; the 2P macros now get 11 / 2 / 10 pairs, 23 / 23 stripes; 1P results unchanged. Whether
+this was PSM-0069's cause is not proven (no gds #1 log; the local 2022 OpenROAD cannot run the
+whole step or the IR-drop check on a routed design).
