@@ -52,6 +52,40 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
 
 ## Log
 
+### 2026-12-11 — demo board loader (RP2350 MicroPython firmware + DemoBoardBackend)
+
+- `tools/mtload/rp2350/mtload_fw.py`: runs on the TT demo board under the `ttboard` SDK; selects
+  the project, RP2350 drives ui_in, clock 60 MHz (or slower), resets, then bridges USB serial
+  frames ([len_hi, len_lo, bytes] -> len MISO bytes, the FPGA bridge's framing) to bit-banged
+  SPI mode 0. Stalled frames are dropped before touching the chip. Length-0 commands: exit,
+  uo_out logic capture, chip reset.
+- `DemoBoardBackend` (`--backend demoboard`, `--clock-mhz`, `--fw-on-board`; `Rp2350Backend` is
+  now an alias): uploads the firmware through the raw REPL, waits for its banner, then the same
+  transfer() as FpgaUartBackend; plus capture() and reset_chip().
+- `tools/mtload/tests/test_demoboard.py` (14 tests): firmware under CPython with a fake ttboard
+  driving a Python model of mt_spi_dbg, behind a fake USB port emulating the raw REPL; covers
+  the whole Loader path (ELF load, run, status, regs, PCs, step). A mutation (MISO sampled after
+  SCK rises) fails 4 tests.
+- Next: owner checks the VERIFY list in `tools/mtload/README.md` on a real demo board (ttboard
+  API names, USB stdio binary mode, clock accuracy at 60 MHz).
+
+### 2026-12-11 — link-time optimization for C programs (IMEM headroom)
+- `sw/Makefile`: `-flto` (+ `-fno-unwind-tables -fno-asynchronous-unwind-tables`). IMEM
+  (.text) before -> after: all_four 3912 -> 3372 (-540), i2c_eeprom 2940 -> 2572,
+  uart_echo 2840 -> 2520, spi_flash 1724 -> 1560, uart_hello 976 -> 836, every other
+  program 20-48 B smaller.
+- `sw/lib/mem.c`: memset/memcpy/memmove/memcmp (byte loops). Built as a plain non-LTO object
+  (calls GCC makes after LTO could not be resolved against LTO bytecode) with
+  `-fno-tree-loop-distribute-patterns` (else memset's own loop becomes a call to memset).
+- Pitfall found and fixed: LTO assumed no one outside the program uses its globals, so it
+  deleted write-only result buffers (uart_echo `rxbuf`, all_four `echo_buf`) and folded
+  host-set non-volatile parameters to their initial values. The host reads/writes DMEM by
+  ELF symbol, so `-fno-ipa-reference-addressable` turns that analysis off (costs 32-36 B).
+  New `sw/tests/libc.c` + `model/tests/test_sw.py::test_libc_mem_and_lto_globals` check
+  both (fails without the flag) and the four mem functions.
+- No driver timing changed: the UART receive-thread loop compiles to the same instructions;
+  model, core, system, proto_*, i2c_*, all_four, fpga_wrapper suites all pass.
+
 ### 2026-12-11 — four protocols at once (Plan 2, Task 8)
 - `sw/examples/all_four.c`: thread 0 UART (banner + 8-byte echo), thread 1 SPI NOR flash
   (JEDEC, WREN, page program, WIP polling, read back), thread 2 I2C EEPROM (page write, ACK
