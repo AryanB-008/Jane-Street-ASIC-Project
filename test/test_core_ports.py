@@ -63,6 +63,32 @@ PROGRAMS = {
                          setreg(P.CRC_CFG, 15 | (2 << 7)), setreg(P.CRC_POLY, 0x1021),
                          setreg(P.TX, 0x1234), lw(5, R_PORT, P.RX), lw(6, R_PORT, P.CRC_VALUE)), None),
 }
+# edge capture (Plan 3 Task 2): CFG[30] SNIFF. The popped words ({level, NOW[30:0]}) are
+# compared through the retired loads; STATUS shows the overflow flag and FIFO level.
+_SN = 1 << 30
+PROGRAMS.update({
+    # port 1 (capture only) sniffs port 0's out pin; 2 pops, the rest overflows
+    "sniff_loopback": (wrap(setreg(P.CFG, cfg(inp=0, en=0), port=1),
+                            setreg(P.CFG, cfg(inp=0, en=0) | _SN, port=1),
+                            setreg(P.PERIOD, 3), setreg(P.WIDTH, 16),
+                            setreg(P.CFG, cfg(out=0, lsb=1, idle=1)), setreg(P.START_AT, 200),
+                            setreg(P.TX, 0x5A3C), lw(5, R_PORT, P.RX + 0x100),
+                            lw(6, R_PORT, P.RX + 0x100), lw(7, R_PORT, P.STATUS + 0x100)),
+                       None),
+    # an input pin with one-cycle pulses; another pin changing is not captured
+    "sniff_input": (wrap(setreg(P.CFG, cfg(inp=9, out=1)),
+                         setreg(P.CFG, cfg(inp=9, out=1) | _SN),
+                         lw(5, R_PORT, P.RX), lw(6, R_PORT, P.RX), lw(7, R_PORT, P.RX),
+                         lw(8, R_PORT, P.RX), lw(5, R_PORT, P.STATUS)),
+                    {0: 0, 200: 1 << 9, 201: 0, 202: 1 << 9, 250: 3 << 9, 300: 0}),
+    # a port sniffing its own out pin while it transmits: edges replace the shifted-in word
+    "sniff_self": (wrap(setreg(P.PERIOD, 4), setreg(P.WIDTH, 8),
+                        setreg(P.CFG, cfg(out=2, inp=2, lsb=1)),
+                        setreg(P.CFG, cfg(out=2, inp=2, lsb=1) | _SN), setreg(P.TX, 0x96),
+                        lw(5, R_PORT, P.RX), lw(6, R_PORT, P.RX), lw(7, R_PORT, P.STATUS),
+                        setreg(P.STATUS, 0x200), lw(8, R_PORT, P.STATUS)), None),
+})
+
 for mode in range(4):
     PROGRAMS[f"spi_mode{mode}"] = (
         wrap(setreg(P.PERIOD, 8), setreg(P.WIDTH, 8),

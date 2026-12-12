@@ -100,6 +100,33 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
 - Port limitations found: no timed direction switch for a bidirectional pin (worked around
   as above; costs a clock pause per turnaround); TCK/SWCLK stop between words whenever the
   word width changes; WIDTH max 32 so longer scans are split (clock pauses, allowed).
+### 2026-12-12 — edge capture "sniffer" port mode (Plan 3, Task 2)
+- Rule (ports.py docstring, Plan 2 pinned decisions): CFG[30] SNIFF. While set (CFG value
+  after this cycle's write), each cycle n whose in-pin level differs from cycle n-1's pushes
+  `(level << 31) | NOW[30:0]` into the RX FIFO; full FIFO -> word dropped + STATUS[9]
+  RX_OVERFLOW. Shifter RX words are not pushed while sniffing (TX etc. unchanged). Works with
+  ENABLE = 0 (capture-only port claims no pins). One pin per port. Do not change the in pin
+  in a CFG write whose result has SNIFF set (ISS and RTL select the pin one cycle apart).
+  Pins 0..6 are captured at the pin-mux output: pad edge = word time + 1.
+- RTL (src/mt_port.v): a 2:1 mux in front of the RX FIFO write (data + strobe), reusing
+  prev_in; no new registers. Area (place-estimate, AREA 2, UNC 0.15, HOLD 0.05):
+  CALIBRATED util_ci_dpl 66.3% (baseline 66.4%: no measurable change); timing met.
+- C API (metronome.h): mt_port_sniff_start/stop/read, mt_port_rx_count, mt_sniff_level,
+  mt_sniff_time (extends the 31-bit time), mt_port_overflowed, MT_CFG_SNIFF.
+- Demo sw/examples/sniff.c: thread 0 UART TX, thread 1 captures pin 0 into DMEM and decodes
+  the bytes in C from the edge times. Keeps up with any data for P >= 32.
+- Tests: model/tests/test_sniff.py (ISS rules + the C demo vs pad edges), GPU ISS (own
+  implementation + 8 coverage features; 20k-seed fuzz, 1000 cross-checked, 0 disagree, all
+  143 port features hit; test/selected_port_seeds.txt regenerated), rgen_ports (15% of
+  configurations sniff, own random stream; rgen.py masks bit 30), RTL lockstep programs
+  sniff_* (negative control: NOW+1 timestamp mutant fails 3), formal/port.sby (push ==
+  edge, word == {level, NOW}, FIFO count, overflow rise/fall), full chip test/test_sniff.py
+  (captured edges == pad waveform exactly; sigrok on the pad VCD and on a VCD rebuilt from
+  the edges; C decode; device model; overflow at P = 6). Results: model 673 pass, RTL
+  lockstep 178/178 (23 hand + 4 selected + seeds 0-150), full chip 4/4, port.sby bmc/prove/
+  cover PASS.
+- Next: merge into main (other agent's port features touch the same files: conflicts expected
+  only in the CFG mask line and adjacent blocks).
 
 ### 2026-12-11 — demo board loader (RP2350 MicroPython firmware + DemoBoardBackend)
 
