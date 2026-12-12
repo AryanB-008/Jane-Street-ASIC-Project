@@ -27,6 +27,14 @@ step, so a fresh session (possibly on another account) can continue.
 - Merged Verilator support (14244cc): SIM=icarus|verilator|both in scripts/run-tests.sh
   (default icarus; owner decides). All 32 suites pass on Verilator (370 s total, 2 jobs);
   full-chip suites 3-6x faster. Verilator has no X/Z, so Icarus stays the reference for X checks.
+- V at stop (f0d03dc, table in scripts/pe/route-sweep-results.md on its branch): local router
+  calibrated vs CI (M3 92.0% vs 90.2%). Best keep-all-features candidate: LATCH register file
+  (MT_RF_LATCH) + auto clock gating (SYNTH_CLOCKGATE_MIN_WIDTH 8): M3 77.5%, overflow 1,455
+  (from 6,228); synth 541k -> 434k um^2. KEY NEW FINDING: CI's stuck detailed-routing violations
+  are on METAL4 (5,434 shorts), not M3 — suspects: SRAM macro areas + extra power stripes; not yet
+  located. Open: lgcp_1 clock-gate cell is on the PDK dont-use list (check why); measure on
+  current main incl. start-on-event adders; detailed-route check. 2P SRAM power-stripe pairing
+  bug fixed (989e426), may explain gds #1 PSM-0069 (unproven).
 - Owner: Vivado arriving (asked: this machine or the other laptop? not answered yet); FPGA board
   and logic analyzer later.
 ## Verilator for the cocotb benches (2026-12-12, late; WIP)
