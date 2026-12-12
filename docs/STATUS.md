@@ -141,31 +141,42 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
   cross-check on those programs (test_gpu_iss.py), 10 new RTL lockstep programs
   (test_core_ports.py), rgen.py ports=True + rgen_ports.py generate start-on-event (with held
   words and a release after a timeout), STATUS[10] reads, GPIO aliases, OUT_AT at the exact wrap
-  edge. 200 + 200 RTL random seeds pass.
-- UART (sw/lib/uart.c): RX uses start on event: no software in the sampling path; uart_getc()
-  re-arms (WAIT + held dummy word) right after the RX word arrives; getc_timeout uses STATUS[10].
-  In-thread back-to-back echo now works from P = 34 (8N1; was ~256); measured on the ISS:
-  8N1 34, with timeout 42, 8E1 62 (timeout 66); background thread 50 (8N1; limited by the
-  reader). RTL: test_uart_echo_in_thread_back_to_back P = 34, 40 pass.
+  edge.
+- UART (sw/lib/uart.c): RX uses start on event: no software in the sampling path. uart_getc()
+  re-arms (WAIT + held dummy word) right after the RX word arrives: the WAIT store is the very
+  next instruction after the RX load (value and stop mask preloaded through volatile reads, so
+  the compiler cannot put work in between), then the stop bit is checked. That matters for a
+  sender a few % fast: its next start edge comes a few cycles after our stop-bit sample (the
+  full-chip test_uart_rx_framing_and_baud_errors caught a re-arm 15 cycles late; new ISS test
+  test_uart_echo_baud_error_back_to_back_iss, +-4%). getc_timeout uses STATUS[10].
+  Smallest P for back-to-back echo, measured on the ISS (24 bytes, every larger even P passes):
+  caller's thread 8N1 22 (with uart_getc_timeout 26), 8E1 54 (58); receive thread 8N1 16 (lowest
+  tried; timeout 30), 8E1 48 (64). Before start on event the in-thread echo needed P >= ~256.
+  Full chip: test_uart_echo_in_thread_back_to_back P = 22 and 34 pass.
 - C API: MT_GPIO_OUT_SET/CLR, MT_GPIO_OE_SET/CLR, mt_gpio_set/clear/oe_set/oe_clear,
   MT_WAIT_START, MT_STATUS_WAIT_ARMED, mt_port_wait_arm, mt_port_event_time,
   mt_port_wait_armed, mt_port_recv_on.
-- Area (place-estimate AREA 2, unc 0.15, hold margin 0.05): 66.7% CI-DPL measure (65.9% rows;
-  baseline 66.4%), setup slow +0.089, hold met at every corner (slow 0.254, typ 0.140, fast
-  0.049).
+- Merged with main (sniffer CFG[30], JTAG/SWD, arch tests): no bit clashes (STATUS[9] RX
+  overflow and CFG[30] are main's, WAIT[2] and STATUS[10] are mine); rgen_ports wait_start()
+  counts no RX words while sniffing.
+- Verified on the merged design: model/tests 712 passed (incl. GPU cross-check of the new
+  programs); RTL port lockstep 33/33 (10 new); full chip uart_echo 10/10, uart_rx 1/1,
+  uart_hello 8/8, uart_tx 2/2, spi 8/8, all_four 5/5, system 12/12; formal mmio bmc+prove,
+  pinmux bmc+prove; Verilator -Wall clean. GPU port fuzz (100k programs, 500 cross-checked on
+  the Python ISS every cycle, 0 disagree, 159/159 port features incl. the 16 new); its 4
+  coverage-picked seeds (test/selected_port_seeds.txt, regenerated) pass the RTL lockstep. Random RTL lockstep on the final code: 125 rgen ports=True +
+  125 rgen_ports seeds, all pass. Formal port: bmc, prove (unbounded) and cover all PASS.
+  Before the merge: 200 + 200 random seeds, port prove/cover.
+- Area, combined design (place-estimate AREA 2, unc 0.15, hold margin 0.05): CALIBRATED
+  util_ci_dpl 68.4% (rows 67.5%, raw 70.9%) vs main's 66.3%; hold met at every corner (slow
+  0.274, typ 0.136, fast 0.047); setup slow -0.005 (typ +6.0). Before the merge this task alone
+  measured 66.7% vs 66.4%. Synthesis only, same tools, same day: main 544,372 um^2,
+  main + this task 553,337 um^2 (+8,965 um^2, +1.6%; one adder now+PERIOD, a 32-bit mux on
+  start_time and the soe flop per port, plus the GPIO alias logic; not split by feature).
+  Within the 70% budget, but it adds logic to a routing-congested chip; per-feature synthesis
+  would show which part to drop first if agent V needs the room.
 - Next: sw/lib/spi.c CS# could use GPIO_OUT_SET/CLR instead of read-modify-write; all_four.c
   RX could use start on event too (check the IMEM size).
-- HANDOFF (stopped mid-verification after merging main, which brought sniffer + JTAG/SWD):
-  the merged result passed model/tests (all, incl. GPU cross-check), the port lockstep (33/33),
-  test_system 12/12, 25 rgen_ports RTL seeds, formal port cover and mmio bmc+prove, and the
-  Verilator lint. OPEN: (1) test/test_protocols.py::test_uart_rx_framing_and_baud_errors FAILS
-  on the full chip with a SimTimeoutError (bad stop bit + sender 4% fast, receive thread). It
-  was never run on the new uart.c: suspect the receive thread's FALL|START re-arm after a
-  framing error (or its branchless re-arm being slower); the ISS test test_uart_echo_errors_iss
-  passes. (2) Not yet re-run on the merge: port bmc + prove (run them ONE AFTER THE OTHER: in
-  parallel they clobber each other), uart echo / hello / tx / spi, all_four, the random seeds,
-  gpu_port_fuzz reselect (generator changed: rerun and commit test/selected_port_seeds.txt),
-  place-estimate on the merged design (pre-merge: 66.7%).
 
 ### 2026-12-12 — write-up and datasheet updated for the merged work
 - `docs/writeup/WRITEUP.md` (~5,300 words of prose): JTAG, SWD, sniffer ("the chip debugs its
