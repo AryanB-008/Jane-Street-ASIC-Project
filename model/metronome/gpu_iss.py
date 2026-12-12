@@ -76,7 +76,11 @@ PORT_FEATS = ([f"port_read:{r}" for r in PREG] + [f"port_write:{r}" for r in PRE
                                                  "STATUS", "CRC_POLY", "CRC_VALUE", "CRC_CFG")] +
               [f"port{k}:{e}" for k in range(4) for e in ("start", "rx_push", "wait_fired",
                                                           "wait_timeout", "out_at_fired",
-                                                          "crc_step", "late")])
+                                                          "crc_step", "late")] +
+              # edge capture (Plan 3 Task 2)
+              ["sniff:push_rise", "sniff:push_fall", "sniff:overflow", "sniff:while_busy",
+               "sniff:uo_loopback_pin", "sniff:input_pin", "sniff:enabled_off",
+               "sniff:push_and_pop_same_cycle"])
 PF = {nm: F_PORT + i for i, nm in enumerate(PORT_FEATS)}
 NFEAT = F_PORT + len(PORT_FEATS)
 
@@ -518,6 +522,7 @@ def _port_init(self):
     zz = torch.zeros(self.n, dtype=torch.int64, device=self.dev)
     self.pad_val, self.pad_oe, self.pad_out_val, self.pad_out_oe = zz, zz, zz, zz
     self.trace_hash = zz.clone()
+    self.sn_popped = torch.zeros(self.n, 4, dtype=torch.bool, device=self.dev)  # coverage only
 
 
 def _pg(self, name, pk):
@@ -583,10 +588,11 @@ def _port_commit(self, h, pk, poff, ld, st, v, size):
                   PF["write_while_busy:" + r])
     rq = self.rxq[ar, pk]
     self.rxq[ar, pk] = torch.where(pop.unsqueeze(1), torch.roll(rq, -1, 1), rq)
+    self.sn_popped[ar, pk] |= pop
     S("rxlen", pop, g("rxlen") - 1)
     w = lambda o: st & (poff == o)  # noqa: E731
     m = w(0x00)
-    S("cfg", m, v & 0x801F_FFFF)
+    S("cfg", m, v & 0xC01F_FFFF)                         # [20:0], [30] SNIFF, [31] enable
     S("out_level", m, (v >> 16) & 1)
     S("period", w(0x04), torch.clamp(v & 0xFFFF, min=2))
     S("width", w(0x08), torch.clamp(v & 63, 1, 32))
@@ -701,6 +707,8 @@ def _port_tick(self):
     P["w_fired"] = torch.where(fire | tmo, 1, P["w_fired"])
     P["event_time"] = torch.where(fire | tmo, n, P["event_time"])
     P["timed_out"] = torch.where(tmo, 1, P["timed_out"])
+    # edge capture (Plan 3 Task 2): this cycle's level against last cycle's, before prev moves
+    sn_edge = (((cfg >> 30) & 1) == 1) & (pin_in != prev)
     P["prev_in"] = pin_in
     # shifter
     busy = P["busy"] == 1
@@ -717,13 +725,29 @@ def _port_tick(self):
     c2 = samp & (feed == 2)
     crc_bit = torch.where(c2, pin_in, crc_bit)
     crc_has = c1 | c2
-    last = samp & (i == width - 1) & conn
+    last = samp & (i == width - 1) & conn & (((cfg >> 30) & 1) == 0)   # SNIFF owns the RX FIFO
     push = last & (P["rxlen"] < 4)
     ovf = last & (P["rxlen"] >= 4)
     slot = torch.nn.functional.one_hot(P["rxlen"].clamp(max=3), 4).bool() & push.unsqueeze(2)
     self.rxq = torch.where(slot, P["rxword"].unsqueeze(2), self.rxq)
     P["rxlen"] = P["rxlen"] + push.long()
     P["rx_ovf"] = torch.where(ovf, 1, P["rx_ovf"])
+    # ---- edge capture: {new level, NOW[30:0]} for each in-pin change, or overflow
+    sn_ok = sn_edge & (P["rxlen"] < 4)
+    sn_ovf = sn_edge & (P["rxlen"] >= 4)
+    slot = torch.nn.functional.one_hot(P["rxlen"].clamp(max=3), 4).bool() & sn_ok.unsqueeze(2)
+    self.rxq = torch.where(slot, ((pin_in << 31) | (n & 0x7FFF_FFFF)).unsqueeze(2), self.rxq)
+    P["rxlen"] = P["rxlen"] + sn_ok.long()
+    P["rx_ovf"] = torch.where(sn_ovf, 1, P["rx_ovf"])
+    hit(sn_ok & (pin_in == 1), "sniff:push_rise")
+    hit(sn_ok & (pin_in == 0), "sniff:push_fall")
+    hit(sn_ovf, "sniff:overflow")
+    hit(sn_ok & busy, "sniff:while_busy")
+    hit(sn_ok & (inpin < 7), "sniff:uo_loopback_pin")
+    hit(sn_ok & (inpin >= 7) & (inpin < 20), "sniff:input_pin")
+    hit(sn_ok & (((cfg >> 31) & 1) == 0), "sniff:enabled_off")
+    hit(sn_ok & self.sn_popped, "sniff:push_and_pop_same_cycle")
+    self.sn_popped = torch.zeros_like(self.sn_popped)
     hit(push, "rx:push")
     hit(ovf, "rx:overflow")
     hit(last & (inpin < 7), "rx:in_pin_uo_loopback")

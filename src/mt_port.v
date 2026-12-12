@@ -170,6 +170,15 @@ module mt_port (
                                      : {sh_rx[30:0], pin_in};
     wire [31:0] rx_word  = sh_rx_n;
 
+    // ------------------------------------------------------------------ edge capture
+    // (Plan 3 Task 2) CFG[30] SNIFF, as written this cycle: every change of the in pin against
+    // last cycle's level (prev_in, shared with WAIT) pushes {new level, NOW[30:0]} into the RX
+    // FIFO instead of the shifter's words; full FIFO -> word dropped, RX_OVERFLOW set. No new
+    // registers: a 2:1 mux in front of the RX FIFO write port.
+    wire        sniff_n  = n_cfg_w ? wdata[30] : cfg[30];
+    wire        rx_push  = sniff_n ? (pin_in ^ prev_in) : rx_done;
+    wire [31:0] rx_wdata = sniff_n ? {pin_in, now[30:0]} : rx_word;
+
     always @(posedge clk) begin
         if (!rst_n) begin
             cfg <= 32'd0; period <= 16'd2; width <= 6'd8;
@@ -185,7 +194,7 @@ module mt_port (
         end else begin
             // ---------------- register writes of this cycle
             if (wr) case (woff)
-                R_CFG:    begin cfg <= wdata & 32'h801F_FFFF; out_level <= wdata[16]; end
+                R_CFG:    begin cfg <= wdata & 32'hC01F_FFFF; out_level <= wdata[16]; end
                 R_PERIOD: period <= w_period;
                 R_WIDTH:  width <= w_width;
                 R_STATUS: begin
@@ -243,9 +252,9 @@ module mt_port (
             end
 
             // RX FIFO push (and TX FIFO pop at start), counts
-            if (rx_done) begin
+            if (rx_push) begin
                 if (rx_cnt - {2'd0, pop_rx} != 3'd4) begin
-                    rxq[rx_wr] <= rx_word; rx_wr <= rx_wr + 2'd1;
+                    rxq[rx_wr] <= rx_wdata; rx_wr <= rx_wr + 2'd1;
                 end else rx_ovf <= 1'b1;
             end
             // a start always consumes the FIFO head; when the FIFO was empty and a word is
@@ -253,7 +262,7 @@ module mt_port (
             if (can_start) tx_rd <= tx_rd + 2'd1;
             tx_cnt <= tx_cnt + {2'd0, push_tx} - {2'd0, can_start};
             rx_cnt <= rx_cnt - {2'd0, pop_rx} +
-                      {2'd0, rx_done & (rx_cnt - {2'd0, pop_rx} != 3'd4)};
+                      {2'd0, rx_push & (rx_cnt - {2'd0, pop_rx} != 3'd4)};
 
             // ---------------- OUT_AT
             if (oat_fire) begin out_level <= oval_n; oat_pending <= 1'b0; end
@@ -444,12 +453,19 @@ module mt_port (
     reg [2:0]  f_rpos;
     reg [31:0] f_rw;
     wire       f_rxfits = rx_cnt - {2'd0, f_pop} != 3'd4;
+    // ---- edge capture (Plan 3 Task 2), spec side: with SNIFF (CFG[30] after this cycle's
+    // write) the RX FIFO input is one word per in-pin change, {new level, NOW[30:0]}, and the
+    // shifter's words are not pushed. f_rxin / f_rxw: what enters the FIFO by the spec.
+    wire        f_sniff  = f_wcfg ? wdata[30] : cfg[30];
+    wire        f_edge   = pin_in != f_prev;
+    wire        f_rxin   = f_sniff ? f_edge : f_rxpush;
+    wire [31:0] f_rxw    = f_sniff ? {pin_in, now[30:0]} : rx_word;
     always @(posedge clk) begin
         if (!rst_n) begin
             f_rst <= 2'd0; f_rpos <= 3'd0; f_rw <= 32'd0;
         end else case (f_rst)
-            2'd0: if (f_pick_rx && f_rxpush && f_rxfits) begin
-                      f_rst <= 2'd1; f_rpos <= rx_cnt - {2'd0, f_pop}; f_rw <= rx_word;
+            2'd0: if (f_pick_rx && f_rxin && f_rxfits) begin
+                      f_rst <= 2'd1; f_rpos <= rx_cnt - {2'd0, f_pop}; f_rw <= f_rxw;
                   end
             2'd1: if (f_pop) begin
                       if (f_rpos == 3'd0) f_rst <= 2'd2;
@@ -553,6 +569,26 @@ module mt_port (
         if ($past(f_start) && $past(f_sarm_n)) assert (f_reached(now, $past(f_sT_n)));
     end
 
+    // ---------------------------------------------------------------- edge capture
+    // Each FIFO word pushed while sniffing is a real edge of the in pin at that NOW (the
+    // tracked-word check above proves the popped value is f_rxw = {level, NOW[30:0]} of the
+    // push cycle), and no edge is lost unless RX_OVERFLOW is raised.
+    always @(*) if (f_past) begin
+        assert (rx_push == f_rxin);
+        if (f_rxin) assert (rx_wdata == f_rxw);
+        if (f_sniff) assert (rx_push == (pin_in != prev_in));
+    end
+    always @(posedge clk) if (f_past && rst_n && $past(rst_n)) begin
+        // the FIFO level counts exactly the accepted pushes and the pops
+        assert (rx_cnt == $past(rx_cnt) - {2'd0, $past(f_pop)} +
+                          {2'd0, $past(f_rxin && f_rxfits)});
+        // a push that did not fit raises RX_OVERFLOW (even with a same-cycle W1C)
+        if ($past(f_rxin && !f_rxfits)) assert (rx_ovf);
+        // RX_OVERFLOW rises only for a dropped push, falls only by writing 1 to STATUS[9]
+        if (rx_ovf && !$past(rx_ovf)) assert ($past(f_rxin && !f_rxfits));
+        if (!rx_ovf && $past(rx_ovf)) assert ($past(f_wstat && wdata[9]));
+    end
+
 `ifdef F_ARITH
     // Absolute-time forms of the two counting rules, with multiplications (nonlinear, so
     // checked by BMC only; the unbounded proof covers the counter forms above):
@@ -589,6 +625,12 @@ module mt_port (
         cover (f_rst == 2'd1 && f_rpos == 3'd1);
         cover (sel && !we && woff == R_RX && rx_cnt == 3'd0 && !ready);
         cover (rx_ovf);
+        // edge capture: a captured edge word popped (falling and rising), overflow while
+        // sniffing, an edge in the cycle of the CFG write that sets SNIFF
+        cover (f_rst == 2'd1 && f_rpos == 3'd0 && f_pop && cfg[30] && !f_rw[31]);
+        cover (f_rst == 2'd1 && f_rpos == 3'd0 && f_pop && cfg[30] && f_rw[31]);
+        cover ($past(f_sniff && f_edge && !f_rxfits) && rx_ovf && !$past(rx_ovf));
+        cover ($past(f_wcfg && wdata[30] && !cfg[30] && f_edge) && rx_cnt == 3'd1);
         // WAIT: each condition hit after the commit cycle, the timeout, EVENT_TIME replay
         cover ($past(f_wa && !f_wd && !f_wwait) && f_wd && !f_tout && f_wc == 2'd2);
         cover ($past(f_wa && !f_wd && !f_wwait) && f_wd && !f_tout && f_wc == 2'd3);

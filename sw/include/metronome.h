@@ -155,4 +155,36 @@ static inline void mt_crc_config(unsigned k, unsigned width, uint32_t poly, unsi
 }
 static inline uint32_t mt_crc_value(unsigned k) { return MT_PORT_CRC_VALUE(k); }
 
+/* ------------------------------------------------------------------ edge capture ("sniffer")
+ * With CFG bit 30 (MT_CFG_SNIFF) set, port k pushes one word into its RX FIFO for every change
+ * of its in pin: bit 31 = the new level, bits 30..0 = NOW[30:0] of the first cycle that saw
+ * it. A full FIFO drops the word and sets MT_STATUS_RX_OVERFLOW (so no edge is lost
+ * silently). While sniffing, the port's own received words are not pushed; it may still
+ * transmit. Pins 0..6 (uo_out) read the pin-mux output: the pad changes one cycle after the
+ * captured time. Pins 7..19 are the synchronized pad inputs. */
+#define MT_CFG_SNIFF (1u << 30)
+
+/* Capture-only port k (claims no pins) on `pin`: selects the pin first, then sets SNIFF (the
+ * in pin must not change in a write that leaves SNIFF set). Clears the STATUS flags. */
+static inline void mt_port_sniff_start(unsigned k, unsigned pin) {
+    uint32_t c = MT_CFG_PINS(MT_PIN_NONE, pin, MT_PIN_NONE);
+    MT_PORT_CFG(k) = c;
+    mt_port_clear_flags(k);
+    MT_PORT_CFG(k) = c | MT_CFG_SNIFF;
+}
+static inline void mt_port_sniff_stop(unsigned k) { MT_PORT_CFG(k) = 0; }
+/* Words waiting in the RX FIFO (0..4). */
+static inline unsigned mt_port_rx_count(unsigned k) { return (MT_PORT_STATUS(k) >> 3) & 7u; }
+/* Next captured edge (waits until there is one). */
+static inline uint32_t mt_port_sniff_read(unsigned k) { return MT_PORT_RX(k); }
+static inline unsigned mt_sniff_level(uint32_t w) { return w >> 31; }
+/* Full 32-bit time of a captured word, given any time `ref` at or after the edge and less than
+ * 2^31 cycles (35 s at 60 MHz) later, e.g. mt_now() right after reading it. */
+static inline uint32_t mt_sniff_time(uint32_t w, uint32_t ref) {
+    return ref - ((ref - w) & 0x7FFFFFFFu);
+}
+static inline int mt_port_overflowed(unsigned k) {
+    return (MT_PORT_STATUS(k) & MT_STATUS_RX_OVERFLOW) != 0;
+}
+
 #endif

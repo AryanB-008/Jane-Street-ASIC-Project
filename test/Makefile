@@ -9,6 +9,8 @@
 #   make TB=tb TESTS=test_protocols WAVES=0 SIM_BUILD=sim_build/rtl_proto [COCOTB_TEST_FILTER=test_spi]
 # Four protocols at once (sw/examples/all_four.c), incl. each one alone vs together:
 #   make TB=tb TESTS=test_all_four WAVES=0 SIM_BUILD=sim_build/rtl_all_four
+# Edge capture: the chip records its own UART line (sw/examples/sniff.c):
+#   make TB=tb TESTS=test_sniff WAVES=0 SIM_BUILD=sim_build/rtl_sniff
 
 # defaults
 SIM ?= icarus
