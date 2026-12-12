@@ -104,6 +104,14 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
 
 ## Log
 
+### 2026-12-12 — write-up and datasheet updated for the merged work
+- `docs/writeup/WRITEUP.md` (~5,300 words of prose): JTAG, SWD, sniffer ("the chip debugs its
+  own bus"), riscv-arch-test 39/39, demo-board loader, IMEM sizes after LTO; coverage,
+  mutation (with survivor analysis) and gate-level status marked preliminary with branch
+  commits; physical design: area 90.9% -> 66%, gds #4 routing congestion, latch register file
+  and other variants (preliminary, b5577c4), TSPC/HLFF rejected; port limitations from the
+  driver work. `docs/info.md`: protocol list, CFG[30] SNIFF rules, JTAG/SWD drivers and pins,
+  demo-board loader command. Remaining TODOs: the write-up's appendix.
 ### 2026-12-12 — RISC-V architectural tests (riscv-arch-test, ACT4) on ISS and RTL
 - `scripts/arch-test.sh` (suite `arch_test` in run-tests.sh) runs the official suite's RV32E
   `E` tests (39) on the ISS and the RTL core: **39/39 pass on both, 156/156 checks**
