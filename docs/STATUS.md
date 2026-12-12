@@ -3,6 +3,28 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Session 5-6 update (2026-12-12) — READ THIS FIRST, then the session 4 block below
+
+- **Area fix (owner's choice)** in src/config.json: SYNTH_STRATEGY "AREA 2", clock uncertainty
+  0.15, hold margin 0.05. Local estimate 66.4% (was 90.9%). Pushed to GitHub (bc69a42, owner
+  approved). CI: test + docs passed; **gds #4 was cancelled at GitHub's 6-hour limit in
+  "Build GDS"** (earlier builds took ~40 min). Investigating with a local run
+  (scripts/harden-local.sh -> runs/harden.log) to find the slow step. Next push needs permission.
+- **Merged this session:** four-protocols demo (Task 8), port/pinmux formal (Task 9, 11/11
+  injected bugs caught; formal Makefile runs _prove after _bmc), Boolean Board FPGA build
+  (fpga/, pins all VERIFY — owner checks against the board manual), K's estimator
+  (scripts/place-estimate.sh, scripts/pe/), write-up draft docs/writeup/WRITEUP.md + datasheet
+  docs/info.md, LTO + mem.c (all_four 3372 B of 4096), demo-board loader (tools/mtload/rp2350,
+  VERIFY list in tools/mtload/README.md).
+- **Plan 3 approved** (docs/superpowers/plans/2026-12-11-plan3-stretch-and-finish.md).
+- **Agents in progress (worktrees .claude/worktrees/agent-*):** P port upgrades (Plan 3 T1),
+  Q sniffer mode (T2), H coverage+mutation, R1 WS2812+1-Wire, R2 JTAG+SWD, S gate-level flow,
+  U riscv-arch-test (owner approved cloning riscv-non-isa/riscv-arch-test into tools/).
+  Merge each after: no attribution lines, regression passes, area re-measured for RTL changes
+  (P and Q both touch mt_port.v: merge one at a time).
+- **Owner to-do:** team names (write-up + info.yaml); confirm WRITEUP.md section 9 (AI use);
+  verify fpga/boolean.xdc pins; later demo board VERIFY list.
+
 ## Current state (2026-12-11, end of session 4) — READ THIS FIRST
 
 **Start of next session:** ask the owner for (1) permission to push main (many commits ahead;
@@ -68,6 +90,59 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
   the unchanged mt_core/mt_periph with IAW = 16, DAW = 14 and behavioural memories with
   mt_sram timing; src/ untouched. Known limit: on a mismatch the ACT failure report loads
   from IMEM, so a failing test stops with ERR_ACCESS instead of printing (still a fail).
+### 2026-12-12 — JTAG and SWD hosts in C (debug protocols, existing port hardware only)
+- `sw/lib/jtag.c` + `include/jtag.h`: two ports started with START_AT on the same cycle
+  (port A: TCK clock-out + TDI + TDO in, mode 0, LSB first; port B: TMS only), so TMS/TDI
+  change together on every TCK fall. TAP state tracked in C; `jtag_goto()` = BFS shortest
+  TMS path to any of the 16 states; `jtag_scan()` IR/DR of any length (32-bit words, TCK
+  stops low between words), LATE reported. P >= 8 (TDO goes through the 2-flop synchronizer).
+- `sw/lib/swd.c` + `include/swd.h`: one port (SWCLK clock-out, SWDIO out = in on uio[2]).
+  Turnaround: the port cannot change a pin's direction on an exact cycle, so the driver
+  switches the port between push-pull (host sends) and open-drain-all-ones (released, still
+  sampling) with a CFG write while the port is idle (SWCLK stopped low; SWD allows that, each
+  turnaround is still exactly one clock). Needs the SWDIO pull-up ADIv5 asks for. Parity both
+  ways, ACK OK/WAIT (retried, counted)/FAULT/none, line reset, JTAG-to-SWD 0xE79E.
+- Examples: `jtag_idcode.c` (chain enumeration by IDCODE, total IR length, BYPASS chain test
+  with a random pattern, IDCODE through a BYPASSed device, IR scan ending in Pause-IR) .text
+  2108 B; `swd_mem.c` (DPIDR, power-up, AP IDR, MEM-AP word write/read back, FAULT ->
+  STICKYERR -> ABORT -> recovery) .text 2164 B.
+- Models `test/models/jtag_tap.py` (1149.1 TAP chain, 2 devices IR 4 + 5) and
+  `swd_target.py` (SWJ-DP + MEM-AP + memory, resolves SWDIO, flags contention, WAIT and
+  parity-error injection). Tests `test/test_jtag_swd.py` (suites `jtag`, `swd` in
+  run-tests.sh): JTAG at P = 8/13/40, SWD at P = 8/12/33 + WAIT retry + bad parity + no
+  switch sequence; each checks the program's DMEM results, the model's log, and sigrok's
+  `jtag` (every state + every IR/DR bit string) and `swd` (every request/ACK/data word)
+  decoders against the model. All 10 pass.
+- Port limitations found: no timed direction switch for a bidirectional pin (worked around
+  as above; costs a clock pause per turnaround); TCK/SWCLK stop between words whenever the
+  word width changes; WIDTH max 32 so longer scans are split (clock pauses, allowed).
+### 2026-12-12 — edge capture "sniffer" port mode (Plan 3, Task 2)
+- Rule (ports.py docstring, Plan 2 pinned decisions): CFG[30] SNIFF. While set (CFG value
+  after this cycle's write), each cycle n whose in-pin level differs from cycle n-1's pushes
+  `(level << 31) | NOW[30:0]` into the RX FIFO; full FIFO -> word dropped + STATUS[9]
+  RX_OVERFLOW. Shifter RX words are not pushed while sniffing (TX etc. unchanged). Works with
+  ENABLE = 0 (capture-only port claims no pins). One pin per port. Do not change the in pin
+  in a CFG write whose result has SNIFF set (ISS and RTL select the pin one cycle apart).
+  Pins 0..6 are captured at the pin-mux output: pad edge = word time + 1.
+- RTL (src/mt_port.v): a 2:1 mux in front of the RX FIFO write (data + strobe), reusing
+  prev_in; no new registers. Area (place-estimate, AREA 2, UNC 0.15, HOLD 0.05):
+  CALIBRATED util_ci_dpl 66.3% (baseline 66.4%: no measurable change); timing met.
+- C API (metronome.h): mt_port_sniff_start/stop/read, mt_port_rx_count, mt_sniff_level,
+  mt_sniff_time (extends the 31-bit time), mt_port_overflowed, MT_CFG_SNIFF.
+- Demo sw/examples/sniff.c: thread 0 UART TX, thread 1 captures pin 0 into DMEM and decodes
+  the bytes in C from the edge times. Keeps up with any data for P >= 32.
+- Tests: model/tests/test_sniff.py (ISS rules + the C demo vs pad edges), GPU ISS (own
+  implementation + 8 coverage features; 20k-seed fuzz, 1000 cross-checked, 0 disagree, all
+  143 port features hit; test/selected_port_seeds.txt regenerated), rgen_ports (15% of
+  configurations sniff, own random stream; rgen.py masks bit 30), RTL lockstep programs
+  sniff_* (negative control: NOW+1 timestamp mutant fails 3), formal/port.sby (push ==
+  edge, word == {level, NOW}, FIFO count, overflow rise/fall), full chip test/test_sniff.py
+  (captured edges == pad waveform exactly; sigrok on the pad VCD and on a VCD rebuilt from
+  the edges; C decode; device model; overflow at P = 6). Results: model 673 pass, RTL
+  lockstep 178/178 (23 hand + 4 selected + seeds 0-150), full chip 4/4, port.sby bmc/prove/
+  cover PASS.
+- Next: merge into main (other agent's port features touch the same files: conflicts expected
+  only in the CFG mask line and adjacent blocks).
 
 ### 2026-12-11 — demo board loader (RP2350 MicroPython firmware + DemoBoardBackend)
 

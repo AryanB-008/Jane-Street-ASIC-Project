@@ -71,6 +71,27 @@ scl_drive=None, stretch_ns=0)`; `mem`, `ptr`, `busy`, `writes`, `nacked_addr`, `
   for `stretch_ns` after the falling edge that ends each ACK bit (also add `scl_drive` to the
   bus with `add_scl`).
 
+## JTAG scan chain: `jtag_tap.py`
+`JtagChain(tck, tms, tdi, tdo, taps, tdo_idle=1)` with `JtagTap(ir_len, idcode, idcode_ir)`
+per device, listed from TDI to TDO; `start()`, `state`, `states`, `scans`, `errors`.
+- IEEE 1149.1 16-state TAP controller per device, all moving together; TMS/TDI sampled on
+  rising TCK, TDO changes on falling TCK (bit 0 of the register being shifted; else
+  `tdo_idle`). Test-Logic-Reset selects IDCODE; all-ones = BYPASS, any other instruction
+  also BYPASS; Capture-IR loads ...01; Capture-DR loads IDCODE or 0 (BYPASS).
+- `scans`: [("IR"/"DR", TDI bits, TDO bits)] per Shift-xR visit, first bit first.
+
+## SWD target: `swd_target.py`
+`SwdTarget(swclk, host_out, host_oe, swdio, dpidr=0x2BA01477, ap_idr=0x24770011,
+mem_base=0x20000000, mem_size=1024, pwrup_reads=2, ap_wait=0, corrupt_parity=0)`; `mem`
+(dict of words), `packets`, `line_resets`, `selected`, `contention`, `errors`.
+- Resolves SWDIO itself: host pad (out + output enable), the target, and a pull-up; both
+  sides driving at once is recorded in `contention`.
+- SWJ-DP: starts in JTAG mode; needs line reset + 0xE79E + line reset. SWD v1 packets with
+  one-cycle turnarounds, ACK OK/WAIT/FAULT, parity both ways, DPIDR-first rule after a line
+  reset; DP ABORT/CTRL-STAT (power-up ACKs)/SELECT/RDBUFF; MEM-AP CSW/TAR/DRW/IDR with
+  posted reads; bus errors set STICKYERR (then FAULT until ABORT.STKERRCLR). `ap_wait` = WAIT
+  answers to the first N AP accesses; `corrupt_parity` = N reads with a wrong parity bit.
+
 ## Limitations
 - No setup/hold/timing-violation checks on any protocol; the models accept any speed.
 - SPI: single I/O only (no dual/quad, fast read 0x0B, block erase, chip erase, power-down).

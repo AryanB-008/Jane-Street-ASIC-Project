@@ -23,7 +23,7 @@ four ports usable at once from four threads.
 
 | Offset | Name | Access | Meaning |
 |---|---|---|---|
-| 0x00 | CFG | RW | [4:0] out pin, [9:5] in pin, [14:10] clock-out pin (pin 31 = none); [15] LSB first; [16] idle level of out pin; [17] clock out enable; [18] CPOL; [19] CPHA; [20] open-drain out; [31] port enable |
+| 0x00 | CFG | RW | [4:0] out pin, [9:5] in pin, [14:10] clock-out pin (pin 31 = none); [15] LSB first; [16] idle level of out pin; [17] clock out enable; [18] CPOL; [19] CPHA; [20] open-drain out; [30] SNIFF edge capture (Plan 3 Task 2, see below); [31] port enable |
 | 0x04 | PERIOD | RW | bit period P in cycles, 2..65535. Must not change during a transfer or while a WAIT with a timeout is armed (undefined; found by the GPU cross-check and formal) |
 | 0x08 | WIDTH | RW | bits per word, 1..32 |
 | 0x0C | TX | W, blocking | push a word; blocks (replay) while the TX FIFO (depth 4) is full |
@@ -37,6 +37,15 @@ four ports usable at once from four threads.
 | 0x40 | CRC_POLY | RW | polynomial (normal form) |
 | 0x44 | CRC_VALUE | RW | running CRC; write = init |
 | 0x48 | CRC_CFG | RW | [4:0] width−1, [5] reflected (LSB-first LFSR, for CRC5/16-USB, CRC32), [8:7] feed: 0 off, 1 TX bits, 2 RX bits. Final XOR is done in C |
+
+**Edge capture (Plan 3 Task 2, CFG[30] SNIFF):** while SNIFF is set (CFG value after this
+cycle's write), every cycle n whose in-pin level differs from cycle n-1's pushes
+`(level << 31) | (n & 0x7FFF_FFFF)` into the RX FIFO (level = new level); a full FIFO drops
+the word and sets STATUS[9] RX_OVERFLOW (W1C). The shifter's own RX words are not pushed
+while sniffing; TX/OUT_AT/WAIT/CRC unchanged. SNIFF works without ENABLE (capture-only port
+claims no pins). Do not change the in pin in a CFG write whose result has SNIFF set (select
+the pin first). Pins 0..6 are captured at the pin-mux output: pad edge = word time + 1.
+Hardware: a 2:1 mux on the RX FIFO write data/strobe, no new registers.
 
 **Time rule:** a command for time T acts on the first cycle c with `(int32)(c − T) >= 0`. If T
 is already past when the store commits, it acts on the next cycle and sets **LATE**.
