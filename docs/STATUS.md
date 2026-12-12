@@ -17,6 +17,12 @@ step, so a fresh session (possibly on another account) can continue.
 - X at stop (1c4bc7a): all six PS/2 / DMX512 / NEC suites have passed at least once; NEC
   real-time passes on Verilator (7.35 M cycles, 75 s) — one Icarus confirmation run left (an
   earlier Icarus run hung; cause unknown, possibly test-side). Then merge X's branch.
+- Z at stop (0a1e077): Plan 3 T3 external clock designed (CFG[21] EXTCLK, CFG[22] FRAME for I2C
+  START/STOP -> STATUS[11]/[12], clock stretching; SPI target up to ~5 MHz at 60 MHz); Python
+  ISS + 19 unit tests pass. Not started: GPU ISS, RTL (~7 flops + 20:1 mux per port), formal,
+  C demos, area. Main baseline for comparison: synth 553,337 um^2, calibrated 67.5%.
+- S at stop (633dc34): re-synthesized current main (553,337 um^2); EQY PDR fallback added
+  (untested); gate-level suites on the new netlist not yet run.
 - H at stop (ce289a9): new tests already kill a mutant the old suite missed (mt_core #58 via
   test_debug_threads); mt_port mutation must restart (RTL changed); ~1-3 h of runs left.
 
