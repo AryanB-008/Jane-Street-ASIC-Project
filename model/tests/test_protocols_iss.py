@@ -157,6 +157,22 @@ def test_uart_echo_iss(P, rx_thread, gap):
     assert [v for _, v, _ in got] == list(data)
 
 
+# Plan 3 Task 1: with start on event the caller's own thread receives back to back. Measured
+# smallest P (24 random bytes, no gaps): 8N1 34 (with uart_getc_timeout 42), 8E1 62
+# (timeout 66); background thread 50 (8N1). Before start on event the in-thread echo needed
+# P >= ~256.
+@pytest.mark.parametrize("P,fmt,timeout_bits", [(34, (8, 0, 1), 0), (36, (8, 0, 1), 0),
+                                                (42, (8, 0, 1), 30), (62, (8, 1, 1), 0),
+                                                (66, (8, 1, 1), 30), (80, (7, 2, 2), 0)])
+def test_uart_echo_in_thread_back_to_back_iss(P, fmt, timeout_bits):
+    rng = random.Random(P * 3)
+    data = [rng.randrange(1 << min(fmt[0], 8)) for _ in range(40)]
+    p, got = run_echo(P, data, rx_thread=0, fmt=fmt, timeout_bits=timeout_bits)
+    assert [p.word("errors", i) for i in range(5)] == [0] * 5
+    assert p.word("received") == len(data)
+    assert [v for _, v, _ in got] == data
+
+
 @pytest.mark.parametrize("fmt", [(7, 1, 1), (8, 2, 2), (5, 0, 1), (9, 1, 1)])
 def test_uart_echo_formats_iss(fmt):
     rng = random.Random(fmt[0])

@@ -265,6 +265,24 @@ async def test_uart_echo_in_thread(dut):
 
 
 @cocotb.test()
+@cocotb.parametrize(P=[34, 40])
+async def test_uart_echo_in_thread_back_to_back(dut, P):
+    """Plan 3 Task 1: start on event lets the caller's own thread receive back to back (no
+    receive thread, no gaps) down to P = 34 (before: P >= ~256)."""
+    rng = random.Random(SEED * 23 + P)
+    await run_uart_echo(dut, P, bytes(rng.randrange(256) for _ in range(24)), rx_thread=0)
+
+
+@cocotb.test()
+async def test_uart_echo_in_thread_timeout_back_to_back(dut):
+    """uart_getc_timeout() in the caller's thread (STATUS[10] re-arm) with no gaps."""
+    rng = random.Random(SEED * 29)
+    prog = await run_uart_echo(dut, 48, bytes(rng.randrange(256) for _ in range(16)),
+                               rx_thread=0, timeout_bits=30)
+    assert await prog.get("timeouts") >= 1      # the idle start-up time out
+
+
+@cocotb.test()
 async def test_uart_echo_formats(dut):
     rng = random.Random(SEED * 13)
     for fmt in [(7, 1, 1), (8, 2, 2), (9, 1, 1)]:

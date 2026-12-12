@@ -124,3 +124,35 @@ def test_ports_match_python_iss(device):
             bad.append(i)
     assert not bad, f"lanes where the models disagree: {bad}"
     assert g.feat[:, F_PORT:].any(0).sum() > 60
+
+
+
+@pytest.mark.parametrize("device", ["cpu"] + (["cuda"] if torch.cuda.is_available() else []))
+def test_plan3_port_features_match_python_iss(device):
+    """Plan 3 Task 1 (start on event, STATUS[10], OUT_AT at the wrap edge, GPIO set/clear):
+    the hand-written programs of test_ports_plan3.py on both models, every cycle's pads."""
+    from test_ports_plan3 import PLAN3_PROGRAMS
+    cycles = 1400
+    lanes = [(prog(li(R_PORT, BASE), w, EBREAK), [], [0, 0, 0, 0], 1, inp)
+             for w, inp in PLAN3_PROGRAMS.values()]
+    g = BatchISS([w + [0] * (1024 - len(w)) for w, *_ in lanes],
+                 [[0] * 1024 for _ in lanes], [s for _, _, s, *_ in lanes],
+                 mask=[x[3] for x in lanes], device=device, ports=True,
+                 inputs=[x[4] for x in lanes]).run_cycles(cycles)
+    bad = []
+    for i, lane in enumerate(lanes):
+        exp = _python_ports(*lane, cycles)
+        got = (g.regs[i].tolist(), g.pc[i].tolist(), g.status[i].tolist(), g.dmem[i].tolist(),
+               int(g.gpio_out[i]), int(g.gpio_oe[i]), port_snapshot(g, i),
+               int(g.trace_hash[i]) & M64)
+        if got != exp:
+            bad.append(list(PLAN3_PROGRAMS)[i])
+    assert not bad, f"programs where the models disagree: {bad}"
+    names = feature_names()
+    hit = {names[j] for j in range(F_PORT, len(names)) if g.feat[:, j].any()}
+    for f in ("soe:armed", "soe:event_arms_start", "soe:start_on_time", "soe:start_late",
+              "soe:timeout_keeps_hold", "soe:hold_ended_by_start_at", "soe:hold_ended_by_wait",
+              "soe:word_held", "soe:event_at_arm_cycle", "status:wait_armed_read",
+              "out_at:wrap_edge", "gpio:out_set", "gpio:out_clr", "gpio:oe_set", "gpio:oe_clr",
+              "gpio:alias_subword"):
+        assert f in hit, f

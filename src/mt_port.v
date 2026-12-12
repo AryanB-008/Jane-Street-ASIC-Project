@@ -4,6 +4,8 @@
 // edge that ends cycle n (NOW = n) the register writes of cycle n are applied first, then the
 // port "ticks" (watcher, shifter, transfer start, OUT_AT), giving the state of cycle n+1.
 // Pin outputs (data_out, clk_out) come straight from registers.
+// Plan 3 Task 1: WAIT[2] start on event (wait_soe), STATUS[10] = WAIT armed and not fired,
+// a late OUT_AT acts next cycle even at the counter-wrap edge.
 `default_nettype none
 module mt_port (
     input  wire        clk,
@@ -43,6 +45,7 @@ module mt_port (
     reg        wait_armed, wait_fired;
     reg [1:0]  wait_cond;
     reg        wait_has_to;
+    reg        wait_soe;         // start on event armed (WAIT[2]); holds transfer starts
     reg [15:0] wait_tcnt, wait_pcnt;
     reg [31:0] event_time;
     reg        prev_in;
@@ -94,7 +97,7 @@ module mt_port (
             R_PERIOD: rdata = {16'd0, period};
             R_WIDTH:  rdata = {26'd0, width};
             R_RX:     rdata = rxq[rx_rd];
-            R_STATUS: rdata = {22'd0, rx_ovf, timed_out, late, busy, rx_cnt, tx_cnt};
+            R_STATUS: rdata = {21'd0, ev_wait, rx_ovf, timed_out, late, busy, rx_cnt, tx_cnt};
             R_OUTVAL: rdata = {31'd0, out_val};
             R_EVENT:  rdata = event_time;
             R_CPOLY:  rdata = crc_poly;
@@ -128,20 +131,6 @@ module mt_port (
     wire rx_done    = sample & last_bit & ~in_none;
     wire xfer_end   = busy & last_phase & last_bit;
 
-    // FIFO states after this cycle's push/pop (what the start check sees)
-    wire        tx_any_n   = (tx_cnt != 3'd0) | push_tx;
-    wire [31:0] tx_head    = (tx_cnt != 3'd0) ? txq[tx_rd] : wdata;
-    // START_AT this cycle
-    wire        start_w     = wr & woff == R_START;
-    wire        armed_n     = start_w | start_armed;
-    wire [31:0] stime_n     = start_w ? wdata : start_time;
-    wire [31:0] sdiff       = now1 - stime_n;
-    wire        start_reach = ~sdiff[31];
-    wire        can_start   = (~busy | xfer_end) & tx_any_n & en_n &
-                              (~armed_n | start_reach);
-
-    wire [31:0] load_tx = tx_head;
-
     // watcher (state after this cycle's WAIT write)
     wire        wait_w   = wr & woff == R_WAIT;
     wire        warm     = wait_w | (wait_armed & ~wait_fired);
@@ -151,15 +140,35 @@ module mt_port (
     wire        wto_fire = ~wait_w & wait_armed & ~wait_fired & wait_has_to &
                            wait_pcnt == 16'd1 & wait_tcnt == 16'd1;
 
+    // FIFO states after this cycle's push/pop (what the start check sees)
+    wire        tx_any_n   = (tx_cnt != 3'd0) | push_tx;
+    wire [31:0] tx_head    = (tx_cnt != 3'd0) ? txq[tx_rd] : wdata;
+    // START_AT this cycle
+    wire        start_w     = wr & woff == R_START;
+    wire        armed_n     = start_w | start_armed;
+    wire [31:0] stime_n     = start_w ? wdata : start_time;
+    wire [31:0] sdiff       = now1 - stime_n;
+    wire        start_reach = ~sdiff[31];
+    // start on event (WAIT[2]): while armed, no transfer starts; the hit arms START_AT for
+    // NOW + PERIOD (it never starts in the same cycle: PERIOD >= 2)
+    wire        soe_n       = wait_w ? wdata[2] : (~start_w & wait_soe);
+    wire        ev_start    = warm & whit & soe_n;
+    wire        can_start   = (~busy | xfer_end) & tx_any_n & en_n & ~soe_n &
+                              (~armed_n | start_reach);
+
+    wire [31:0] load_tx = tx_head;
+
     // OUT_AT (state after this cycle's write)
     wire        oat_w    = wr & woff == R_OUTAT & ~oat_pending;
     wire [31:0] otime_n  = oat_w ? wdata : oat_time;
     wire        oval_n   = oat_w ? out_val : oat_val;
     /* verilator lint_off UNUSEDSIGNAL */   // only the sign bits of these differences matter
     wire [31:0] odiff    = now1 - otime_n;
-    wire        oat_fire = (oat_w | oat_pending) & ~odiff[31];
     wire [31:0] ldiff    = now - wdata;                  // OUT_AT late: T already reached now
     /* verilator lint_on UNUSEDSIGNAL */
+    // a late OUT_AT acts next cycle whatever the distance to T (also T = NOW - (2^31 - 1),
+    // where NOW + 1 would read as 2^31 ahead)
+    wire        oat_fire = (oat_w & ~ldiff[31]) | ((oat_w | oat_pending) & ~odiff[31]);
 
     // RX word as it would be completed this cycle
     // LSB-first: shift right and insert the sample at bit width-1, so after `width` samples
@@ -178,6 +187,7 @@ module mt_port (
             out_val <= 1'b0; out_level <= 1'b0;
             oat_pending <= 1'b0; oat_val <= 1'b0; oat_time <= 32'd0;
             wait_armed <= 1'b0; wait_fired <= 1'b0; wait_cond <= 2'd0; wait_has_to <= 1'b0;
+            wait_soe <= 1'b0;
             wait_tcnt <= 16'd0; wait_pcnt <= 16'd0; event_time <= 32'd0; prev_in <= 1'b0;
             busy <= 1'b0; phase <= 16'd0; bitcnt <= 6'd0; sh_tx <= 32'd0; sh_rx <= 32'd0;
             tx_rd <= 2'd0; tx_wr <= 2'd0; tx_cnt <= 3'd0;
@@ -193,7 +203,7 @@ module mt_port (
                     if (wdata[8]) timed_out <= 1'b0;
                     if (wdata[9]) rx_ovf <= 1'b0;
                 end
-                R_START:  begin start_armed <= 1'b1; start_time <= wdata; end
+                R_START:  begin start_armed <= 1'b1; start_time <= wdata; wait_soe <= 1'b0; end
                 R_OUTVAL: out_val <= wdata[0];
                 R_OUTAT:  if (!oat_pending) begin
                               oat_pending <= 1'b1; oat_time <= wdata; oat_val <= out_val;
@@ -201,6 +211,7 @@ module mt_port (
                           end
                 R_WAIT:   begin
                               wait_armed <= 1'b1; wait_fired <= 1'b0; wait_cond <= wdata[1:0];
+                              wait_soe <= wdata[2];
                               wait_has_to <= wdata[31:16] != 16'd0;
                               wait_tcnt <= wdata[31:16]; wait_pcnt <= period;
                               timed_out <= 1'b0;
@@ -224,6 +235,10 @@ module mt_port (
                 end
             end
             prev_in <= pin_in;
+            // start on event: as if START_AT(NOW + PERIOD) were written in this cycle
+            if (ev_start) begin
+                wait_soe <= 1'b0; start_armed <= 1'b1; start_time <= now + {16'd0, period};
+            end
 
             // ---------------- shifter
             if (busy) begin
@@ -276,9 +291,10 @@ module mt_port (
     //
     // Software contract (assumed; model/metronome/ports.py and this file's header):
     //   - PERIOD and WIDTH are not written while a transfer is running (busy);
-    //   - PERIOD is not written while a WAIT with a timeout is armed and has not fired (the
-    //     RTL reloads its period counter from PERIOD; the ISS fixes the deadline at commit;
-    //     documented as undefined in the plan's pinned rules).
+    //   - PERIOD is not written while a WAIT with a timeout or with start on event is armed and
+    //     has not fired (the RTL reloads its period counter from PERIOD and adds PERIOD at the
+    //     event; the ISS fixes the deadline at commit; documented as undefined in the plan's
+    //     pinned rules).
     // A CFG write during a transfer is allowed; the bit-content checks skip that transfer.
     reg f_past;
     initial f_past = 1'b0;
@@ -287,11 +303,10 @@ module mt_port (
     always @(posedge clk) if (f_past && $past(rst_n)) assume (now == $past(now) + 32'd1);
     always @(*) begin
         if (busy) assume (!(wr && (woff == R_PERIOD || woff == R_WIDTH)));
-        if (wait_armed && !wait_fired && wait_has_to) assume (!(wr && woff == R_PERIOD));
-        // Excluded corner (reported): OUT_AT with T = NOW - (2^31 - 1) counts as late (T
-        // reached at NOW) but NOW + 1 is then 2^31 past T, which reads as "not reached", so
-        // the RTL and the ISS both keep it pending for 2^31 cycles instead of acting next cycle.
-        if (wr && woff == R_OUTAT) assume (now - wdata != 32'h7FFF_FFFF);
+        if (wait_armed && !wait_fired && (wait_has_to || wait_soe))
+            assume (!(wr && woff == R_PERIOD));
+        // (The OUT_AT corner T = NOW - (2^31 - 1) is no longer excluded: Plan 3 Task 1 made
+        // every late OUT_AT act next cycle.)
     end
 
     // (int32)(n - t) >= 0
@@ -332,6 +347,8 @@ module mt_port (
     reg [15:0] f_wcyc, f_wper;        // cycles since the commit - 1 = f_wper * P + f_wcyc
     reg        f_prev;
     reg [15:0] f_wto;                 // timeout of the last WAIT, in periods
+    reg        f_soe;                 // start on event armed: no transfer may start
+    reg        f_sev;                 // START_AT was armed by an event (not by a write)
 
     wire [15:0] f_half  = period >> 1;
     // last cycle of the transfer: last phase of the last bit
@@ -340,7 +357,8 @@ module mt_port (
     wire [31:0] f_sT_n   = f_wstart ? wdata : f_sT;
     wire        f_en_n   = f_wcfg ? wdata[31] : cfg[31];
     // a transfer starts at the end of this cycle (first bit driven at NOW + 1)
-    wire        f_start  = (~busy | f_xend) & (tx_cnt != 3'd0 | f_push) & f_en_n &
+    wire        f_soe_n  = f_wwait ? wdata[2] : (f_soe & ~f_wstart);
+    wire        f_start  = (~busy | f_xend) & (tx_cnt != 3'd0 | f_push) & f_en_n & ~f_soe_n &
                            (~f_sarm_n | f_reached(now + 32'd1, f_sT_n));
     wire        f_olate  = f_reached(now, wdata);              // OUT_AT time already reached
     wire        f_samp   = busy & (f_ph == f_half);
@@ -353,6 +371,9 @@ module mt_port (
                            (f_wc_n == 2'd3 & f_prev & ~pin_in);
     // the timeout comes due in the cycle that is to*P cycles after the commit
     wire        f_wdue   = f_whas & (f_wper == f_wto - 16'd1) & (f_wcyc == period - 16'd1);
+    // the watcher's condition is met in this cycle with start on event armed
+    wire        f_evst   = (f_wwait | (f_wa & ~f_wd)) & f_hit & f_soe_n;
+    wire        f_owrap  = f_woat & (now - wdata == 32'h7FFF_FFFF);   // OUT_AT at the wrap edge
 
     always @(posedge clk) begin
         if (!rst_n) begin
@@ -361,7 +382,7 @@ module mt_port (
             f_el <= 22'd0; f_ph <= 16'd0; f_bi <= 6'd0; f_xclean <= 1'b0; f_racc <= 32'd0;
             f_wa <= 1'b0; f_wd <= 1'b0; f_whas <= 1'b0; f_tout <= 1'b0; f_wc <= 2'd0;
             f_wn <= 32'd0; f_ev <= 32'd0; f_prev <= 1'b0; f_wto <= 16'd0;
-            f_wcyc <= 16'd0; f_wper <= 16'd0;
+            f_wcyc <= 16'd0; f_wper <= 16'd0; f_soe <= 1'b0; f_sev <= 1'b0;
         end else begin
             // rest level and OUT_AT: the level shows in the cycle whose NOW == T, or in the
             // cycle after the commit when T was already reached (then LATE)
@@ -376,8 +397,14 @@ module mt_port (
             if (f_woat && f_olate) f_late <= 1'b1;
             if (f_start && f_sarm_n && now + 32'd1 != f_sT_n) f_late <= 1'b1;
             // START_AT
-            if (f_wstart) begin f_sarm <= 1'b1; f_sT <= wdata; end
-            if (f_start) f_sarm <= 1'b0;
+            if (f_wstart) begin f_sarm <= 1'b1; f_sT <= wdata; f_sev <= 1'b0; end
+            if (f_start) begin f_sarm <= 1'b0; f_sev <= 1'b0; end
+            // start on event: WAIT[2] arms it (a plain WAIT or a START_AT write cancels it); the
+            // hit arms START_AT for the event cycle + PERIOD; a timeout keeps it armed
+            f_soe <= f_soe_n;
+            if (f_evst) begin
+                f_soe <= 1'b0; f_sarm <= 1'b1; f_sT <= now + {16'd0, period}; f_sev <= 1'b1;
+            end
             // transfer clock: bit f_bi, phase f_ph, f_el cycles since the start
             if (f_start) begin
                 f_el <= 22'd0; f_ph <= 16'd0; f_bi <= 6'd0; f_xclean <= 1'b1; f_racc <= 32'd0;
@@ -528,6 +555,10 @@ module mt_port (
             assert (wait_tcnt == f_wto - f_wper && wait_pcnt == period - f_wcyc);
         end
         if (sel && !we && woff == R_EVENT && ready) assert (rdata == f_ev);
+        // start on event; STATUS[10] = a WAIT is armed and has not fired
+        assert (wait_soe == f_soe);
+        if (wait_soe && !(sel && we && (woff == R_START || woff == R_WAIT))) assert (!can_start);
+        if (sel && !we && woff == R_STATUS) assert (rdata[10] == (f_wa && !f_wd));
         assert (prev_in == f_prev);
     end
 
@@ -551,6 +582,13 @@ module mt_port (
                     ($past(f_start) && $past(f_sarm_n) && now != $past(f_sT_n)));
         // an armed start never comes early
         if ($past(f_start) && $past(f_sarm_n)) assert (f_reached(now, $past(f_sT_n)));
+        // start on event: the event cycle E arms START_AT for exactly E + PERIOD, and EVENT_TIME
+        // reads E
+        if ($past(f_evst))
+            assert (start_armed && start_time == $past(now) + {16'd0, $past(period)} &&
+                    event_time == $past(now) && wait_fired && !wait_soe);
+        // a late OUT_AT (including the wrap edge) shows its level in the very next cycle
+        if ($past(f_woat) && $past(f_olate)) assert (!oat_pending && out_level == $past(out_val));
     end
 
 `ifdef F_ARITH
@@ -597,6 +635,14 @@ module mt_port (
         cover (f_tout && f_wto == 16'd1 && period == 16'd3);
         cover (f_tout && f_wto == 16'd2);
         cover (sel && !we && woff == R_EVENT && !ready);
+        // start on event: a transfer started exactly at E + P (no LATE); words held while
+        // armed, still held after a timeout; STATUS[10] read as 1; OUT_AT at the wrap edge
+        cover ($past(f_start && f_sev && !f_wstart) && now == $past(f_sT) && !late &&
+               $past(tx_cnt) != 3'd0);
+        cover (f_soe && tx_cnt != 3'd0 && !busy && f_wa && !f_wd);
+        cover (f_soe && f_wd && f_tout && tx_cnt != 3'd0 && !busy);
+        cover (sel && !we && woff == R_STATUS && rdata[10]);
+        cover ($past(f_owrap) && out_level != $past(out_level));
     end
 `endif
 endmodule

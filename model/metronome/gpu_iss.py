@@ -76,7 +76,14 @@ PORT_FEATS = ([f"port_read:{r}" for r in PREG] + [f"port_write:{r}" for r in PRE
                                                  "STATUS", "CRC_POLY", "CRC_VALUE", "CRC_CFG")] +
               [f"port{k}:{e}" for k in range(4) for e in ("start", "rx_push", "wait_fired",
                                                           "wait_timeout", "out_at_fired",
-                                                          "crc_step", "late")])
+                                                          "crc_step", "late")] +
+              # Plan 3 Task 1: start on event, STATUS[10], OUT_AT at the wrap edge, GPIO aliases
+              ["soe:armed", "soe:event_arms_start", "soe:start_on_time", "soe:start_late",
+               "soe:timeout_keeps_hold", "soe:hold_ended_by_start_at",
+               "soe:hold_ended_by_wait", "soe:word_held", "soe:event_at_arm_cycle",
+               "status:wait_armed_read", "out_at:wrap_edge",
+               "gpio:out_set", "gpio:out_clr", "gpio:oe_set", "gpio:oe_clr",
+               "gpio:alias_subword"])
 PF = {nm: F_PORT + i for i, nm in enumerate(PORT_FEATS)}
 NFEAT = F_PORT + len(PORT_FEATS)
 
@@ -382,6 +389,18 @@ class BatchISS:
         merged_oe = ((self.gpio_oe & ~bmask & M) | sdata) & 0xFF
         self.gpio_out = torch.where(sm & (mwa == 0x40), merged_out, self.gpio_out)
         self.gpio_oe = torch.where(sm & (mwa == 0x41), merged_oe, self.gpio_oe)
+        # write-1-to-set / write-1-to-clear aliases (0x110 OUT_SET, 0x114 OUT_CLR, 0x118 OE_SET,
+        # 0x11C OE_CLR); sdata already has the unwritten bytes as 0
+        self.gpio_out = torch.where(sm & (mwa == 0x44), (self.gpio_out | sdata) & 0xF_FFFF,
+                                    self.gpio_out)
+        self.gpio_out = torch.where(sm & (mwa == 0x45), self.gpio_out & ~sdata & 0xF_FFFF,
+                                    self.gpio_out)
+        self.gpio_oe = torch.where(sm & (mwa == 0x46), (self.gpio_oe | sdata) & 0xFF, self.gpio_oe)
+        self.gpio_oe = torch.where(sm & (mwa == 0x47), self.gpio_oe & ~sdata & 0xFF, self.gpio_oe)
+        if self.ports:
+            for a_, nm_ in ((0x44, "out_set"), (0x45, "out_clr"), (0x46, "oe_set"), (0x47, "oe_clr")):
+                self._hit(sm & (mwa == a_), PF["gpio:" + nm_])
+            self._hit(sm & (mwa >= 0x44) & (mwa <= 0x47) & (size < 4), PF["gpio:alias_subword"])
         for t in range(NT):
             sel = sm & spc_sel & (mwa - 4 == t)
             cur = self.start_pc[:, t]
@@ -479,7 +498,8 @@ PSTATE = ["cfg", "period", "width", "txlen", "rxlen", "late", "timed_out", "rx_o
           "st_armed", "st_time", "out_val", "out_level", "oat_pend", "oat_time", "oat_val",
           "w_armed", "w_fired", "w_cond", "w_hasdl", "w_dl", "w_armcyc", "event_time",
           "prev_in", "busy", "t0", "word", "rxword", "crc_cfg", "crc_poly", "crc_val",
-          "cw_cfg", "cw_poly", "cw_val", "cw_cfg_f", "cw_poly_f", "cw_val_f"]
+          "cw_cfg", "cw_poly", "cw_val", "cw_cfg_f", "cw_poly_f", "cw_val_f",
+          "soe", "st_ev", "oat_now"]
 
 
 def _reached(now, t):
@@ -532,7 +552,8 @@ def _pset(self, name, pk, m, val):
 
 def _port_status(P):
     return (P["txlen"] | (P["rxlen"] << 3) | (P["busy"] << 6) | (P["late"] << 7) |
-            (P["timed_out"] << 8) | (P["rx_ovf"] << 9))
+            (P["timed_out"] << 8) | (P["rx_ovf"] << 9) |
+            (((P["w_armed"] == 1) & (P["w_fired"] == 0)).long() << 10))
 
 
 def _port_read(self, pk, poff, ld, st):
@@ -540,7 +561,7 @@ def _port_read(self, pk, poff, ld, st):
     are not ready (blocking: replay with no side effect)."""
     g = lambda nm: self._pg(nm, pk)  # noqa: E731
     stat = _port_status({k: g(k) for k in ("txlen", "rxlen", "busy", "late", "timed_out",
-                                            "rx_ovf")})
+                                            "rx_ovf", "w_armed", "w_fired")})
     crc_cfg = g("crc_cfg")
     vals = {0x00: g("cfg"), 0x04: g("period"), 0x08: g("width"),
             0x10: self.rxq[self.ar, pk, 0], 0x14: stat, 0x1C: g("out_val"),
@@ -603,8 +624,11 @@ def _port_commit(self, h, pk, poff, ld, st, v, size):
         self._hit(c & (g(nm) == 1), PF[f])
         S(nm, c, 0)
     m = w(0x18)
+    self._hit(m & (g("soe") == 1), PF["soe:hold_ended_by_start_at"])
     S("st_armed", m, 1)
     S("st_time", m, v)
+    S("st_ev", m, 0)
+    S("soe", m, 0)                                          # cancels a start on event
     S("out_val", w(0x1C), v & 1)
     m = w(0x20)                                            # OUT_AT
     late = m & _reached(now, v)
@@ -613,6 +637,10 @@ def _port_commit(self, h, pk, poff, ld, st, v, size):
     S("oat_pend", m, 1)
     S("oat_time", m, v)
     S("late", late, 1)
+    S("oat_now", m, late.long())        # late: acts next cycle, whatever the distance to T
+    self._hit(m & ~_reached(now + 1, v) & late, PF["out_at:wrap_edge"])
+    self._hit(ld & (poff == 0x14) & (g("w_armed") == 1) & (g("w_fired") == 0),
+              PF["status:wait_armed_read"])
     m = w(0x24)                                            # WAIT
     self._hit(m & (g("w_armed") == 1) & (g("w_fired") == 0), PF["wait:rearm_while_armed"])
     to = (v >> 16) & 0xFFFF
@@ -621,6 +649,10 @@ def _port_commit(self, h, pk, poff, ld, st, v, size):
     S("w_armed", m, 1)
     S("w_fired", m, 0)
     S("w_cond", m, v & 3)
+    soe_new = (v >> 2) & 1
+    self._hit(m & (soe_new == 1), PF["soe:armed"])
+    self._hit(m & (soe_new == 0) & (g("soe") == 1), PF["soe:hold_ended_by_wait"])
+    S("soe", m, soe_new)
     S("w_armcyc", m, torch.full_like(v, now))
     S("timed_out", m, 0)
     for o, nm in ((0x40, "poly"), (0x44, "val"), (0x48, "cfg")):   # CRC: applied in the tick
@@ -698,6 +730,15 @@ def _port_tick(self):
         hit(fire & (cond == c), "wait:fired_" + nm)
     hit(tmo, "wait:timeout")
     hit((fire | tmo) & (P["w_armcyc"] == n), "wait:fired_at_arm_cycle")
+    # start on event: the hit arms START_AT for n + PERIOD (a timeout keeps the hold)
+    ev = fire & (P["soe"] == 1)
+    hit(ev, "soe:event_arms_start")
+    hit(ev & (P["w_armcyc"] == n), "soe:event_at_arm_cycle")
+    hit(tmo & (P["soe"] == 1), "soe:timeout_keeps_hold")
+    P["st_armed"] = torch.where(ev, 1, P["st_armed"])
+    P["st_time"] = torch.where(ev, (n + P["period"]) & M, P["st_time"])
+    P["st_ev"] = torch.where(ev, 1, P["st_ev"])
+    P["soe"] = torch.where(ev, 0, P["soe"])
     P["w_fired"] = torch.where(fire | tmo, 1, P["w_fired"])
     P["event_time"] = torch.where(fire | tmo, n, P["event_time"])
     P["timed_out"] = torch.where(tmo, 1, P["timed_out"])
@@ -752,9 +793,14 @@ def _port_tick(self):
         P[k] = torch.zeros_like(P[k])
     # start of a transfer at n+1
     sa = P["st_armed"] == 1
-    go = ((P["busy"] == 0) & (P["txlen"] > 0) & (((cfg >> 31) & 1) == 1) &
+    held = P["soe"] == 1
+    hit(held & (P["txlen"] > 0) & ((P["busy"] == 0) | end), "soe:word_held")
+    go = ((P["busy"] == 0) & (P["txlen"] > 0) & (((cfg >> 31) & 1) == 1) & ~held &
           (~sa | _reached(n1, P["st_time"])))
     late = go & sa & (P["st_time"] != n1)
+    hit(go & sa & (P["st_ev"] == 1) & ~late, "soe:start_on_time")
+    hit(late & (P["st_ev"] == 1), "soe:start_late")
+    P["st_ev"] = torch.where(go, 0, P["st_ev"])
     for k in range(4):
         self._hit(go[:, k], PF[f"start:port{k}"])
     clk_en = ((cfg >> 17) & 1) == 1
@@ -785,7 +831,8 @@ def _port_tick(self):
     self.txq = torch.where(go.unsqueeze(2), torch.roll(self.txq, -1, 2), self.txq)
     P["txlen"] = P["txlen"] - go.long()
     # OUT_AT
-    f = (P["oat_pend"] == 1) & _reached(n1, P["oat_time"])
+    f = (P["oat_pend"] == 1) & (_reached(n1, P["oat_time"]) | (P["oat_now"] == 1))
+    P["oat_now"] = torch.where(f, 0, P["oat_now"])
     hit(f & (P["oat_time"] == n1), "out_at:on_time")
     hit(f & (P["out_level"] != P["oat_val"]), "out_at:level_change")
     P["out_level"] = torch.where(f, P["oat_val"], P["out_level"])
@@ -811,7 +858,9 @@ def port_snapshot(g, i):
                     P["late"][k], P["timed_out"][k], P["rx_ovf"][k], P["out_val"][k],
                     P["out_level"][k], P["oat_pend"][k], P["event_time"][k], P["busy"][k],
                     P["crc_cfg"][k], P["crc_poly"][k],
-                    P["crc_val"][k] & ((1 << ((P["crc_cfg"][k] & 31) + 1)) - 1)))
+                    P["crc_val"][k] & ((1 << ((P["crc_cfg"][k] & 31) + 1)) - 1),
+                    P["soe"][k], P["st_armed"][k],
+                    P["st_time"][k] if P["st_armed"][k] else 0))
     return out
 
 
@@ -820,7 +869,8 @@ def python_port_snapshot(m):
     for p in m.ports.ports:
         out.append((p.cfg, p.period, p.width, list(p.txq), list(p.rxq), p.late, p.timed_out,
                     p.rx_overflow, p.out_val, p.out_level, int(p.oat_pending), p.event_time,
-                    int(p.busy), p.crc.cfg, p.crc.poly, p.crc.value))
+                    int(p.busy), p.crc.cfg, p.crc.poly, p.crc.value,
+                    int(p.soe), int(p.start_armed), p.start_time if p.start_armed else 0))
     return out
 
 

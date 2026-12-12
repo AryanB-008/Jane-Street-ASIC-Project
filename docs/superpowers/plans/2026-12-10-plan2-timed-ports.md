@@ -24,22 +24,30 @@ four ports usable at once from four threads.
 | Offset | Name | Access | Meaning |
 |---|---|---|---|
 | 0x00 | CFG | RW | [4:0] out pin, [9:5] in pin, [14:10] clock-out pin (pin 31 = none); [15] LSB first; [16] idle level of out pin; [17] clock out enable; [18] CPOL; [19] CPHA; [20] open-drain out; [31] port enable |
-| 0x04 | PERIOD | RW | bit period P in cycles, 2..65535. Must not change during a transfer or while a WAIT with a timeout is armed (undefined; found by the GPU cross-check and formal) |
+| 0x04 | PERIOD | RW | bit period P in cycles, 2..65535. Must not change during a transfer or while a WAIT with a timeout or with start on event is armed and has not fired (undefined; found by the GPU cross-check and formal) |
 | 0x08 | WIDTH | RW | bits per word, 1..32 |
 | 0x0C | TX | W, blocking | push a word; blocks (replay) while the TX FIFO (depth 4) is full |
 | 0x10 | RX | R, blocking | pop a word; blocks while the RX FIFO (depth 4) is empty |
-| 0x14 | STATUS | R / W1C | [2:0] TX level, [5:3] RX level, [6] busy, [7] LATE (sticky, write 1 to clear), [8] last WAIT timed out |
+| 0x14 | STATUS | R / W1C | [2:0] TX level, [5:3] RX level, [6] busy, [7] LATE (sticky, write 1 to clear), [8] last WAIT timed out, [9] RX overflow (W1C), [10] a WAIT is armed and has not fired (read only; Plan 3) |
 | 0x18 | START_AT | W | first bit of the next transfer starts at absolute time T |
 | 0x1C | OUT_VAL | RW | value that OUT_AT drives |
 | 0x20 | OUT_AT | W, blocking | captures OUT_VAL now; from cycle T the out pin rests at that level; blocks while one is pending |
-| 0x24 | WAIT | W | arms a watcher (checks every cycle from the next one): 0 low, 1 high, 2 rising, 3 falling; [31:16] optional timeout in periods (0 = none). Reading EVENT_TIME blocks until it fires |
+| 0x24 | WAIT | W | arms a watcher (checks every cycle from the next one): [1:0] 0 low, 1 high, 2 rising, 3 falling; [2] start on event (Plan 3): when the condition is met at cycle E, START_AT is armed for E + PERIOD in that cycle (as if written then); from the WAIT write until then no transfer starts (words can be queued in advance); a timeout keeps that hold, a START_AT write or a WAIT with [2] = 0 ends it; [31:16] optional timeout in periods (0 = none). Reading EVENT_TIME blocks until it fires |
 | 0x28 | EVENT_TIME | R | cycle at which the last WAIT condition (or timeout) happened; STATUS[8] says which |
 | 0x40 | CRC_POLY | RW | polynomial (normal form) |
 | 0x44 | CRC_VALUE | RW | running CRC; write = init |
 | 0x48 | CRC_CFG | RW | [4:0] width−1, [5] reflected (LSB-first LFSR, for CRC5/16-USB, CRC32), [8:7] feed: 0 off, 1 TX bits, 2 RX bits. Final XOR is done in C |
 
 **Time rule:** a command for time T acts on the first cycle c with `(int32)(c − T) >= 0`. If T
-is already past when the store commits, it acts on the next cycle and sets **LATE**.
+is already past when the store commits, it acts on the next cycle and sets **LATE**. (Plan 3:
+this holds for every reached T, including T = commit − (2³¹ − 1), where the next cycle already
+reads as 2³¹ before T; OUT_AT used to stay pending for 2³¹ cycles there.)
+
+**GPIO aliases (Plan 3):** `0x2000_0110` GPIO_OUT_SET, `0x2000_0114` GPIO_OUT_CLR,
+`0x2000_0118` GPIO_OE_SET, `0x2000_011C` GPIO_OE_CLR: write-only (read 0); bits written as 1
+are set / cleared, the others keep their value (a sub-word store only touches its bytes);
+applied at the end of the cycle like every write. Threads can share GPIO without
+read-modify-write races.
 
 **Bit timing** (transfer starting at t0): bit i is driven on the out pin from cycle
 `t0 + i*P`; the in pin is sampled at `t0 + i*P + P/2` (integer division); with clock out

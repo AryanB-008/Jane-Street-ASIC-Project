@@ -9,7 +9,9 @@ Timing model (cycle c, NOW = n during that cycle):
   Writes are applied at the end of c, then the port "ticks": it computes its state for c+1.
 - OUT_AT(T): captures OUT_VAL when the store commits; the pin shows that level from the cycle
   whose NOW == T (so OUT_VAL can be rewritten right after for the next OUT_AT). If T <= n when the
-  store commits (T already reached), it shows from n+1 and LATE is set.
+  store commits (T already reached), it shows from n+1 and LATE is set. This holds for every
+  reached T, including T = n - (2^31 - 1), where n + 1 is already 2^31 past T (Plan 3 Task 1:
+  before, that one T stayed pending for 2^31 cycles).
 - A transfer starts at t0 (first bit driven during cycle t0). It starts as soon as the TX FIFO
   has a word, or at the START_AT time if one is armed. Bit i is driven during
   [t0 + i*P, t0 + (i+1)*P); the in pin is sampled during cycle t0 + i*P + P//2. The next queued
@@ -21,9 +23,18 @@ Timing model (cycle c, NOW = n during that cycle):
   n on (level, or edge against the previous cycle's level). A timeout of `to` periods fires in
   cycle n + to*P. EVENT_TIME (read) blocks while the watcher is armed and has not fired; it
   returns NOW of the cycle that satisfied the condition (or timed out, flagged in STATUS[8]).
+  STATUS[10] = a WAIT is armed and has not fired (the non-blocking form of "EVENT_TIME would
+  block").
+- Start on event (WAIT[2] = 1, Plan 3 Task 1): when the condition is met in cycle E, START_AT is
+  armed for E + PERIOD in that cycle, exactly as if START_AT(E + P) had been written in cycle E.
+  From the WAIT write until then, the port holds: no transfer starts, so the word that clocks
+  the receive can be queued in advance. A timeout does not arm START_AT and keeps the hold
+  (nothing to receive); a START_AT write, or a WAIT write with bit 2 clear, ends the hold (and
+  cancels the start on event). Not a field of its own; hold = the flag `soe` below.
 - CFG keeps only its defined bits ([20:0] and [31]); PERIOD is clamped to 2..65535 and WIDTH
   to 1..32. Do not change PERIOD/WIDTH while a transfer is running, and do not change PERIOD
-  while a WAIT with a timeout is armed (the RTL counts periods; the result is undefined).
+  while a WAIT with a timeout or with start on event is armed and has not fired (the RTL
+  counts periods and adds PERIOD at the event; the result is undefined).
 - Blocking accesses (TX full, RX empty, OUT_AT pending, EVENT not yet) replay in the core and
   have no side effect.
 """
@@ -58,6 +69,8 @@ def cfg_od(c): return (c >> 20) & 1
 def cfg_enable(c): return (c >> 31) & 1
 
 WAIT_LOW, WAIT_HIGH, WAIT_RISE, WAIT_FALL = 0, 1, 2, 3
+WAIT_START = 1 << 2          # start on event: START_AT = event time + PERIOD
+ST_WAIT_ARMED = 1 << 10      # STATUS: WAIT armed, not fired
 
 
 def _reached(now, t):
@@ -87,6 +100,8 @@ class Port:
         self.oat_pending = False
         self.oat_time = 0
         self.oat_val = 0
+        self.oat_now = False            # late OUT_AT: acts at the end of the commit cycle
+        self.soe = False                # start on event armed (holds transfer starts)
         self.wait_armed = False
         self.wait_fired = False
         self.wait_cond = 0
@@ -123,7 +138,8 @@ class Port:
 
     def status(self):
         return (len(self.txq) | (len(self.rxq) << 3) | (int(self.busy) << 6) |
-                (self.late << 7) | (self.timed_out << 8) | (self.rx_overflow << 9))
+                (self.late << 7) | (self.timed_out << 8) | (self.rx_overflow << 9) |
+                (int(self.wait_armed and not self.wait_fired) << 10))
 
     # ---- MMIO (W stage): reads return a value or raise Replay; writes return a commit fn ----
     def read(self, off, n):
@@ -160,6 +176,7 @@ class Port:
                 self.oat_pending, self.oat_time, self.oat_val = True, v, self.out_val
                 if late:
                     self.late = 1
+                    self.oat_now = True
             return act
         if off == CFG:
             def act():
@@ -177,12 +194,14 @@ class Port:
         if off == START_AT:
             def act():
                 self.start_armed, self.start_time = True, v
+                self.soe = False
             return act
         if off == OUT_VAL: return lambda: setattr(self, "out_val", v & 1)
         if off == WAIT:
             def act():
                 self.wait_armed, self.wait_fired = True, False
                 self.wait_cond = v & 3
+                self.soe = bool(v & WAIT_START)
                 to = (v >> 16) & 0xFFFF
                 self.wait_deadline = ((n + to * self.period) & M32) if to else None
                 self.timed_out = 0
@@ -203,6 +222,9 @@ class Port:
                    (c == WAIT_FALL and self.prev_in == 1 and pin_in == 0))
             if hit:
                 self.wait_fired, self.event_time = True, n
+                if self.soe:            # as if START_AT(n + P) were written in this cycle
+                    self.soe = False
+                    self.start_armed, self.start_time = True, (n + self.period) & M32
             elif self.wait_deadline is not None and n == self.wait_deadline:
                 self.wait_fired, self.event_time, self.timed_out = True, n, 1
         self.prev_in = pin_in
@@ -231,7 +253,7 @@ class Port:
                        value=self.crc_w.get("value"), bit=crc_bit)
         self.crc_w = {}
         # start of a transfer at n+1
-        if not self.busy and self.txq and cfg_enable(self.cfg):
+        if not self.busy and self.txq and cfg_enable(self.cfg) and not self.soe:
             go = (not self.start_armed) or _reached((n + 1) & M32, self.start_time)
             if go:
                 if self.start_armed and ((n + 1 - self.start_time) & M32) != 0:
@@ -241,8 +263,8 @@ class Port:
                 self.word = self.txq.pop(0)
                 self.rxword = 0
         # OUT_AT
-        if self.oat_pending and _reached((n + 1) & M32, self.oat_time):
-            self.out_level, self.oat_pending = self.oat_val, False
+        if self.oat_pending and (self.oat_now or _reached((n + 1) & M32, self.oat_time)):
+            self.out_level, self.oat_pending, self.oat_now = self.oat_val, False, False
 
 
 class Ports:

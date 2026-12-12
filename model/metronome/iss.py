@@ -35,6 +35,14 @@ START_PC0 = 0x2000_0010
 GPIO_OUT = 0x2000_0100
 GPIO_OE = 0x2000_0104
 GPIO_IN = 0x2000_0108
+# Write-1-to-set / write-1-to-clear aliases of GPIO_OUT and GPIO_OE (Plan 3 Task 1): bits
+# written as 1 are set (cleared), the others keep their value, so threads can share the GPIO
+# registers without read-modify-write races. Applied at the end of the cycle like every write;
+# a sub-word store only touches the bytes it writes. Write-only (read as 0).
+GPIO_OUT_SET = 0x2000_0110
+GPIO_OUT_CLR = 0x2000_0114
+GPIO_OE_SET = 0x2000_0118
+GPIO_OE_CLR = 0x2000_011C
 NOW = 0x2000_0200
 WAIT_UNTIL = 0x2000_0204
 
@@ -362,4 +370,13 @@ class Machine:
             self._pending = lambda: setattr(self, "gpio_out", merge(self.gpio_out) & GPIO_BITS)
         elif a == GPIO_OE:
             self._pending = lambda: setattr(self, "gpio_oe", merge(self.gpio_oe) & OE_BITS)
+        elif a in (GPIO_OUT_SET, GPIO_OUT_CLR, GPIO_OE_SET, GPIO_OE_CLR):
+            v = data & bitmask
+            name, bits = ("gpio_out", GPIO_BITS) if a < GPIO_OE_SET else ("gpio_oe", OE_BITS)
+            clr = a in (GPIO_OUT_CLR, GPIO_OE_CLR)
+
+            def do():
+                old = getattr(self, name)
+                setattr(self, name, ((old & ~v) if clr else (old | v)) & bits)
+            self._pending = do
         # other addresses: write ignored

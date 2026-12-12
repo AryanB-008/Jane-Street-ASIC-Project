@@ -23,6 +23,8 @@ static unsigned parity_of(unsigned v, unsigned bits, unsigned parity) {
 
 static unsigned par_bits(const uart_t *u) { return u->parity != UART_PARITY_NONE; }
 
+static void rx_arm(uart_t *u);
+
 static void configure(uart_t *u) {
     u->rx_stop_mask = 1u << (u->data_bits + par_bits(u));
     u->data_mask = (1u << u->data_bits) - 1u;
@@ -40,17 +42,25 @@ static void configure(uart_t *u) {
         mt_port_cfg_t c = { .out_pin = MT_PIN_NONE, .in_pin = u->rx_pin, .clk_pin = MT_PIN_NONE,
                             .period = u->period, .width = u->data_bits + par_bits(u) + 1u,
                             .lsb_first = 1, .idle_level = 1 };
-        mt_port_config(u->rx_port, &c);
-        mt_port_clear_flags(u->rx_port);
+        unsigned k = u->rx_port;
+        if (u->rx_armed) {
+            /* reconfiguring: a dummy word is queued and held. Let it run (START_AT ends the
+             * hold) and drop what it samples, so the port is idle before PERIOD changes. */
+            R(k, START_AT) = mt_now();
+            while (mt_port_busy(k))
+                ;
+            while (R(k, STATUS) & (7u << 3))
+                (void)R(k, RX);
+        }
+        mt_port_config(k, &c);
+        mt_port_clear_flags(k);
         u->rx_armed = 0;
-        u->rx_regs = &R(u->rx_port, 0);
+        u->rx_regs = &R(k, 0);
         /* line idle (high): watch for the first start bit right away. (If a frame is going
          * by at this moment, its first low data bit would look like a start bit; such a
          * frame comes out as garbage or an error, and the receiver resyncs.) */
-        unsigned high = (MT_GPIO_IN >> u->rx_pin) & 1u;
-        if (high)
-            R(u->rx_port, WAIT) = MT_WAIT_LOW;
-        u->rx_armed = high;
+        if ((MT_GPIO_IN >> u->rx_pin) & 1u)
+            rx_arm(u);
         u->rx_thread = MT_NUM_THREADS;
         u->rx_head = u->rx_tail = u->rx_overruns = 0;
     }
@@ -63,6 +73,7 @@ void uart_init(uart_t *u, unsigned tx_port, unsigned tx_pin, unsigned rx_port, u
     u->tx_pin = tx_pin;
     u->rx_pin = rx_pin;
     u->period = period_cycles;
+    u->rx_armed = 0;                      /* no dummy word queued yet */
     u->data_bits = 8;
     u->parity = UART_PARITY_NONE;
     u->stop_bits = 1;
@@ -107,17 +118,28 @@ void uart_flush(uart_t *u) {
 
 /* ------------------------------------------------------------------------------------ RX */
 
-/* Arm the start-bit watcher. Called only while the line is high, so "low" fires exactly at
- * the start bit's falling edge (and if the edge came a few cycles before this store, it fires
- * at once, a few cycles late: well inside the half-bit sampling margin). */
+/* Arm the receiver for the next frame (Plan 3: start on event). The watcher looks for the
+ * start bit with WAIT[2] set, so when it fires at cycle E the port itself starts the receive
+ * at E + P: bit i (data, parity, stop) is sampled at E + (i+1)*P + P/2 with no software in the
+ * timing path. The dummy TX word that clocks the receive is queued right away; the port holds
+ * it until the start edge. Called while the line is high, so "low" fires at the start bit's
+ * falling edge (an edge a few cycles before the store fires at once, a few cycles late: well
+ * inside the half-bit sampling margin).
+ * Invariant: rx_armed = 1 <=> exactly one dummy word is queued for the next frame. */
+#define RX_ARM(r, cond) do { \
+        (r)[WAIT / 4] = (cond) | MT_WAIT_START; \
+        (r)[TX / 4] = 0; \
+    } while (0)
+
 static void rx_arm(uart_t *u) {
-    R(u->rx_port, WAIT) = MT_WAIT_LOW;
+    RX_ARM(u->rx_regs, MT_WAIT_LOW);
     u->rx_armed = 1;
 }
 
 /* After an error the line may be anywhere inside a frame: wait until it has been high for a
  * whole frame, then arm. budget = bit periods allowed (0 = no limit). Returns 0 or
- * UART_TIMEOUT. */
+ * UART_TIMEOUT. Only called with rx_armed = 0 (no dummy word queued: these plain WAITs end
+ * any start-on-event hold). */
 static int rx_resync(uart_t *u, unsigned budget) {
     unsigned k = u->rx_port;
     unsigned frame = 2u + u->data_bits + par_bits(u);
@@ -145,17 +167,6 @@ static int rx_resync(uart_t *u, unsigned budget) {
     }
 }
 
-/* Read the start edge time E from the armed watcher (blocks until it fires) and make the
- * port sample the rest of the frame: transfer start at E + P, so bit i (data, parity, stop)
- * is sampled at E + (i+1)*P + P/2. Both stores must commit before E + P: this is the
- * critical path (about 4 instructions = 16 cycles after the edge), kept inline with the
- * register pointer and P already in registers. */
-#define RX_START(r, P, e) do { \
-        (e) = (r)[EVENT / 4];                 \
-        (r)[START_AT / 4] = (e) + (P);        \
-        (r)[TX / 4] = 0;   /* dummy word: clocks the receive */ \
-    } while (0)
-
 /* Check one sampled word (data, parity, stop bit). */
 __attribute__((noinline)) static int rx_decode_slow(uart_t *u, uint32_t w, int late) {
     if (!(w & u->rx_stop_mask))
@@ -175,29 +186,26 @@ static inline __attribute__((always_inline)) int rx_decode(uart_t *u, uint32_t w
     return rx_decode_slow(u, w, late);
 }
 
-/* Finish a frame started by RX_START: get the sampled bits and check them. The watcher for
- * the next start bit is armed first thing (we are in the stop bit, half a bit before the
- * next start edge can come); after a framing error rx_armed = 0 makes the next call resync
- * instead of trusting it. */
+/* Take the next sampled frame (blocks until its stop bit has been sampled) and arm for the
+ * following one first thing: we are in the stop bit, half a bit before the next start edge
+ * can come. A low stop bit (framing error) leaves the receiver unarmed, so the next call
+ * resyncs instead of taking the line's level for a start bit. */
 static inline __attribute__((always_inline)) int rx_finish(uart_t *u) {
     volatile uint32_t *r = u->rx_regs;
-    uint32_t w = r[RX / 4];               /* blocks until the stop bit has been sampled */
-    r[WAIT / 4] = MT_WAIT_LOW;
-    int late = (r[STATUS / 4] & MT_STATUS_LATE) != 0;
+    uint32_t w = r[RX / 4];
+    if (w & u->rx_stop_mask)
+        RX_ARM(r, MT_WAIT_LOW);
+    else
+        u->rx_armed = 0;
+    int late = (r[STATUS / 4] & MT_STATUS_LATE) != 0;   /* only if the dummy word came late */
     if (late)
         r[STATUS / 4] = MT_STATUS_LATE;
-    int c = rx_decode(u, w, late);
-    if (c < 0 && c != UART_ERR_PARITY)
-        u->rx_armed = 0;                  /* framing error or late: resync on the next call */
-    return c;
+    return rx_decode(u, w, late);
 }
 
 static inline __attribute__((always_inline)) int rx_getc(uart_t *u) {
     if (!u->rx_armed)
         rx_resync(u, 0);
-    volatile uint32_t *r = u->rx_regs;
-    uint32_t P = u->period, e;
-    RX_START(r, P, e);
     return rx_finish(u);
 }
 
@@ -207,26 +215,20 @@ static int rx_getc_timeout(uart_t *u, unsigned timeout_bits) {
     if (timeout_bits > 0xFFFFu)
         timeout_bits = 0xFFFFu;
     volatile uint32_t *r = u->rx_regs;
-    uint32_t P = u->period;
-    if (!u->rx_armed) {
-        if (rx_resync(u, timeout_bits) != 0)
-            return UART_TIMEOUT;
-    } else {
-        /* If the line is high there was no start bit yet (a low line means the armed watcher
-         * has fired): re-arm with a timeout. "Low" also catches an edge that falls between
-         * the check and the store, a few cycles late; everything is computed first so the
-         * check and the store are back to back. */
-        uint32_t arm = MT_WAIT_LOW | timeout_bits << 16, mask = 1u << u->rx_pin;
-        if (MT_GPIO_IN & mask)
-            r[WAIT / 4] = arm;
-    }
-    uint32_t e = r[EVENT / 4];
+    if (!u->rx_armed && rx_resync(u, timeout_bits) != 0)
+        return UART_TIMEOUT;
+    /* No start bit yet (STATUS[10]: the watcher is still armed): re-arm it with the timeout.
+     * The dummy word stays queued and held. If the edge comes between the check and the
+     * store, the new "low" watcher fires at once, a few cycles late (inside the margin). */
+    uint32_t arm = MT_WAIT_LOW | MT_WAIT_START | timeout_bits << 16;
+    if (r[STATUS / 4] & MT_STATUS_WAIT_ARMED)
+        r[WAIT / 4] = arm;
+    (void)r[EVENT / 4];
     if (r[STATUS / 4] & MT_STATUS_TIMEOUT) {
-        rx_arm(u);                        /* line is high: keep watching for the next byte */
+        /* the line stayed high: keep watching (the hold and the dummy word stay) */
+        r[WAIT / 4] = MT_WAIT_LOW | MT_WAIT_START;
         return UART_TIMEOUT;
     }
-    r[START_AT / 4] = e + P;              /* same as RX_START, after the timeout check */
-    r[TX / 4] = 0;
     return rx_finish(u);
 }
 
@@ -235,34 +237,29 @@ static int rx_getc_timeout(uart_t *u, unsigned timeout_bits) {
 static uart_t *volatile rx_thread_uart[MT_NUM_THREADS];
 
 /* The receive thread does only the time-critical part and leaves the checks to the reader:
- * it puts each raw sampled word (bit 31 = LATE) in the buffer. Between the stop-bit sample
- * and being back on EVENT it runs about 9 instructions, so back-to-back bytes work down to
- * P of about 53. After a framing error it does not resync on an idle frame (that would
- * cost time on every byte); like a hardware UART it waits for the next falling edge, so if
- * the line is in the middle of a frame the next bytes may come out wrong until it idles. */
+ * it puts each raw sampled word (bit 31 = LATE) in the buffer. The sampling itself needs no
+ * software timing (start on event); the thread only has to re-arm within about half a bit of
+ * each stop-bit sample (two stores right after the RX load). After a framing error it does
+ * not resync on an idle frame (that would cost time on every byte); like a hardware UART it
+ * waits for the next falling edge, so if the line is in the middle of a frame the next bytes
+ * may come out wrong until it idles. */
 static void rx_thread_main(void) {
     uart_t *u = rx_thread_uart[mt_hartid()];
     if (!u->rx_armed)
         rx_resync(u, 0);
     volatile uint32_t *r = u->rx_regs;
-    uint32_t P = u->period, stop = u->rx_stop_mask;
+    uint32_t stop = u->rx_stop_mask;
     unsigned h = u->rx_head;
     for (;;) {
-        uint32_t e = r[EVENT / 4];
-        r[START_AT / 4] = e + P;
-        r[TX / 4] = 0;
-        /* a late start has already happened by now; an on-time one has not (no LATE) */
-        uint32_t late = r[STATUS / 4] & MT_STATUS_LATE;
-        if (late)
-            r[STATUS / 4] = MT_STATUS_LATE;
         uint32_t w = r[RX / 4];
         /* next start bit. "Low" also catches an edge that came a few cycles before this
          * store (a sender running fast); after a framing error (stop bit low, line maybe
-         * still low) it is replaced by "falling edge", which waits for the line to go high
-         * first, as a hardware UART does. */
-        r[WAIT / 4] = MT_WAIT_LOW;
-        if (!(w & stop))                  /* framing error: wait for high, then a fall */
-            r[WAIT / 4] = MT_WAIT_FALL;
+         * still low) "falling edge" waits for the line to go high first, as a hardware
+         * UART does. */
+        RX_ARM(r, (w & stop) ? MT_WAIT_LOW : MT_WAIT_FALL);
+        uint32_t late = r[STATUS / 4] & MT_STATUS_LATE;
+        if (late)
+            r[STATUS / 4] = MT_STATUS_LATE;
         /* no full check here (it would cost time): the reader notices overruns */
         u->rx_buf[h & (UART_RX_BUF - 1u)] = w | late << 24;
         u->rx_head = ++h;

@@ -14,6 +14,12 @@
 #define MT_GPIO_OUT         MT_REG(0x20000100u)  /* 20 bits, see pin index in docs */
 #define MT_GPIO_OE          MT_REG(0x20000104u)  /* 8 bits: output enables of uio[7:0] */
 #define MT_GPIO_IN          MT_REG(0x20000108u)  /* 20 bits, synchronized pin levels */
+/* Write-1-to-set / write-1-to-clear aliases (write-only): only the bits written as 1 change,
+ * so several threads can share GPIO_OUT / GPIO_OE without read-modify-write races. */
+#define MT_GPIO_OUT_SET     MT_REG(0x20000110u)
+#define MT_GPIO_OUT_CLR     MT_REG(0x20000114u)
+#define MT_GPIO_OE_SET      MT_REG(0x20000118u)
+#define MT_GPIO_OE_CLR      MT_REG(0x2000011Cu)
 #define MT_NOW              MT_REG(0x20000200u)  /* cycles since reset (wraps) */
 #define MT_WAIT_UNTIL       MT_REG(0x20000204u)  /* store blocks until NOW reaches the value */
 
@@ -51,6 +57,11 @@ static inline int mt_thread_running(unsigned h) { return (MT_THREAD_ENABLE >> h)
 static inline void mt_gpio_write(uint32_t v) { MT_GPIO_OUT = v; }
 static inline uint32_t mt_gpio_read(void) { return MT_GPIO_IN; }
 static inline void mt_gpio_set_oe(uint32_t mask) { MT_GPIO_OE = mask; }
+/* Set / clear only the pins in `mask` (atomic: safe when threads share the GPIO registers). */
+static inline void mt_gpio_set(uint32_t mask) { MT_GPIO_OUT_SET = mask; }
+static inline void mt_gpio_clear(uint32_t mask) { MT_GPIO_OUT_CLR = mask; }
+static inline void mt_gpio_oe_set(uint32_t mask) { MT_GPIO_OE_SET = mask; }
+static inline void mt_gpio_oe_clear(uint32_t mask) { MT_GPIO_OE_CLR = mask; }
 
 /* ------------------------------------------------------------------ timed ports
  * Four ports (0..3) put bits on pins at exact clock cycles. C decides what and when; the
@@ -85,8 +96,14 @@ typedef struct {
     unsigned lsb_first, idle_level, clk_out, cpol, cpha, open_drain;
 } mt_port_cfg_t;
 
-enum { MT_STATUS_LATE = 1u << 7, MT_STATUS_TIMEOUT = 1u << 8, MT_STATUS_RX_OVERFLOW = 1u << 9 };
-enum { MT_WAIT_LOW = 0, MT_WAIT_HIGH = 1, MT_WAIT_RISE = 2, MT_WAIT_FALL = 3 };
+enum { MT_STATUS_LATE = 1u << 7, MT_STATUS_TIMEOUT = 1u << 8, MT_STATUS_RX_OVERFLOW = 1u << 9,
+       MT_STATUS_WAIT_ARMED = 1u << 10 /* a WAIT is armed and has not fired (read only) */ };
+enum { MT_WAIT_LOW = 0, MT_WAIT_HIGH = 1, MT_WAIT_RISE = 2, MT_WAIT_FALL = 3,
+       /* start on event: when the condition is met at cycle E, the port starts its next
+        * transfer at E + PERIOD (as if START_AT(E + PERIOD) were written at E). Until then no
+        * transfer starts, so the word can be queued in advance. A timeout keeps that hold; a
+        * START_AT write or a WAIT without this bit ends it. PERIOD must not change while armed. */
+       MT_WAIT_START = 4 };
 
 static inline void mt_port_config(unsigned k, const mt_port_cfg_t *c) {
     MT_PORT_PERIOD(k) = c->period;
@@ -121,6 +138,23 @@ static inline void mt_port_out_at(unsigned k, unsigned level, uint32_t t) {
 static inline uint32_t mt_port_wait(unsigned k, unsigned cond, unsigned timeout_periods) {
     MT_PORT_WAIT(k) = (cond & 3u) | (timeout_periods & 0xFFFFu) << 16;
     return MT_PORT_EVENT(k);
+}
+/* Arm the watcher without blocking (cond may include MT_WAIT_START); read the result later with
+ * mt_port_event_time(), or poll mt_port_wait_armed(). */
+static inline void mt_port_wait_arm(unsigned k, unsigned cond, unsigned timeout_periods) {
+    MT_PORT_WAIT(k) = (cond & 7u) | (timeout_periods & 0xFFFFu) << 16;
+}
+static inline uint32_t mt_port_event_time(unsigned k) { return MT_PORT_EVENT(k); }
+/* 1 while the last WAIT is armed and has not fired (EVENT_TIME would block). */
+static inline int mt_port_wait_armed(unsigned k) {
+    return (MT_PORT_STATUS(k) & MT_STATUS_WAIT_ARMED) != 0;
+}
+/* Receive one word that starts at an edge: the port samples bit i at E + (i+1)*P + P/2, where
+ * E is the cycle `cond` (e.g. MT_WAIT_FALL for a UART start bit) is met. Arms the watcher with
+ * start on event and queues the word that clocks the receive; read it with mt_port_get(). */
+static inline void mt_port_recv_on(unsigned k, unsigned cond, unsigned timeout_periods) {
+    mt_port_wait_arm(k, cond | MT_WAIT_START, timeout_periods);
+    MT_PORT_TX(k) = 0;
 }
 static inline uint32_t mt_port_status(unsigned k) { return MT_PORT_STATUS(k); }
 static inline int mt_port_timed_out(unsigned k) { return (MT_PORT_STATUS(k) & MT_STATUS_TIMEOUT) != 0; }
