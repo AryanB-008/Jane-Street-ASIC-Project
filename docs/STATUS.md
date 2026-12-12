@@ -14,7 +14,10 @@ step, so a fresh session (possibly on another account) can continue.
   was stopped at 9 suites, all PASS: re-run the full regression first thing.
 - Agents with WIP to resume: V routing; H mutation round 2 + coverage (new illegal/thread/pin/
   debug tests pass); S gate-level + EQY; X PS/2 (12.5k passes), NEC (done=0 was a harness bug:
-  debug port reads DMEM only when threads are halted), DMX512 — final runs pending; Y Verilator
+  debug port reads DMEM only when threads are halted), DMX512 — at stop (9dcb5e9): PS/2 all 3
+  PASS, DMX512 PASS, NEC ÷16 loopback PASS; NEC remote-to-chip needs one re-run after a sigrok
+  tolerance fix; NEC real-time FAILS (thread 0 still running at 8.1 M cycles; debug per X's
+  next steps); Y Verilator
   for all cocotb benches (speed-up, second simulator); Z Plan 3 Task 3 target roles (external
   clock; RTL not to be merged before V's routing budget is known).
 - Owner: Vivado arriving (asked: this machine or the other laptop? not answered yet); FPGA board
