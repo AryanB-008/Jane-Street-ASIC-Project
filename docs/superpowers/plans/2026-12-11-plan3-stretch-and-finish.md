@@ -25,6 +25,13 @@ action only with the owner's explicit permission, spare capacity only for necess
 - A port mode that pushes (timestamp, pin level) into the RX FIFO on every edge of its in pin.
 - Demo: the chip records its own UART/I2C traffic on another thread and the test compares the
   captured edges with sigrok's decode. Novelty for the write-up: the chip debugs its own bus.
+- DONE 2026-12-11: CFG[30] SNIFF (rules in model/metronome/ports.py docstring and Plan 2's
+  pinned decisions); C API mt_port_sniff_start/read/stop, mt_sniff_time/level,
+  mt_port_rx_count; demo sw/examples/sniff.c; tests model/tests/test_sniff.py (ISS + C demo),
+  GPU cross-check lanes + coverage features, RTL lockstep programs (test_core_ports.py
+  sniff_*), random generator (rgen_ports: 15% of configurations sniff), formal (port.sby:
+  push == edge, word == {level, NOW}, FIFO count, overflow rises/falls only as specified),
+  full chip test/test_sniff.py (pad waveform + sigrok on both + C decode + device model).
 
 ### Task 3: Target (device) roles (small-medium area)
 - External clock for a port (shift on edges of a chosen input pin) for SPI target and I2C target.

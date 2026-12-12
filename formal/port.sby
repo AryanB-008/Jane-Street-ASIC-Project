@@ -1,6 +1,7 @@
 # mt_port properties (Plan 2, Task 9): OUT_AT timing, LATE, START_AT, FIFO order/no loss/no
 # duplicate (one symbolic tracked word per FIFO), bit timing and transfer length, RX sampling,
-# WAIT event time and timeout. Run: sby -f formal/port.sby  (or make -C formal;
+# WAIT event time and timeout, edge capture (SNIFF: one word per in-pin change = {level, NOW},
+# FIFO count, RX_OVERFLOW). Run: sby -f formal/port.sby  (or make -C formal;
 # `sby -f port.sby cover` checks the covers)
 [tasks]
 bmc

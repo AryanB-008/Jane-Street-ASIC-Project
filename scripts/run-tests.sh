@@ -31,11 +31,13 @@ i2c_100k|make -s -C test TB=tb TESTS=test_i2c WAVES=0 SIM_BUILD=sim_build/rtl_i2
 all_four|make -s -C test TB=tb TESTS=test_all_four WAVES=0 SIM_BUILD=sim_build/rtl_all_four
 jtag|make -s -C test TB=tb TESTS=test_jtag_swd WAVES=0 SIM_BUILD=sim_build/rtl_jtag COCOTB_TEST_FILTER=test_jtag_idcode
 swd|make -s -C test TB=tb TESTS=test_jtag_swd WAVES=0 SIM_BUILD=sim_build/rtl_swd COCOTB_TEST_FILTER=test_swd
+sniff|make -s -C test TB=tb TESTS=test_sniff WAVES=0 SIM_BUILD=sim_build/rtl_sniff
 mtload|python -m pytest -q tools/mtload/tests
 fpga_wrapper|make -s -C fpga/sim WAVES=0
 fpga_bridge|make -s -C fpga/sim TB=tb_bridge TESTS=test_bridge WAVES=0
 fpga_sram_eq|make -s -C fpga/sim TB=tb_sram_eq TESTS=test_sram_eq
 fpga_sram|make -s -C fpga/sim TB=tb_sram TESTS=test_sram
+arch_test|JOBS=2 ACT_OPTIONAL=1 scripts/arch-test.sh
 S
 )
 # Coverage-selected random PORT programs (model/gpu_port_fuzz.py, generator rgen_ports)

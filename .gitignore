@@ -43,3 +43,7 @@ vivado*.log
 formal/port/
 formal/pinmux/
 formal/port_mutants/
+# riscv-arch-test clone (owner-approved, read-only) and the arch-test build output
+tools/riscv-arch-test/
+verif/arch-test/build/
+ci-logs/

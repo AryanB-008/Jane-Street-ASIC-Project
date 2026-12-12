@@ -3,6 +3,55 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Session 7 end (2026-12-12, evening) — READ THIS FIRST
+
+- Same blocker: routing congestion (see the session 6 block). Agent V (worktree
+  agent-ae5b5a009941f0da6) has a routing estimator + latch register file option (WIP); resume it
+  FIRST. Its preliminary synth numbers: latch regfile -87k um^2; latch + FIFO 2 + 3 ports -186k.
+  Then: CI chip build of its recommendation (push only with owner permission).
+- Merged this session: write-up + datasheet update (78d7ab9: JTAG/SWD, sniffer, arch tests,
+  verification numbers, routing story, port limitations; TODO list in the write-up appendix).
+- Agents with WIP branches to resume (SendMessage by agent id, or re-launch with the branch):
+  V routing fix; P port upgrades (Plan 3 T1); H mutation/coverage + new gap tests; R1 1-Wire
+  re-run then merge WS2812/1-Wire; S gate-level suites + EQY; X PS/2, NEC IR, DMX512 (new).
+- After V: Plan 3 T3 (SPI/I2C target roles) needs P merged first.
+- Session 8 (2026-12-12 night): agents resumed with FIXED job budgets (V 8, H 5, S 4, X 3, P 2,
+  R1 1) because independent jobs.sh sizing overloaded the machine (load 30-46). Interim: 1-Wire
+  full chip passes (sigrok link+network); H added illegal-encoding, thread-restart, pin-conflict
+  and 4-thread debug tests (all pass, no bugs); X has PS/2, NEC IR, DMX512 drivers, one open
+  issue: NEC ÷16 loopback, ISS completes but chip leaves done=0 (investigating; possible real
+  mismatch).
+
+## Session 6 end (2026-12-12, midday) — READ THIS FIRST
+
+- **Blocker: routing congestion.** CI gds #4 (bc69a42) placed fine (area fix worked) but timed
+  out at 6 h in detailed routing. Global routing: Metal3 90.2% (overflow 6835), Metal2 83.1%,
+  Metal4 37.0%, total overflow 8210; detailed routing stuck at ~6,500-8,000 violations. Only
+  Metal2-4 carry signals. Owner-downloaded CI log saved at ci-logs/gds4_3_gds.txt (git-ignored;
+  GRT report near line 37856). The local LibreLane run (runs/) died early with an STA error
+  (local env issue at step 12, not a design problem); not needed.
+- **Agent V (critical path, worktree .claude/worktrees/agent-ae5b5a009941f0da6):** local flow
+  through global routing + fix sweep: density/padding, macro placement, 3 ports, FIFO 2,
+  register file in 2P SRAM (fix the gds #1 PSM-0069 power check), and a LATCH-BASED register file
+  with clock gating (owner idea; Ibex-style sg13g2 latches + ICG cells; TSPC/HLFF custom cells
+  rejected: not in the std-cell library, and the problem is wiring, not flop type). Resume V
+  first; then CI check of its recommendation (push only with owner permission).
+- **Merged today:** JTAG + SWD (C drivers, sigrok-checked), sniffer mode (Plan 3 Task 2, CFG[30],
+  ~0 area), riscv-arch-test RV32E 39/39 on ISS + RTL (QEMU reference signatures;
+  scripts/arch-test.sh), demo-board loader. Full regression passed after the sniffer merge.
+- **Agent results so far (WIP branches):** H: line coverage 99.6%, toggle 88.2%, expression
+  94.6%; mutation kill rates alu 93.5%, decode 87.9%, pinmux 88.9%, core 84.4%, port (pre-sniffer)
+  89.9%; top gaps: illegal encodings, debug port on threads 1-3, pin conflicts. R1: WS2812 done
+  (sigrok-checked); 1-Wire full-chip test needs one re-run (test bug fixed). S: gate-level flow
+  scripts/gl-test.sh works (system 12/12, uart suites pass on gates; register file has no reset,
+  harness zeroes it); EQY nearly working. V: routing estimator + latch regfile option (WIP).
+- **Still in worktrees (WIP, resume with SendMessage or re-launch):** P port upgrades (Plan 3
+  T1; must merge main incl. sniffer, re-check area), H coverage+mutation, R1 WS2812 + 1-Wire,
+  S gate-level flow.
+- **Resources (owner):** no desktop reserve any more; scripts/jobs.sh keeps 1 core + 1 GB.
+  Spare capacity only for necessary work.
+- **Owner to-do:** team names; confirm WRITEUP.md section 9; verify fpga/boolean.xdc pins.
+
 ## Session 5-6 update (2026-12-12) — READ THIS FIRST, then the session 4 block below
 
 - **Area fix (owner's choice)** in src/config.json: SYNTH_STRATEGY "AREA 2", clock uncertainty
@@ -74,6 +123,30 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
 
 ## Log
 
+### 2026-12-12 — write-up and datasheet updated for the merged work
+- `docs/writeup/WRITEUP.md` (~5,300 words of prose): JTAG, SWD, sniffer ("the chip debugs its
+  own bus"), riscv-arch-test 39/39, demo-board loader, IMEM sizes after LTO; coverage,
+  mutation (with survivor analysis) and gate-level status marked preliminary with branch
+  commits; physical design: area 90.9% -> 66%, gds #4 routing congestion, latch register file
+  and other variants (preliminary, b5577c4), TSPC/HLFF rejected; port limitations from the
+  driver work. `docs/info.md`: protocol list, CFG[30] SNIFF rules, JTAG/SWD drivers and pins,
+  demo-board loader command. Remaining TODOs: the write-up's appendix.
+### 2026-12-12 — RISC-V architectural tests (riscv-arch-test, ACT4) on ISS and RTL
+- `scripts/arch-test.sh` (suite `arch_test` in run-tests.sh) runs the official suite's RV32E
+  `E` tests (39) on the ISS and the RTL core: **39/39 pass on both, 156/156 checks**
+  (signature ELF: signature equal to the reference word for word; self-checking ELF: reaches
+  RVMODEL_HALT_PASS). Negative controls: one changed expected word fails on both models; a
+  mutated `sra` fails E-sra/E-srai on the RTL. Details: `verif/arch-test/README.md`.
+- Reference model: QEMU (`qemu-system-riscv32 -M none -cpu rv32e`, already on the machine)
+  instead of Sail (not installed); ACT4's own sig_modify builds the self-checking ELFs.
+- Suite cloned (owner-approved, shallow, sparse, read-only) into tools/riscv-arch-test
+  (commit 0c9b3c9, branch act4). Not run: M/Zmmul/Zba/Zbb/Zbs/Zca/Zcb (not implemented) and
+  the privileged tests (need standard M-mode CSRs). rvtest_config.h hand-written (riscv-udb
+  not installed).
+- 4 KB limit: tests need 16-129 KB code and ~32 KB data, so `verif/arch-test/tb_arch.v` builds
+  the unchanged mt_core/mt_periph with IAW = 16, DAW = 14 and behavioural memories with
+  mt_sram timing; src/ untouched. Known limit: on a mismatch the ACT failure report loads
+  from IMEM, so a failing test stops with ERR_ACCESS instead of printing (still a fail).
 ### 2026-12-12 — JTAG and SWD hosts in C (debug protocols, existing port hardware only)
 - `sw/lib/jtag.c` + `include/jtag.h`: two ports started with START_AT on the same cycle
   (port A: TCK clock-out + TDI + TDO in, mode 0, LSB first; port B: TMS only), so TMS/TDI
@@ -100,6 +173,33 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
 - Port limitations found: no timed direction switch for a bidirectional pin (worked around
   as above; costs a clock pause per turnaround); TCK/SWCLK stop between words whenever the
   word width changes; WIDTH max 32 so longer scans are split (clock pauses, allowed).
+### 2026-12-12 — edge capture "sniffer" port mode (Plan 3, Task 2)
+- Rule (ports.py docstring, Plan 2 pinned decisions): CFG[30] SNIFF. While set (CFG value
+  after this cycle's write), each cycle n whose in-pin level differs from cycle n-1's pushes
+  `(level << 31) | NOW[30:0]` into the RX FIFO; full FIFO -> word dropped + STATUS[9]
+  RX_OVERFLOW. Shifter RX words are not pushed while sniffing (TX etc. unchanged). Works with
+  ENABLE = 0 (capture-only port claims no pins). One pin per port. Do not change the in pin
+  in a CFG write whose result has SNIFF set (ISS and RTL select the pin one cycle apart).
+  Pins 0..6 are captured at the pin-mux output: pad edge = word time + 1.
+- RTL (src/mt_port.v): a 2:1 mux in front of the RX FIFO write (data + strobe), reusing
+  prev_in; no new registers. Area (place-estimate, AREA 2, UNC 0.15, HOLD 0.05):
+  CALIBRATED util_ci_dpl 66.3% (baseline 66.4%: no measurable change); timing met.
+- C API (metronome.h): mt_port_sniff_start/stop/read, mt_port_rx_count, mt_sniff_level,
+  mt_sniff_time (extends the 31-bit time), mt_port_overflowed, MT_CFG_SNIFF.
+- Demo sw/examples/sniff.c: thread 0 UART TX, thread 1 captures pin 0 into DMEM and decodes
+  the bytes in C from the edge times. Keeps up with any data for P >= 32.
+- Tests: model/tests/test_sniff.py (ISS rules + the C demo vs pad edges), GPU ISS (own
+  implementation + 8 coverage features; 20k-seed fuzz, 1000 cross-checked, 0 disagree, all
+  143 port features hit; test/selected_port_seeds.txt regenerated), rgen_ports (15% of
+  configurations sniff, own random stream; rgen.py masks bit 30), RTL lockstep programs
+  sniff_* (negative control: NOW+1 timestamp mutant fails 3), formal/port.sby (push ==
+  edge, word == {level, NOW}, FIFO count, overflow rise/fall), full chip test/test_sniff.py
+  (captured edges == pad waveform exactly; sigrok on the pad VCD and on a VCD rebuilt from
+  the edges; C decode; device model; overflow at P = 6). Results: model 673 pass, RTL
+  lockstep 178/178 (23 hand + 4 selected + seeds 0-150), full chip 4/4, port.sby bmc/prove/
+  cover PASS.
+- Next: merge into main (other agent's port features touch the same files: conflicts expected
+  only in the CFG mask line and adjacent blocks).
 
 ### 2026-12-11 — demo board loader (RP2350 MicroPython firmware + DemoBoardBackend)
 
