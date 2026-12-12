@@ -87,7 +87,7 @@ async def test_dmx512_frames(dut):
     # BREAK, the line held at mark before that.
     for k, ((sc, sl), p) in enumerate(zip(exp, pk)):
         a = p["t_break"] - 100
-        b = pk[k + 1]["t_break"] - 100 if k + 1 < len(pk) else rec.rec._last + 1
+        b = pk[k + 1]["t_break"] - 100 if k + 1 < len(pk) else rec.rec._last + 3000
         vcd_k = slice_vcd(rec.rec, a, b, vcd.replace(".vcd", f"_{k}.vcd"))
         ch = {"dmx": "dmx"}
         assert decode(vcd_k, "dmx512", ch, annotation="error") == []
@@ -99,9 +99,11 @@ async def test_dmx512_frames(dut):
 
 
 def slice_vcd(rec, a, b, path):
+    """Cycles [a, b) of the recording, shifted to start at time 0 (sigrok samples a VCD from
+    time 0, and would take the time before the first change as a long BREAK)."""
     out = PinRecorder(clock_period_ns=REAL_NS)
-    out.record(a, {"dmx": "1"})
+    out.record(0, {"dmx": "1"})
     for c, v in rec.changes("dmx"):
         if a < c < b:
-            out.record(c, {"dmx": v})
-    return out.write_vcd(path, end_cycle=b)
+            out.record(c - a, {"dmx": v})
+    return out.write_vcd(path, end_cycle=b - a)

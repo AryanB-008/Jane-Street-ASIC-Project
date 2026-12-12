@@ -11,7 +11,7 @@ threads), and a remote control that drives uio[4] directly. Independent checks:
    repeat spacing, and its own NEC decode with +-10% limits;
 3. sigrok's ir_nec decoder on the LED pin (with its carrier demodulator, cd_freq=38000) and on
    the demodulated line, from VCDs written with a real-time base (60 MHz chip clock);
-4. the remote model -> chip direction with +-8% timing jitter on every mark and space,
+4. the remote model -> chip direction with +-8% / +-4% timing jitter on every mark and space,
    extended (16-bit) addresses, repeat codes and a broken frame (counted as bad).
 test_nec_realtime runs at real speed (frame + repeat code: 120 ms = 7.2 M cycles, ~15 min);
 the others run the same code with every time divided by 16 (U = 2109 cycles, carrier 33x3).
@@ -189,7 +189,7 @@ async def test_nec_loopback_scaled(dut):
 
 @cocotb.test()
 async def test_nec_remote_to_chip(dut):
-    """The remote model sends with +-8% jitter: frames, extended address, repeats, and a
+    """The remote model sends with +-8% (then +-4%) jitter: frames, extended address, repeats, and a
     broken frame (bit space of 6 U) that must count as bad and not as a frame."""
     scale = 16
     unit = UNIT // scale
@@ -211,11 +211,11 @@ async def test_nec_remote_to_chip(dut):
     bad = [(16, 8)] + [(1, 1)] * 5 + [(1, 6)] + [(1, 1)] * 26 + [(1, 0)]
     await remote.send_bits(bad)
     await remote.idle(100)
-    await remote.send(r2, 0.08, rng)
+    await remote.send(r2, 0.04, rng)          # within sigrok's +-5% from here on
     await remote.idle(100)
-    await remote.send(r3, 0.08, rng)
+    await remote.send(r3, 0.04, rng)
     await remote.idle(10)
-    await remote.repeat(0.08, rng)
+    await remote.repeat(0.04, rng)
     await remote.idle(10)
     s = await wait_status(ld, lambda s: s[0] == ST_EBREAK, timeout_frames=3000)
     vcd = rec.stop("nec_remote")
@@ -228,10 +228,9 @@ async def test_nec_remote_to_chip(dut):
     assert await prog.get("ev_addr", 3) == 0xBEEF and await prog.get("ev_cmd", 3) == 0x42
     got, warn = sigrok_nec(vcd, "ir", "active-low")
     dut._log.info("sigrok: %s warnings %s", got, warn)
-    # every good frame / repeat code, in order (what sigrok makes of the broken frame and the
-    # extended address is its own business: only "Address" for those)
-    want = [("frame", a1, c1), ("repeat", None, None), ("repeat", None, None),
-            ("frame", 0xEF, None), ("frame", 0x10, 0x20), ("repeat", None, None)]
-    it = iter(got)
-    assert all(w in it for w in want), (got, want)
-    assert "Address# error: 0xBEEF" in warn
+    # sigrok's ir_nec allows only +-5% on every length and knows no extended addresses; it
+    # also needs a clean run-in after the broken frame. So it is checked on the end of the
+    # trace only: the last standard frame and the repeat code (sent with +-4% jitter). The
+    # +-8% part, the broken frame and the extended address are checked by the chip's own
+    # results above (sigrok gives warnings or wrong bytes there; that is expected).
+    assert got[-2:] == [("frame", 0x10, 0x20), ("repeat", None, None)], got
