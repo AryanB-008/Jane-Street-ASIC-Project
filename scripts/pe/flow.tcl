@@ -110,7 +110,16 @@ set uni [expr ceil(100.0 * $std / $ROWAREA + 2) / 100.0]
 if {$uni > $DENS} { say "GPL target density $DENS too low, using uniform $uni"; set DENS $uni }
 if {$DENS > 0.99} { set DENS 0.99 }
 set gpl_args [list -density $DENS]
-if {[env PE_ROUTABILITY 0]} { lappend gpl_args -routability_driven }
+# CI (LibreLane 3.1 default PL_ROUTABILITY_DRIVEN=1) places routability-driven, with the GRT
+# layer adjustment set first; GPL_CELL_PADDING (sites) is split left/right as in gpl.tcl.
+if {[env PE_ROUTABILITY 0]} {
+    foreach l {Metal2 Metal3 Metal4} { set_global_routing_layer_adjustment $l [env PE_GRT_ADJ 0.3] }
+    lappend gpl_args -routability_driven
+}
+set gpad [expr int([env PE_GPL_PAD 0]) / 2]
+if {$gpad > 0} { lappend gpl_args -pad_left $gpad -pad_right $gpad }
+set dpad [expr int([env PE_DPL_PAD 0]) / 2]
+if {$dpad > 0} { set_placement_padding -global -left $dpad -right $dpad }
 global_placement {*}$gpl_args
 area_report gpl
 
@@ -150,3 +159,50 @@ if {[catch {detailed_placement -max_displacement {500 100}}]} {
     say "DPL ok"
 }
 timing_report final
+
+# --- Routing estimate (scripts/route-estimate.sh): PDN as in CI, then global routing with
+# CI's settings (LibreLane grt.tcl: GRT_ADJUSTMENT 0.3 on every layer, signal and clock on
+# Metal2-Metal4, -congestion_iterations 50 -verbose -allow_congestion), optionally a few
+# detailed-routing iterations (PE_DRT_ITERS).
+if {[env PE_ROUTE 0]} {
+    # PDN (src/pdn_cfg.tcl with PDN_MULTILAYER 0): Metal1 follow-pin rails, Metal4 stripes
+    # (config.json PDN_V*), rail-to-stripe via stacks. The SRAM stripes that
+    # Project.ExtendPowerStripes adds run over the macros, which block routing anyway.
+    add_global_connection -net VPWR -pin_pattern {^VDD$} -power
+    add_global_connection -net VGND -pin_pattern {^VSS$} -ground
+    add_global_connection -net VPWR -pin_pattern {^VDD!$}
+    add_global_connection -net VPWR -pin_pattern {^VDDARRAY!$}
+    add_global_connection -net VGND -pin_pattern {^VSS!$}
+    global_connect
+    set_voltage_domain -name CORE -power VPWR -ground VGND
+    define_pdn_grid -name stdcell_grid -starts_with POWER -voltage_domain CORE
+    add_pdn_stripe -grid stdcell_grid -layer Metal4 -width 2.1 -pitch 44.96 -offset 6.15 \
+        -spacing 3.52 -starts_with POWER
+    add_pdn_stripe -grid stdcell_grid -layer Metal1 -width 0.44 -followpins
+    add_pdn_connect -grid stdcell_grid -layers "Metal1 Metal4"
+    if {[catch {pdngen} e]} { say "pdngen: $e" }
+
+    foreach l {Metal2 Metal3 Metal4} { set_global_routing_layer_adjustment $l [env PE_GRT_ADJ 0.3] }
+    set_routing_layers -signal Metal2-Metal4 -clock Metal2-Metal4
+    global_route -congestion_iterations 50 -verbose -allow_congestion -guide_file $OUT/route.guide
+    say "GRT done"
+    write_db $OUT/grt.odb
+    # instance dump for the hotspot map (scripts/pe/hotspots.py): name master bbox nets...
+    set f [open $OUT/insts.txt w]
+    foreach inst [[ord::get_db_block] getInsts] {
+        set b [$inst getBBox]
+        set nets {}
+        foreach it [$inst getITerms] {
+            set n [$it getNet]
+            if {$n ne "NULL" && [$n getSigType] eq "SIGNAL"} { lappend nets [$n getName] }
+        }
+        puts $f "[$inst getName] [[$inst getMaster] getName] [$b xMin] [$b yMin] [$b xMax] [$b yMax] [join $nets { }]"
+    }
+    close $f
+    set iters [env PE_DRT_ITERS 0]
+    if {$iters > 0} {
+        detailed_route -guide $OUT/route.guide -droute_end_iter $iters -or_seed 42 -verbose 1 \
+            -bottom_routing_layer Metal2 -top_routing_layer Metal4 -output_drc $OUT/drt.drc
+        say "DRT done"
+    }
+}

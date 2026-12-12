@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Area experiments for scripts/place-estimate.sh: copy src/ and apply RTL variants to the COPY.
 Not functionally verified: for sizing only.
-  make_variant.py <src_dir> <dest_dir> [fifo2] [ports3] [rfsram] [areset]
+  make_variant.py <src_dir> <dest_dir> [fifo2] [ports3] [rfsram] [latch] [areset]
 fifo2  : timed-port TX/RX FIFOs 2 deep instead of 4 (mt_port.v)
 ports3 : 3 timed ports instead of 4 (mt_ports.v; port 3 outputs tied off)
+latch  : register file in latches + clock gates (mt_regfile USE_LATCH=1)
 rfsram : register file in two RM_IHPSG13_2P_64x32_c2 macros (mt_regfile USE_SRAM=1)
 areset : every 'always @(posedge clk) begin if (!rst_n)' block gets an asynchronous reset,
          so flops use the dfrbpq RESET_B pin instead of a tie cell + reset gating
@@ -50,6 +51,8 @@ for v in variants:
         ])
     elif v == "rfsram":
         edit("mt_regfile.v", [("parameter USE_SRAM = 0", "parameter USE_SRAM = 1")])
+    elif v == "latch":
+        edit("mt_regfile.v", [("`define MT_RF_LATCH_DEFAULT 0", "`define MT_RF_LATCH_DEFAULT 1")])
     elif v == "areset":
         for f in ("mt_periph.v", "mt_crc.v", "mt_port.v", "mt_mmio.v", "mt_spi_dbg.v",
                   "mt_core.v", "mt_top.v"):
