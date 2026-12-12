@@ -3,6 +3,25 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Session 7 end (2026-12-12, evening) — READ THIS FIRST
+
+- Same blocker: routing congestion (see the session 6 block). Agent V (worktree
+  agent-ae5b5a009941f0da6) has a routing estimator + latch register file option (WIP); resume it
+  FIRST. Its preliminary synth numbers: latch regfile -87k um^2; latch + FIFO 2 + 3 ports -186k.
+  Then: CI chip build of its recommendation (push only with owner permission).
+- Merged this session: write-up + datasheet update (78d7ab9: JTAG/SWD, sniffer, arch tests,
+  verification numbers, routing story, port limitations; TODO list in the write-up appendix).
+- Agents with WIP branches to resume (SendMessage by agent id, or re-launch with the branch):
+  V routing fix; P port upgrades (Plan 3 T1); H mutation/coverage + new gap tests; R1 1-Wire
+  re-run then merge WS2812/1-Wire; S gate-level suites + EQY; X PS/2, NEC IR, DMX512 (new).
+- After V: Plan 3 T3 (SPI/I2C target roles) needs P merged first.
+- Session 8 (2026-12-12 night): agents resumed with FIXED job budgets (V 8, H 5, S 4, X 3, P 2,
+  R1 1) because independent jobs.sh sizing overloaded the machine (load 30-46). Interim: 1-Wire
+  full chip passes (sigrok link+network); H added illegal-encoding, thread-restart, pin-conflict
+  and 4-thread debug tests (all pass, no bugs); X has PS/2, NEC IR, DMX512 drivers, one open
+  issue: NEC ÷16 loopback, ISS completes but chip leaves done=0 (investigating; possible real
+  mismatch).
+
 ## Session 6 end (2026-12-12, midday) — READ THIS FIRST
 
 - **Blocker: routing congestion.** CI gds #4 (bc69a42) placed fine (area fix worked) but timed
@@ -20,6 +39,12 @@ step, so a fresh session (possibly on another account) can continue.
 - **Merged today:** JTAG + SWD (C drivers, sigrok-checked), sniffer mode (Plan 3 Task 2, CFG[30],
   ~0 area), riscv-arch-test RV32E 39/39 on ISS + RTL (QEMU reference signatures;
   scripts/arch-test.sh), demo-board loader. Full regression passed after the sniffer merge.
+- **Agent results so far (WIP branches):** H: line coverage 99.6%, toggle 88.2%, expression
+  94.6%; mutation kill rates alu 93.5%, decode 87.9%, pinmux 88.9%, core 84.4%, port (pre-sniffer)
+  89.9%; top gaps: illegal encodings, debug port on threads 1-3, pin conflicts. R1: WS2812 done
+  (sigrok-checked); 1-Wire full-chip test needs one re-run (test bug fixed). S: gate-level flow
+  scripts/gl-test.sh works (system 12/12, uart suites pass on gates; register file has no reset,
+  harness zeroes it); EQY nearly working. V: routing estimator + latch regfile option (WIP).
 - **Still in worktrees (WIP, resume with SendMessage or re-launch):** P port upgrades (Plan 3
   T1; must merge main incl. sniffer, re-check area), H coverage+mutation, R1 WS2812 + 1-Wire,
   S gate-level flow.
@@ -142,6 +167,14 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
   gpu_port_fuzz reselect (generator changed: rerun and commit test/selected_port_seeds.txt),
   place-estimate on the merged design (pre-merge: 66.7%).
 
+### 2026-12-12 — write-up and datasheet updated for the merged work
+- `docs/writeup/WRITEUP.md` (~5,300 words of prose): JTAG, SWD, sniffer ("the chip debugs its
+  own bus"), riscv-arch-test 39/39, demo-board loader, IMEM sizes after LTO; coverage,
+  mutation (with survivor analysis) and gate-level status marked preliminary with branch
+  commits; physical design: area 90.9% -> 66%, gds #4 routing congestion, latch register file
+  and other variants (preliminary, b5577c4), TSPC/HLFF rejected; port limitations from the
+  driver work. `docs/info.md`: protocol list, CFG[30] SNIFF rules, JTAG/SWD drivers and pins,
+  demo-board loader command. Remaining TODOs: the write-up's appendix.
 ### 2026-12-12 — RISC-V architectural tests (riscv-arch-test, ACT4) on ISS and RTL
 - `scripts/arch-test.sh` (suite `arch_test` in run-tests.sh) runs the official suite's RV32E
   `E` tests (39) on the ISS and the RTL core: **39/39 pass on both, 156/156 checks**
