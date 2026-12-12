@@ -23,7 +23,11 @@ port. Every port atom is self-contained (branches only land on atom starts) and 
     the end of every atom;
   - OUT_VAL / OUT_AT at NOW - 40 .. NOW + 60 (past ones set LATE), STATUS reads and W1C writes;
   - WAIT (condition 0..3, timeout 1..8 periods, never none) followed by EVENT_TIME;
-  - CRC_CFG / CRC_POLY / CRC_VALUE writes and reads; plain register reads.
+  - CRC_CFG / CRC_POLY / CRC_VALUE writes and reads; plain register reads;
+  - Plan 3 Task 1: WAIT with start on event (WAIT[2]): idle-wait, WAIT, 1..3 words queued
+    behind the hold, EVENT_TIME, release with START_AT if it timed out, then the pops as in a
+    transfer; STATUS read while armed (STATUS[10]); GPIO set/clear alias writes (the other
+    threads' GPIO writes race with them, as the plain GPIO writes already do).
 Programs with ports=True also carry `inputs` ({cycle: gpio_in}, changing bits 7..19) for the
 lockstep test. ports=False draws exactly the same random numbers as before (the GPU model
 model/metronome/gpu_iss.py and model/gpu_fuzz.py rely on that and do not model ports).
@@ -333,6 +337,37 @@ class _Gen:
             w.append(E.lw(self.rd(), R_PORT, P_STATUS))
         self.emit(*w)
 
+    def port_wait_start(self):
+        r = self.r
+        t = self.tmp()
+        u = self.tmp(t)
+        w = self.idle_wait(t)                           # FIFO empty: the held words fit
+        w += self.st(t, P_WAIT, r.randint(0, 3) | 4 | r.randint(1, 8) << 16)
+        if r.random() < 0.4:
+            w.append(E.lw(self.rd(), R_PORT, P_STATUS))   # STATUS[10] = armed
+        k = r.randint(1, 3)
+        for _ in range(k):
+            w += self.st(t, P_TX, r.getrandbits(32))
+        w.append(E.lw(self.rd(), R_PORT, P_EVENT_TIME))
+        # timed out: the hold stays, release it with START_AT
+        rel = self.now_plus(t, -20, 60) + [E.sw(t, R_PORT, P_START_AT)]
+        w += [E.lw(t, R_PORT, P_STATUS), E.andi(t, t, 0x100), E.beq(t, 0, 4 * (len(rel) + 1))]
+        w += rel
+        pops = [E.lw(self.rd(), R_PORT, P_RX) for _ in range(k)]
+        w += [E.lw(t, R_PORT, P_CFG), E.srli(t, t, 5), E.andi(t, t, 31), E.addi(u, 0, 31),
+              E.beq(t, u, 4 * (len(pops) + 1))] + pops
+        self.emit(*w)
+
+    def gpio_alias(self):
+        r = self.r
+        off = r.choice([0x110, 0x114, 0x118, 0x11C])
+        st = r.choice([E.sw, E.sw, E.sb, E.sh])
+        if st is E.sb:
+            off += r.randrange(4)
+        elif st is E.sh:
+            off += 2 * r.randrange(2)
+        self.emit(st(self.rs(), R_MMIO, off))
+
     def port_crc(self):
         r = self.r
         t = self.tmp()
@@ -365,9 +400,13 @@ class _Gen:
             self.port_out_at()
         elif c < 0.68:
             self.port_status()
-        elif c < 0.80:
+        elif c < 0.76:
             self.port_wait()
-        elif c < 0.92:
+        elif c < 0.82:
+            self.port_wait_start()
+        elif c < 0.86:
+            self.gpio_alias()
+        elif c < 0.94:
             self.port_crc()
         else:
             self.port_read()
