@@ -52,6 +52,39 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
 
 ## Log
 
+### 2026-12-12 — cheap port upgrades (Plan 3, Task 1)
+- Rules (ports.py docstring + Plan 2 pinned table): WAIT[2] start on event: when the condition
+  is met at cycle E, START_AT = E + PERIOD is armed in that cycle; from the WAIT write until then
+  no transfer starts (the word that clocks a receive can be queued in advance). A timeout keeps
+  the hold (nothing to receive); a START_AT write or a WAIT with [2] = 0 ends it. PERIOD must not
+  change while such a WAIT is armed. STATUS[10] = WAIT armed and not fired. GPIO aliases
+  0x2000_0110 OUT_SET, 0x114 OUT_CLR, 0x118 OE_SET, 0x11C OE_CLR (write-1-to-set/clear,
+  write-only, sub-word stores touch only their bytes). A late OUT_AT now acts next cycle even at
+  T = commit - (2^31 - 1): RTL fix `oat_fire |= oat_w & ~ldiff[31]` (no new flops); the formal
+  assume that excluded this corner is gone.
+- Order followed: ports.py/iss.py -> gpu_iss.py (independent: own soe/st_ev/oat_now state,
+  16 new coverage features) -> mt_port.v (one flop wait_soe + a 32-bit add), mt_mmio.v ->
+  formal (spec model f_soe/f_sev, new asserts: event arms E + P, late OUT_AT acts next cycle,
+  STATUS[10], hold blocks starts; 5 new covers; mmio set/clear asserts) -> tests.
+- Tests: model/tests/test_ports_plan3.py (ISS, exact cycles; shared PLAN3_PROGRAMS), GPU
+  cross-check on those programs (test_gpu_iss.py), 10 new RTL lockstep programs
+  (test_core_ports.py), rgen.py ports=True + rgen_ports.py generate start-on-event (with held
+  words and a release after a timeout), STATUS[10] reads, GPIO aliases, OUT_AT at the exact wrap
+  edge. 200 + 200 RTL random seeds pass.
+- UART (sw/lib/uart.c): RX uses start on event: no software in the sampling path; uart_getc()
+  re-arms (WAIT + held dummy word) right after the RX word arrives; getc_timeout uses STATUS[10].
+  In-thread back-to-back echo now works from P = 34 (8N1; was ~256); measured on the ISS:
+  8N1 34, with timeout 42, 8E1 62 (timeout 66); background thread 50 (8N1; limited by the
+  reader). RTL: test_uart_echo_in_thread_back_to_back P = 34, 40 pass.
+- C API: MT_GPIO_OUT_SET/CLR, MT_GPIO_OE_SET/CLR, mt_gpio_set/clear/oe_set/oe_clear,
+  MT_WAIT_START, MT_STATUS_WAIT_ARMED, mt_port_wait_arm, mt_port_event_time,
+  mt_port_wait_armed, mt_port_recv_on.
+- Area (place-estimate AREA 2, unc 0.15, hold margin 0.05): 66.7% CI-DPL measure (65.9% rows;
+  baseline 66.4%), setup slow +0.089, hold met at every corner (slow 0.254, typ 0.140, fast
+  0.049).
+- Next: sw/lib/spi.c CS# could use GPIO_OUT_SET/CLR instead of read-modify-write; all_four.c
+  RX could use start on event too (IMEM 3960/4096 B, check the size).
+
 ### 2026-12-11 — four protocols at once (Plan 2, Task 8)
 - `sw/examples/all_four.c`: thread 0 UART (banner + 8-byte echo), thread 1 SPI NOR flash
   (JEDEC, WREN, page program, WIP polling, read back), thread 2 I2C EEPROM (page write, ACK
