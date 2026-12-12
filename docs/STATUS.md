@@ -106,6 +106,17 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
   0.049).
 - Next: sw/lib/spi.c CS# could use GPIO_OUT_SET/CLR instead of read-modify-write; all_four.c
   RX could use start on event too (check the IMEM size).
+- HANDOFF (stopped mid-verification after merging main, which brought sniffer + JTAG/SWD):
+  the merged result passed model/tests (all, incl. GPU cross-check), the port lockstep (33/33),
+  test_system 12/12, 25 rgen_ports RTL seeds, formal port cover and mmio bmc+prove, and the
+  Verilator lint. OPEN: (1) test/test_protocols.py::test_uart_rx_framing_and_baud_errors FAILS
+  on the full chip with a SimTimeoutError (bad stop bit + sender 4% fast, receive thread). It
+  was never run on the new uart.c: suspect the receive thread's FALL|START re-arm after a
+  framing error (or its branchless re-arm being slower); the ISS test test_uart_echo_errors_iss
+  passes. (2) Not yet re-run on the merge: port bmc + prove (run them ONE AFTER THE OTHER: in
+  parallel they clobber each other), uart echo / hello / tx / spi, all_four, the random seeds,
+  gpu_port_fuzz reselect (generator changed: rerun and commit test/selected_port_seeds.txt),
+  place-estimate on the merged design (pre-merge: 66.7%).
 
 ### 2026-12-12 — JTAG and SWD hosts in C (debug protocols, existing port hardware only)
 - `sw/lib/jtag.c` + `include/jtag.h`: two ports started with START_AT on the same cycle
