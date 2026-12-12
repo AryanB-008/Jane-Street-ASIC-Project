@@ -3,6 +3,19 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Session 7 end (2026-12-12, evening) — READ THIS FIRST
+
+- Same blocker: routing congestion (see the session 6 block). Agent V (worktree
+  agent-ae5b5a009941f0da6) has a routing estimator + latch register file option (WIP); resume it
+  FIRST. Its preliminary synth numbers: latch regfile -87k um^2; latch + FIFO 2 + 3 ports -186k.
+  Then: CI chip build of its recommendation (push only with owner permission).
+- Merged this session: write-up + datasheet update (78d7ab9: JTAG/SWD, sniffer, arch tests,
+  verification numbers, routing story, port limitations; TODO list in the write-up appendix).
+- Agents with WIP branches to resume (SendMessage by agent id, or re-launch with the branch):
+  V routing fix; P port upgrades (Plan 3 T1); H mutation/coverage + new gap tests; R1 1-Wire
+  re-run then merge WS2812/1-Wire; S gate-level suites + EQY; X PS/2, NEC IR, DMX512 (new).
+- After V: Plan 3 T3 (SPI/I2C target roles) needs P merged first.
+
 ## Session 6 end (2026-12-12, midday) — READ THIS FIRST
 
 - **Blocker: routing congestion.** CI gds #4 (bc69a42) placed fine (area fix worked) but timed
