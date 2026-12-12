@@ -14,6 +14,11 @@ step, so a fresh session (possibly on another account) can continue.
 - Agents resumed this session with fixed budgets (V 9, H 4, S 3, X 2, Z 2) and stopped again at
   the end; each has WIP committed on its branch — see their entries below and their branches.
   Resume order: V (routing fix, then the pre-approved push), then H, S, X, Z.
+- X at stop (1c4bc7a): all six PS/2 / DMX512 / NEC suites have passed at least once; NEC
+  real-time passes on Verilator (7.35 M cycles, 75 s) — one Icarus confirmation run left (an
+  earlier Icarus run hung; cause unknown, possibly test-side). Then merge X's branch.
+- H at stop (ce289a9): new tests already kill a mutant the old suite missed (mt_core #58 via
+  test_debug_threads); mt_port mutation must restart (RTL changed); ~1-3 h of runs left.
 
 ## Session 8 end (2026-12-13, night) — READ THIS FIRST
 
