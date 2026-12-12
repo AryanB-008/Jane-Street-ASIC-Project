@@ -24,6 +24,9 @@ step, so a fresh session (possibly on another account) can continue.
   uart_hello 8/8, i2c_400k, i2c_sim 2/2 PASS; others partial (stopped, not failed). EQY runs to
   completion: 869/920 proved, 51 unproven (believed naming/cut-point mismatches: start_pc,
   sh_tx, spi_miso, SRAM enables) — not yet a pass. Next: re-synth on current main, re-run.
+- Merged Verilator support (14244cc): SIM=icarus|verilator|both in scripts/run-tests.sh
+  (default icarus; owner decides). All 32 suites pass on Verilator (370 s total, 2 jobs);
+  full-chip suites 3-6x faster. Verilator has no X/Z, so Icarus stays the reference for X checks.
 - Owner: Vivado arriving (asked: this machine or the other laptop? not answered yet); FPGA board
   and logic analyzer later.
 ## Verilator for the cocotb benches (2026-12-12, late; WIP)
