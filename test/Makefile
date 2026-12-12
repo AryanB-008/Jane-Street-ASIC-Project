@@ -38,16 +38,26 @@ ifeq ($(WAVES),0)
 COMPILE_ARGS    += -DNO_WAVES
 endif
 
+# Verilator (make SIM=verilator ...): 2-state, cycle-based, several times faster on long
+# benches. No delays are simulated (--no-timing; cocotb makes the clock and drives every input),
+# test/verilator.vlt waives the warnings this gives in simulation-only files. Waves: VCD/FST
+# come from cocotb's VERILATOR_TRACE=1 (dump.vcd), so the benches' $dumpfile is skipped. Builds
+# go to their own directories (vl_* instead of rtl_*), so both simulators' builds coexist.
+ifeq ($(SIM),verilator)
+COMPILE_ARGS    += --no-timing -DNO_WAVES $(CURDIR)/verilator.vlt
+VL_PREFIX = vl_
+endif
+
 ifneq ($(GATES),yes)
 
 # RTL simulation:
-SIM_BUILD				= sim_build/rtl_$(TB)
+SIM_BUILD				= sim_build/$(or $(VL_PREFIX),rtl_)$(TB)
 VERILOG_SOURCES += $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES))
 
 else
 
 # Gate level simulation:
-SIM_BUILD				= sim_build/gl_$(TB)
+SIM_BUILD				= sim_build/$(VL_PREFIX)gl_$(TB)
 COMPILE_ARGS    += -DGL_TEST
 # Cell models for the PDK in $(PDK) (ihp-sg13cmos5l or ihp-sg13g2), e.g. sg13cmos5l_stdcell.v
 PDK ?= ihp-sg13cmos5l

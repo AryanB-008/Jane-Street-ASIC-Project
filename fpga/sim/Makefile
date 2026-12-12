@@ -1,4 +1,4 @@
-# cocotb benches for the FPGA wrapper (Icarus). From the repo root, after source scripts/env.sh:
+# cocotb benches for the FPGA wrapper (Icarus; SIM=verilator works too, see test/Makefile). From the repo root, after source scripts/env.sh:
 #   make -C fpga/sim                                   # wrapper: load blink/smoke over UART
 #   make -C fpga/sim TB=tb_bridge TESTS=test_bridge    # UART->SPI bridge alone
 #   make -C fpga/sim TB=tb_sram_eq TESTS=test_sram_eq  # BRAM mt_sram vs the IHP macro model
@@ -18,6 +18,11 @@ ifeq ($(WAVES),0)
 COMPILE_ARGS += -DNO_WAVES
 endif
 COMPILE_ARGS += -DSIM
+# Verilator: same switches as test/Makefile (no delays, no $dumpfile, own build directories)
+ifeq ($(SIM),verilator)
+COMPILE_ARGS += --no-timing -DNO_WAVES $(TEST_DIR)/verilator.vlt
+VL_PREFIX = vl_
+endif
 
 # The chip's RTL, minus the SRAM wrapper and macro blackboxes (fpga/mt_sram.v replaces them).
 CHIP_SOURCES = project.v mt_top.v mt_spi_dbg.v mt_core.v mt_decode.v mt_alu.v mt_regfile.v \
@@ -40,7 +45,7 @@ VERILOG_SOURCES = $(FPGA_DIR)/mt_sram.v $(TEST_DIR)/tb_sram.v
 export PYTHONPATH := $(TEST_DIR):$(PYTHONPATH)
 endif
 
-SIM_BUILD ?= sim_build/$(TB)
+SIM_BUILD ?= sim_build/$(VL_PREFIX)$(TB)
 TOPLEVEL = $(TB)
 COCOTB_TOPLEVEL = $(TB)
 COCOTB_TEST_MODULES = $(TESTS)

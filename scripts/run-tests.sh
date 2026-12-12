@@ -2,6 +2,10 @@
 # Runs every test suite, in parallel. Usage: scripts/run-tests.sh [JOBS]
 # (default: scripts/jobs.sh, i.e. whatever fits in the free cores and RAM right now)
 # Set NICE=1 to run at lowest priority when the machine is busy.
+# SIM picks the simulator for the cocotb benches (the other suites run once either way):
+#   SIM=icarus (default)   SIM=verilator (faster)   SIM=both (every cocotb suite on both; the
+#   Verilator copies are named <suite>_vl)
+# Under Verilator each bench (TB) is built once, up front, and all its suites share that build.
 set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$REPO/scripts/env.sh"
@@ -65,13 +69,44 @@ for ((k = 0; k < PSHARDS; k++)); do
   SUITES+=$'\n'"random_port_$k|make -s -C test TB=tb_core TESTS=test_core_random SIM_BUILD=sim_build/rand_port_$k RANDOM_PORTS=1 RANDOM_SEEDS=$a-$b"
 done
 
+# SIM=verilator / both: rewrite (or add) the cocotb suites for Verilator
+SIM=${SIM:-icarus}
+case "$SIM" in icarus|verilator|both) ;; *) echo "SIM must be icarus, verilator or both"; exit 2;; esac
+if [ "$SIM" != icarus ]; then
+  ALL=""; VLBUILDS=""
+  while IFS= read -r line; do
+    name=${line%%|*}; cmd=${line#*|}
+    if [[ "$cmd" != make* ]]; then ALL+="$line"$'\n'; continue; fi
+    [ "$SIM" = both ] && ALL+="$line"$'\n'
+    # drop the per-suite SIM_BUILD: under Verilator the Makefiles default to sim_build/vl_<TB>
+    vcmd="$(sed -E 's/ SIM_BUILD=[^ ]+//' <<<"$cmd") SIM=verilator"
+    suffix=""; [ "$SIM" = both ] && suffix=_vl
+    ALL+="$name$suffix|$vcmd"$'\n'
+    dir=$(sed -E 's/.* -C ([^ ]+).*/\1/' <<<"$cmd")
+    tb=$(grep -oE ' TB=[^ ]+' <<<"$cmd" | cut -d= -f2)
+    [ -z "$tb" ] && { [ "$dir" = test ] && tb=tb || tb=tb_fpga; }
+    VLBUILDS+="$dir $tb"$'\n'
+  done <<<"$SUITES"
+  SUITES=${ALL%$'\n'}
+  echo "Building the Verilator benches..."
+  build_vl() {   # dir tb
+    local log="$LOG/build_vl_${1//\//_}_$2.log"
+    (cd "$REPO" && make -s -C "$1" SIM=verilator TB="$2" "sim_build/vl_$2/Vtop") >"$log" 2>&1 \
+      || { echo "FAIL  Verilator build of $1 TB=$2   (log: ${log#$REPO/})"; return 1; }
+  }
+  export -f build_vl; export REPO LOG
+  if ! sort -u <<<"${VLBUILDS%$'\n'}" | xargs -P "$JOBS" -L1 bash -c 'build_vl "$@"' _; then
+    echo "Some suites FAILED."; exit 1
+  fi
+fi
+
 run_suite() {
-  local name=${1%%|*} cmd=${1#*|}
+  local name=${1%%|*} cmd=${1#*|} t0=$SECONDS
   # parallel cocotb benches must not share test/results.xml
   [[ "$cmd" == make* ]] && cmd="$cmd RESULTS=$LOG/$name.results.xml"
   if (cd "$REPO" && eval "$cmd") >"$LOG/$name.log" 2>&1 \
      && ! grep -qE 'FAIL=[1-9]|[0-9]+ failed' "$LOG/$name.log"; then
-    echo "PASS  $name"
+    echo "PASS  $name   ($((SECONDS - t0)) s)"
   else
     echo "FAIL  $name   (log: test/sim_build/logs/$name.log)"; return 1
   fi

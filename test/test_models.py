@@ -189,8 +189,7 @@ class SpiCtl:
         dut.spi_mosi.value = 0
 
     def _miso(self):
-        c = str(self.d.spi_miso.value).lower()
-        return int(c) if c in "01" else None
+        return Pin(self.d.spi_miso).read()          # None while released (z)
 
     async def xfer(self, tx, cs_end=True):
         """Send bytes, return the bytes read (None for a byte with any non-0/1 MISO bit)."""
@@ -247,7 +246,7 @@ async def test_spi_flash(dut, mode):
     ref = bytearray(b"\xff" * 4096)
     rng = random.Random(10 + mode)
 
-    assert str(dut.spi_miso.value).lower() == "z", "MISO must be released while CS# high"
+    assert Pin(dut.spi_miso).raw() == "z", "MISO must be released while CS# high"
     r = await ctl.xfer([0x9F, 0, 0, 0, 0])
     assert r[0] is None, "MISO must be released during the command byte"
     assert r[1:] == [0x4D, 0x40, 0x0C, 0xFF], r
@@ -266,12 +265,15 @@ async def test_spi_flash(dut, mode):
     d = dut
     d.spi_cs_n.value = 0
     await Timer(20, "ns")
+    # (no two of MOSI, SCK, CS# change in one time step: the order in which a simulator applies
+    # same-step writes differs between Icarus and Verilator, and the model would see either)
     for bit in (0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1):   # 0x06 and 3 more bits
         d.spi_mosi.value = bit
         await Timer(20, "ns")
         d.spi_sck.value = 1 - (mode >> 1)
         await Timer(20, "ns")
         d.spi_sck.value = mode >> 1
+        await Timer(20, "ns")
     d.spi_cs_n.value = 1
     await Timer(40, "ns")
     assert await ctl.status() == 0 and fl.errors and "dropped" in fl.errors[-1]
@@ -327,7 +329,7 @@ async def test_spi_flash(dut, mode):
     assert r[4:] == [0xFF] * 8
 
     assert not fl.errors, fl.errors
-    assert str(dut.spi_miso.value).lower() == "z"
+    assert Pin(dut.spi_miso).raw() == "z"
 
 
 @cocotb.test()
