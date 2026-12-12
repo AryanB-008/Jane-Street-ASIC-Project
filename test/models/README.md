@@ -98,3 +98,41 @@ mem_base=0x20000000, mem_size=1024, pwrup_reads=2, ap_wait=0, corrupt_parity=0)`
 - I2C: 8-bit word address only (24C01/02 sizes), no 10-bit addressing, no general call;
   arbitration between several controllers is not modelled.
 - UART: no break detection, no flow control.
+
+## PS/2 keyboard: `ps2_keyboard.py`
+`Ps2Keyboard(clk, data, clk_drive, data_drive, cycle_ns=10, f_clk=60e6, half_us=40,
+rts_delay_us=150, response_us=500, bat_us=2000, bad_parity=(), min_hold_us=1,
+min_setup_us=5)`; `start()`, `send(bytes)`, `sent`, `received`, `inhibits`, `inhibited`,
+`errors`, `leds`, `commands`, `host_delays`. Wire CLK/DATA with `I2cBus` (scl = CLK,
+sda = DATA); `clk_drive` / `data_drive` are the model's pull-downs (1 = pull low).
+- Times are real time: chip cycles from simulation time (`cycle_ns`) at `f_clk`.
+- Device to host: waits for >= 50 us of idle bus, 11 bits (start, 8 data LSB first, odd
+  parity, stop), CLK low/high `half_us` each, DATA changes in the middle of the high phase.
+  A host holding CLK low before the 11th clock aborts the byte (sent again later).
+- Host to device: request to send = CLK low (logged in `inhibits`; < 100 us is an error),
+  DATA low, CLK released. After `rts_delay_us` it clocks 10 bits, reads DATA on rising
+  edges, then ACKs (DATA low for an 11th clock). Checks every host DATA change is inside a
+  CLK-low phase, >= `min_hold_us` after the fall and >= `min_setup_us` before the rise; stop
+  bit 1; the host never pulls CLK while the device clocks.
+- Keyboard commands: 0xED + LED byte, 0xF2 (0xFA 0xAB 0x83), 0xEE echo, 0xFF reset (0xFA,
+  0xAA after `bat_us`; real keyboards take 500-750 ms), 0xFE resend (ahead of the queue),
+  parity error -> 0xFE, others 0xFA. `bad_parity`: indices of sent bytes with a wrong parity.
+
+## NEC infrared: `nec_ir.py`
+`IrReceiverModule(led, out, unit, cycle_ns=10, carrier=1578, hold_periods=1.5, tol=0.10)`:
+a TSOP-style module looking at the chip's IR LED pin; `out` (active low) is low while the
+carrier is seen (from the first pulse to `hold_periods` after the last one). `analyze()`
+checks every carrier pulse (period, on-time), groups bursts, decodes NEC (frames, repeat
+codes) with +-`tol` limits: returns (bursts, events, errors).
+`NecRemote(out, unit, cycle_ns=10)`: a remote control seen through a receiver module (active
+low): `send(raw32, jitter, rng)`, `repeat()`, `idle(units)`, `send_bits([(mark, space)])`
+in units of `unit` (cycles per 562.5 us; 33750 at 60 MHz, smaller for scaled tests).
+`nec_raw(addr, cmd)` builds the 32 bits (addr > 0xFF: extended 16-bit address).
+
+## DMX512 receiver: `dmx512_rx.py`
+`Dmx512Receiver(line, cycle_ns=10, f_clk=60e6, bit_us=4.0, bit_tol=0.02)`; `start()`,
+`decode()` -> (packets, errors), `edges`. Records every line change and decodes offline from
+the first mark: BREAK >= 88 us, MAB in [8 us, 1 s), slots 250 kbaud 8N2 with every edge on
+the 4 us grid (+-2%), stop bits high, mark between slots < 1 s, <= 512 slots, BREAK to BREAK
+>= 1204 us. Each packet: t_break, break_us, mab_us, start_code, slots, slot_times, gaps,
+mbb_us.
