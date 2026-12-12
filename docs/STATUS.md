@@ -14,6 +14,13 @@ step, so a fresh session (possibly on another account) can continue.
 - Agents resumed this session with fixed budgets (V 9, H 4, S 3, X 2, Z 2) and stopped again at
   the end; each has WIP committed on its branch — see their entries below and their branches.
   Resume order: V (routing fix, then the pre-approved push), then H, S, X, Z.
+- V at stop (ee3c1d2): lgcp_1 clock-gate cell judged USABLE (excluded only by copied upstream
+  defaults; no documented defect; precheck DRC/LVS would catch layout issues). On current main:
+  base synth 553k um^2, M3 90.5%; latch+clock-gate 442k (routing not yet run); start-on-event
+  adders cost ~6k um^2. Metal4 violations still not located: the detailed-routing check needs a
+  QUIET machine (~30-40 min/pass at 4 threads). NEXT SESSION: run V ALONE first (pause other
+  agents) for steps 1-3 in its report (sweep7, drt + drc_summary, apply config + full
+  regression/formal), then the pre-approved push.
 - X at stop (1c4bc7a): all six PS/2 / DMX512 / NEC suites have passed at least once; NEC
   real-time passes on Verilator (7.35 M cycles, 75 s) — one Icarus confirmation run left (an
   earlier Icarus run hung; cause unknown, possibly test-side). Then merge X's branch.
