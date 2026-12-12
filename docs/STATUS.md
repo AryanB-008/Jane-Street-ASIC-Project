@@ -20,6 +20,10 @@ step, so a fresh session (possibly on another account) can continue.
   next steps); Y Verilator
   for all cocotb benches (speed-up, second simulator); Z Plan 3 Task 3 target roles (external
   clock; RTL not to be merged before V's routing budget is known).
+- S at stop (1811633): gate-level on the pre-merge netlist: tt_top, system 12/12, uart_rx,
+  uart_hello 8/8, i2c_400k, i2c_sim 2/2 PASS; others partial (stopped, not failed). EQY runs to
+  completion: 869/920 proved, 51 unproven (believed naming/cut-point mismatches: start_pc,
+  sh_tx, spi_miso, SRAM enables) — not yet a pass. Next: re-synth on current main, re-run.
 - Owner: Vivado arriving (asked: this machine or the other laptop? not answered yet); FPGA board
   and logic analyzer later.
 
