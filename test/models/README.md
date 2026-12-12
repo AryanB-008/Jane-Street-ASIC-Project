@@ -71,6 +71,24 @@ scl_drive=None, stretch_ns=0)`; `mem`, `ptr`, `busy`, `writes`, `nacked_addr`, `
   for `stretch_ns` after the falling edge that ends each ACK bit (also add `scl_drive` to the
   bus with `add_scl`).
 
+## WS2812 LED chain: `ws2812.py`
+`Ws2812Chain(n_leds, f_clk=60e6, reset_us=50)` is plain Python fed with line edges in clock
+cycles (`on_edge(cycle, level)`, `finish(cycle)`), so the ISS tests use it too;
+`Ws2812Bench(pin, chain, clk_ns)` feeds it from a cocotb pin. Decodes bits by high time
+(T0H 0.40 us / T1H 0.80 us, +-150 ns), checks the bit period (1.25 us +-600 ns) and the low
+times (T0L 0.85 / T1L 0.45 us +-150 ns), latches after >= 50 us low; LED i shows bits
+24i..24i+23 (G, R, B). `latched` (frames of (r, g, b)), `bits`, `errors`.
+
+## 1-Wire DS18B20: `onewire.py`
+`Ds18b20(rom=None, f_clk=60e6, temp_c16, pdh_us=30, pdl_us=120, rdv_us=15,
+sample_us=(15, 60), conv_us=2000, present=True)`: event-driven core in clock cycles
+(`on_edge`, `next_deadline`, `advance`, `pull`), used by the ISS tests directly and by
+`OneWireBench(dut, bit, dev, clk_ns)` (cocotb: chip pad uio_out/uio_oe + device + pull-up ->
+uio_in). Reset/presence, write slots sampled at 15 and 60 us (must agree), read-0 held for
+`rdv_us`; ROM commands READ/SKIP/MATCH ROM; functions CONVERT T, READ SCRATCHPAD (with
+CRC8), WRITE SCRATCHPAD. Checks slot >= 60 us, recovery >= 1 us, tRSTH >= 480 us, reset
+<= 960 us (`errors`); `log` lists resets and commands. `crc8()` and `make_rom()` helpers.
+
 ## JTAG scan chain: `jtag_tap.py`
 `JtagChain(tck, tms, tdi, tdo, taps, tdo_idle=1)` with `JtagTap(ir_len, idcode, idcode_ir)`
 per device, listed from TDI to TDO; `start()`, `state`, `states`, `scans`, `errors`.
@@ -93,7 +111,8 @@ mem_base=0x20000000, mem_size=1024, pwrup_reads=2, ap_wait=0, corrupt_parity=0)`
   answers to the first N AP accesses; `corrupt_parity` = N reads with a wrong parity bit.
 
 ## Limitations
-- No setup/hold/timing-violation checks on any protocol; the models accept any speed.
+- No setup/hold/timing-violation checks for UART/SPI/I2C; those models accept any speed
+  (the WS2812 and 1-Wire models do check timing).
 - SPI: single I/O only (no dual/quad, fast read 0x0B, block erase, chip erase, power-down).
 - I2C: 8-bit word address only (24C01/02 sizes), no 10-bit addressing, no general call;
   arbitration between several controllers is not modelled.

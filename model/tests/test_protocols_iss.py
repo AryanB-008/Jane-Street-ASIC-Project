@@ -157,6 +157,23 @@ def test_uart_echo_iss(P, rx_thread, gap):
     assert [v for _, v, _ in got] == list(data)
 
 
+# Plan 3 Task 1: with start on event the caller's own thread receives back to back. Measured
+# smallest P (24 random bytes, no gaps; every larger even P passes): in the caller's thread
+# 8N1 22 (with uart_getc_timeout 26), 8E1 54 (timeout 58); with the receive thread 8N1 16 (the
+# lowest P tried; timeout 30), 8E1 48 (timeout 64). Before start on event the in-thread echo
+# needed P >= ~256.
+@pytest.mark.parametrize("P,fmt,timeout_bits", [(22, (8, 0, 1), 0), (34, (8, 0, 1), 0),
+                                                (26, (8, 0, 1), 30), (54, (8, 1, 1), 0),
+                                                (58, (8, 1, 1), 30), (80, (7, 2, 2), 0)])
+def test_uart_echo_in_thread_back_to_back_iss(P, fmt, timeout_bits):
+    rng = random.Random(P * 3)
+    data = [rng.randrange(1 << min(fmt[0], 8)) for _ in range(40)]
+    p, got = run_echo(P, data, rx_thread=0, fmt=fmt, timeout_bits=timeout_bits)
+    assert [p.word("errors", i) for i in range(5)] == [0] * 5
+    assert p.word("received") == len(data)
+    assert [v for _, v, _ in got] == data
+
+
 @pytest.mark.parametrize("fmt", [(7, 1, 1), (8, 2, 2), (5, 0, 1), (9, 1, 1)])
 def test_uart_echo_formats_iss(fmt):
     rng = random.Random(fmt[0])
@@ -209,6 +226,32 @@ def test_uart_echo_errors_iss(rx_thread):
     assert p.word("received") == 4
     assert [p.word("errors", i) for i in range(5)] == [0, 0, 1, 1, 0]
     assert [v for _, v, _ in uart_decode(tx, P, parity="even")] == [0x5A] * 4
+
+
+@pytest.mark.parametrize("rx_thread", [0, 1])
+@pytest.mark.parametrize("P,pct", [(64, 4), (64, -4), (56, 4), (40, 4), (40, -4)])
+def test_uart_echo_baud_error_back_to_back_iss(P, pct, rx_thread):
+    """A sender a few % fast (or slow) sending back to back: its next start edge comes only a
+    few cycles after our stop-bit sample, so the start-bit watcher must be re-armed right
+    after the RX word arrives (the full-chip test_uart_rx_framing_and_baud_errors caught a
+    re-arm 15 cycles late)."""
+    data = bytes([0x33, 0x44, 0x55, 0x66, 0x00, 0xFF, 0xA5, 0x5A])
+    Ps = P - P * pct // 100
+    p = Prog("uart_echo")
+    p.set_word("period", P)
+    p.set_word("rx_thread", rx_thread)
+    m = p.m
+    m.gpio_in = 1 << UIO0
+    m.enable(1)
+    line = [1] * 2000 + uart_frames(data, Ps) + [1] * (40 * P)
+    tx = []
+    for lv in line:
+        m.gpio_in = lv << UIO0
+        m.step()
+        tx.append(m.pad_val & 1)
+    assert [p.word("errors", i) for i in range(5)] == [0] * 5
+    assert p.word("received") == len(data)
+    assert [v for _, v, _ in uart_decode(tx, P)] == list(data)
 
 
 # ---------------------------------------------------------------------------------- SPI

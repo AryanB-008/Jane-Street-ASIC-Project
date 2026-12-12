@@ -14,6 +14,11 @@ in a 256-word code region:
     (or WAIT_LOW on an unconnected pin, which fires at once), EVENT_TIME, CRC registers,
     reads of every register (also of other ports and unmapped offsets), GPIO_IN/OUT/OE,
     NOW + WAIT_UNTIL, and a little ALU work;
+  - Plan 3 Task 1: WAIT with start on event (WAIT[2]): optionally idle-wait and queue 1..3
+    words that the hold keeps back, EVENT_TIME, then if it timed out (the hold stays) release it
+    with START_AT or a plain WAIT; STATUS reads while a WAIT is armed (STATUS[10]); GPIO
+    set/clear aliases (word and sub-word); OUT_AT exactly at the wrap edge
+    (T = commit - (2^31 - 1), after a late OUT_AT that makes sure none is pending);
   - edge capture (own random stream, see _Thread): 15% of configurations then set CFG[30]
     SNIFF with a second CFG write (same in pin), sometimes with ENABLE = 0; while sniffing,
     TX words add no guaranteed RX word and pops are guarded by STATUS (RX level != 0);
@@ -162,12 +167,55 @@ class _Thread:
         if self.in_pin in range(20, 32) and r.random() < 0.3:
             self.setreg(WAIT, 0)                   # WAIT_LOW on an unconnected pin: fires at once
         else:
-            self.setreg(WAIT, r.randrange(4) | r.randint(1, 12) << 16 | r.getrandbits(8) << 2)
+            # bits 3..10 are undefined (ignored); bit 2 (start on event) only in wait_start()
+            self.setreg(WAIT, r.randrange(4) | r.randint(1, 12) << 16 | r.getrandbits(8) << 3)
         if r.random() < 0.6:
             self.emit(E.lw(self.rd(), R_PORT, EVENT_TIME))
             self.wait_pending = False
         else:
             self.wait_pending = True
+
+    def wait_start(self):
+        """WAIT with start on event. Bounded: the hold always ends (event, or released after a
+        timeout), and words are only queued behind the hold after an idle-wait (FIFO empty)."""
+        r = self.r
+        held = self.enabled and r.random() < 0.6 and self.pushes < 6
+        if held:
+            self.emit(E.lw(R_T, R_PORT, STATUS), E.andi(R_T, R_T, 0x47), E.bne(R_T, 0, -8))
+        self.setreg(WAIT, r.randrange(4) | 4 | r.randint(1, 12) << 16 | r.getrandbits(4) << 3)
+        if r.random() < 0.4:
+            self.emit(E.lw(self.rd(), R_PORT, STATUS))      # STATUS[10]: armed
+        if held:
+            for _ in range(r.randint(1, 3)):
+                if self.pushes >= 6:
+                    break
+                self.setreg(TX, r.getrandbits(32))
+                self.pushes += 1
+                if self.in_pin != 31 and not self.sniff:
+                    self.avail = min(4, self.avail + 1)
+        self.emit(E.lw(self.rd(), R_PORT, EVENT_TIME))
+        self.wait_pending = False
+        # timed out -> the hold is still on: end it
+        if r.random() < 0.7:
+            rel = [E.lw(R_T, R_MMIO, 0x200), E.addi(R_T, R_T, r.randint(-20, 80)),
+                   E.sw(R_T, R_PORT, START_AT)]
+        else:
+            rel = E.li(R_V, r.randrange(4) | r.randint(1, 6) << 16) + [E.sw(R_V, R_PORT, WAIT)]
+            self.wait_pending = True
+        self.emit(E.lw(R_T, R_PORT, STATUS), E.andi(R_T, R_T, 0x100),
+                  E.beq(R_T, 0, 4 * (len(rel) + 1)), *rel)
+
+    def out_at_wrap(self):
+        """OUT_AT with T exactly 2^31 - 1 behind its commit cycle (reached, but NOW + 1 reads as
+        2^31 ahead). A late OUT_AT first makes sure none is pending, so the second store does
+        not replay and its commit cycle is known: lw NOW at c, then lui, addi, add, sw at c+16."""
+        r = self.r
+        self.emit(E.lw(R_T, R_MMIO, 0x200), E.addi(R_T, R_T, -5), E.sw(R_T, R_PORT, OUT_AT))
+        if r.random() < 0.7:
+            self.setreg(OUT_VAL, r.getrandbits(1))
+        k = r.choice([16, 16, 16, 17, 40])               # 16: exactly the edge
+        self.emit(E.lw(R_T, R_MMIO, 0x200), E.lui(R_V, 0x80000), E.addi(R_V, R_V, 1 + k),
+                  E.add(R_T, R_T, R_V), E.sw(R_T, R_PORT, OUT_AT))
 
     def crc(self):
         r = self.r
@@ -196,8 +244,18 @@ class _Thread:
     def gpio(self):
         r = self.r
         c = r.random()
-        if c < 0.5:
+        if c < 0.4:
             self.emit(E.lw(self.rd(), R_MMIO, 0x108))
+        elif c < 0.55:                             # set/clear aliases, word or sub-word
+            off = r.choice([0x110, 0x114, 0x118, 0x11C])
+            st = r.choice([E.sw, E.sw, E.sw, E.sb, E.sh])
+            if st is E.sb:
+                off += r.randrange(4)
+            elif st is E.sh:
+                off += 2 * r.randrange(2)
+            self.emit(*E.li(R_V, r.getrandbits(20)), st(R_V, R_MMIO, off))
+            if r.random() < 0.2:
+                self.emit(E.lw(self.rd(), R_MMIO, r.choice([0x100, 0x104, 0x110, 0x11C])))
         elif c < 0.8:
             self.emit(*E.li(R_V, r.getrandbits(20)), E.sw(R_V, R_MMIO, 0x100))
         else:
@@ -218,7 +276,7 @@ class _Thread:
         r = self.r
         self.configure()
         sessions = 1
-        while self.room(14):
+        while self.room(28):
             c = r.random()
             if c < 0.07 and sessions < 4:
                 self.configure()
@@ -233,8 +291,12 @@ class _Thread:
                 self.setreg(OUT_VAL, r.getrandbits(32) if r.random() < 0.2 else r.getrandbits(1))
             elif c < 0.58:
                 self.near_time(OUT_AT, -20, 120)
-            elif c < 0.64:
+            elif c < 0.62:
                 self.wait()
+            elif c < 0.655:
+                self.wait_start()
+            elif c < 0.665:
+                self.out_at_wrap()
             elif c < 0.70:
                 self.setreg(STATUS, r.choice([0x80, 0x100, 0x200, 0x380, r.getrandbits(32)]))
             elif c < 0.77:

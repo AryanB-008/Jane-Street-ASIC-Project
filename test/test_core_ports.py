@@ -95,6 +95,10 @@ for mode in range(4):
              setreg(P.CFG, cfg(out=10, inp=10, clk=11, clk_en=1, cpol=mode >> 1, cpha=mode & 1)),
              setreg(P.TX, 0x96), setreg(P.TX, 0x3C), lw(5, R_PORT, P.RX), lw(6, R_PORT, P.RX)),
         None)
+# Plan 3 Task 1: start on event, STATUS[10], OUT_AT at the wrap edge, GPIO set/clear aliases
+from test_ports_plan3 import PLAN3_PROGRAMS  # noqa: E402
+for _n, (_w, _inp) in PLAN3_PROGRAMS.items():
+    PROGRAMS["plan3_" + _n] = (wrap(_w), _inp)
 
 
 @cocotb.test()
