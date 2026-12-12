@@ -20,6 +20,12 @@ step, so a fresh session (possibly on another account) can continue.
 - **Merged today:** JTAG + SWD (C drivers, sigrok-checked), sniffer mode (Plan 3 Task 2, CFG[30],
   ~0 area), riscv-arch-test RV32E 39/39 on ISS + RTL (QEMU reference signatures;
   scripts/arch-test.sh), demo-board loader. Full regression passed after the sniffer merge.
+- **Agent results so far (WIP branches):** H: line coverage 99.6%, toggle 88.2%, expression
+  94.6%; mutation kill rates alu 93.5%, decode 87.9%, pinmux 88.9%, core 84.4%, port (pre-sniffer)
+  89.9%; top gaps: illegal encodings, debug port on threads 1-3, pin conflicts. R1: WS2812 done
+  (sigrok-checked); 1-Wire full-chip test needs one re-run (test bug fixed). S: gate-level flow
+  scripts/gl-test.sh works (system 12/12, uart suites pass on gates; register file has no reset,
+  harness zeroes it); EQY nearly working. V: routing estimator + latch regfile option (WIP).
 - **Still in worktrees (WIP, resume with SendMessage or re-launch):** P port upgrades (Plan 3
   T1; must merge main incl. sniffer, re-check area), H coverage+mutation, R1 WS2812 + 1-Wire,
   S gate-level flow.
