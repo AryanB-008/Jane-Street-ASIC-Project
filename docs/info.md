@@ -1,14 +1,102 @@
 ## How it works
 
-Metronome is a protocol emulator you program in C. It contains a small 4-thread RISC-V
-processor (RV32E, one instruction per clock, threads take turns in a fixed order, so each thread
-runs every 4th clock and never slows the others down). Programs are written in C, compiled with
-a stock RISC-V GCC, and loaded over SPI. Timing comes from hardware, not instruction counting:
-a store to `WAIT_UNTIL` pauses only that thread until an exact clock cycle, so a C program can
-change a pin on a precise cycle (see `sw/examples/blink.c`). Timed ports for protocols (shift
-registers, line coding, CRC) arrive in a later revision.
+Metronome is a protocol emulator you program in C. It has no UART, SPI or I2C block. Instead
+it has a small 4-thread RISC-V processor and four generic **timed ports**, and every protocol
+is a C library that uses them.
 
-Memories: 4 KB instruction SRAM and 4 KB data SRAM (IHP macros).
+**The processor.** RV32E (16 registers), one instruction per clock. Four hardware threads
+take turns in a fixed order, so each thread runs every 4th clock (15 MIPS per thread at
+60 MHz) and never slows the others down. There are no interrupts: a thread that waits for
+something simply stops issuing until it can go on. Programs are written in C, compiled with a
+stock RISC-V GCC (`-march=rv32e_zicsr -mabi=ilp32e`) and loaded over SPI. Memories: 4 KB
+instruction SRAM and 4 KB data SRAM (IHP `RM_IHPSG13_1P_1024x32` macros).
+
+**Hardware owns timing, C owns logic.** C cannot promise exact cycle counts, because the
+compiler chooses the instructions. So C tells the hardware *what* should happen on a pin and
+*when* (an absolute cycle number, or a bit period), and the timed port makes it happen on
+exactly that cycle, however fast the C code ran, as long as the code was early. If it was
+late, the action happens on the next cycle and a sticky `LATE` flag is set, so missed
+deadlines are visible.
+
+**Timed ports.** Each of the four ports has a 32-bit shifter (1 to 32 bits per word, LSB or
+MSB first), a bit period of 2 to 65535 clocks, 4-word TX and RX FIFOs, an optional clock
+output with CPOL/CPHA (SPI modes 0-3), "start the next transfer at cycle T" (`START_AT`),
+"set the pin level at cycle T" (`OUT_AT`), a pin watcher that records the exact cycle of an
+edge or level with an optional timeout (`WAIT` / `EVENT_TIME`), open-drain output, and a
+programmable CRC unit (width 1 to 32, normal or reflected) fed by the bits the port shifts
+out or in. Queued words leave back to back with no gap.
+
+**Timing rules.** A command for time T acts on the first cycle c with `(int32)(c - T) >= 0`.
+A transfer starting at cycle t0 drives bit i from `t0 + i*P` and samples the input pin at
+`t0 + i*P + P/2`. Pads are registered: every pin changes one clock after its internal time.
+
+### Timed-port registers
+
+Port k (0..3) is at `0x2000_1000 + 0x100*k` in the processor's address space.
+
+| Offset | Name | Access | Meaning |
+|---|---|---|---|
+| 0x00 | CFG | RW | [4:0] out pin, [9:5] in pin, [14:10] clock-out pin (31 = none); [15] LSB first; [16] idle level; [17] clock out enable; [18] CPOL; [19] CPHA; [20] open-drain; [31] enable |
+| 0x04 | PERIOD | RW | bit period P in clocks, 2..65535 |
+| 0x08 | WIDTH | RW | bits per word, 1..32 |
+| 0x0C | TX | W, blocking | push a word (waits while the 4-word FIFO is full) |
+| 0x10 | RX | R, blocking | pop a word (waits while the 4-word FIFO is empty) |
+| 0x14 | STATUS | R / W1C | [2:0] TX level, [5:3] RX level, [6] busy, [7] LATE, [8] last WAIT timed out, [9] RX overflow |
+| 0x18 | START_AT | W | the next transfer's first bit starts at cycle T |
+| 0x1C | OUT_VAL | RW | level that OUT_AT will drive |
+| 0x20 | OUT_AT | W, blocking | from cycle T the out pin rests at OUT_VAL (waits while one is pending) |
+| 0x24 | WAIT | W | arm the watcher: 0 low, 1 high, 2 rising, 3 falling; [31:16] timeout in periods (0 = none) |
+| 0x28 | EVENT_TIME | R, blocking | cycle of the last WAIT event or timeout (waits until it fires) |
+| 0x40 | CRC_POLY | RW | polynomial (reflected mode: already bit-reversed; the C API does this) |
+| 0x44 | CRC_VALUE | RW | running CRC; a write sets the initial value |
+| 0x48 | CRC_CFG | RW | [4:0] width-1, [5] reflected, [8:7] feed: 0 off, 1 TX bits, 2 RX bits |
+
+Software rules: do not change PERIOD or WIDTH during a transfer, and do not change PERIOD
+while a WAIT with a timeout is armed.
+
+Other registers: `THREAD_ENABLE` 0x2000_0000 (write 1 to start a thread), `START_PC[h]`
+0x2000_0010+4h, `GPIO_OUT` 0x2000_0100 (20 bits), `GPIO_OE` 0x2000_0104 (8 bits, uio),
+`GPIO_IN` 0x2000_0108, `NOW` 0x2000_0200 (cycle counter), `WAIT_UNTIL` 0x2000_0204 (a store
+blocks the thread until that cycle).
+
+### Pin map
+
+| Pins | Use |
+|---|---|
+| `ui_in[0]`, `ui_in[1]`, `ui_in[2]` | SPI load/debug port: SCK, CS_n, MOSI |
+| `uo_out[7]` | SPI load/debug port: MISO |
+| `uo_out[6:0]` | GPIO pins 0..6 (outputs) |
+| `uio[7:0]` | GPIO pins 7..14 (bidirectional; open-drain capable) |
+| `ui_in[7:3]` | GPIO pins 15..19 (inputs) |
+
+Any port can use any of the 20 pins as its input and any of pins 0..14 as its output or
+clock output. A pin claimed by a port is driven by that port; otherwise it follows
+`GPIO_OUT`/`GPIO_OE`. If two ports claim one pin, the lower-numbered port wins. An
+open-drain pin only ever drives 0 or releases (`uio_oe` = 0); it never drives 1.
+
+### C API (`sw/include/metronome.h`)
+
+```c
+mt_port_cfg_t c = { .out_pin = MT_PIN_UO(0), .in_pin = MT_PIN_NONE, .clk_pin = MT_PIN_NONE,
+                    .period = 521, .width = 10, .lsb_first = 1, .idle_level = 1 };
+mt_port_config(0, &c);                 /* UART TX, 115200 baud at 60 MHz */
+mt_port_put(0, 0x200u | ('A' << 1));   /* start bit, 8 data bits, stop bit */
+```
+
+`mt_port_config`, `mt_port_put`, `mt_port_get`, `mt_port_start_at`, `mt_port_out_at`,
+`mt_port_wait` (returns the exact event cycle), `mt_port_status`, `mt_port_late`,
+`mt_crc_config`, `mt_crc_value`, `mt_now`, `mt_wait_until`, `mt_thread_start`,
+`mt_gpio_*`. Protocol drivers built on it: `sw/lib/uart.c` (5-9 data bits, parity, 1-2 stop
+bits, TX and RX), `sw/lib/spi.c` (controller, modes 0-3, chip select by GPIO or by a port at
+an exact cycle), `sw/lib/i2c.c` (controller, 100 kHz and 400 kHz, open-drain, repeated
+START, ACK polling).
+
+### Protocols demonstrated (in simulation of the full chip)
+
+UART TX/RX, SPI controller in modes 0-3 talking to a SPI NOR flash model, I2C controller at
+100 kHz and 400 kHz talking to a 24C02 EEPROM model, and all of them at once on four threads
+(`sw/examples/all_four.c`), where each protocol's pins change on exactly the same cycles as
+when it runs alone.
 
 ## How to test
 
@@ -35,12 +123,43 @@ The address auto-increments per byte; 32-bit values are little-endian.
 Memories can only be read or written while no thread is running. Debug registers are written
 as whole 32-bit words.
 
-To run a program: write the ELF's segments to memory (`.bss` as zeros), set `DBG_PC[0]` to
-the entry point, write `1` to `DBG_CTRL`, and poll `DBG_STATUS`. The Python loader in
-`tools/mtload` does all of this. Quick check after reset: read `DBG_ID` and expect
-`0x4D540001`, and `DBG_STATUS` should read `0x249` (all four threads halted).
+Quick check after reset: read `DBG_ID` and expect `0x4D540001`; `DBG_STATUS` should read
+`0x249` (all four threads halted).
+
+To run a program by hand: write the ELF's segments to memory (`.bss` as zeros), set
+`DBG_PC[0]` to the entry point, write `1` to `DBG_CTRL`, and poll `DBG_STATUS`. The Python
+loader `tools/mtload` does all of this:
+
+```bash
+source scripts/env.sh
+make -C sw build/uart_hello.elf
+# FPGA (Boolean Board, USB-UART to SPI bridge; see fpga/README.md):
+PYTHONPATH=tools/mtload python -m mtload --backend fpga-uart --port /dev/ttyUSB1 sw/build/uart_hello.elf
+# Simulation of the whole chip with device models and sigrok decoding:
+make -C test TB=tb TESTS=test_protocols COCOTB_TEST_FILTER=test_uart_hello
+make -C test TB=tb TESTS=test_all_four
+```
+
+From Python the loader also gives halt, single step, PC/register read and write, and memory
+read/write (`Loader.halt()`, `step(h)`, `read_reg(h, r)`, ...). A backend for the Tiny
+Tapeout demo board's RP2350 is not written yet (TODO), so on the real chip the SPI frames
+above must be sent by any SPI host until then.
+Update: the demo board loader now exists (`--backend demoboard`, firmware
+`tools/mtload/rp2350/mtload_fw.py`, see `tools/mtload/README.md`); it still has to be checked
+on a real board.
+
+Example programs in `sw/examples/`: `blink.c` (uo_out[0] toggles every 600 cycles),
+`uart_hello.c` (TX uo_out[0]), `uart_echo.c` (TX uo_out[0], RX uio[0]), `spi_flash.c`
+(SCK uo_out[1], MOSI uo_out[2], CS# uo_out[3], MISO uio[1]), `i2c_eeprom.c` (SDA uio[0],
+SCL uio[1], external pull-ups), `all_four.c` (UART TX uo_out[0] / RX uio[2]; SPI SCK
+uo_out[1], MOSI uo_out[2], CS# uo_out[3], MISO uio[3]; I2C SDA uio[0], SCL uio[1]; blink
+uio[4]). Settings such as baud period or SPI mode are variables in data memory that the host
+may change after loading and before starting.
 
 ## External hardware
 
-An SPI host (the demo board's RP2350, or any USB-SPI adapter) for loading programs. For the
-blink example, an LED or logic analyzer on `uo_out[0]`.
+- An SPI host for loading programs (the demo board's RP2350, or any USB-SPI adapter at up to
+  clk/4).
+- For the demos: a USB-UART adapter (3.3 V), a SPI NOR flash (25-series), an I2C EEPROM
+  (24C02-style at address 0x50) with pull-up resistors on SDA and SCL, an LED, or a logic
+  analyzer on the pins listed above.

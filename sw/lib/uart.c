@@ -192,8 +192,11 @@ static inline __attribute__((always_inline)) int rx_decode(uart_t *u, uint32_t w
  * resyncs instead of taking the line's level for a start bit. */
 static inline __attribute__((always_inline)) int rx_finish(uart_t *u) {
     volatile uint32_t *r = u->rx_regs;
+    /* read the stop mask before the (blocking) RX load: a volatile read stays in order, so
+     * the compiler cannot move it into the critical path between the RX word and the re-arm */
+    uint32_t stop = *(volatile uint32_t *)&u->rx_stop_mask;
     uint32_t w = r[RX / 4];
-    if (w & u->rx_stop_mask)
+    if (w & stop)
         RX_ARM(r, MT_WAIT_LOW);
     else
         u->rx_armed = 0;

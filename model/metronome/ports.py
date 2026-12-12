@@ -31,12 +31,34 @@ Timing model (cycle c, NOW = n during that cycle):
   the receive can be queued in advance. A timeout does not arm START_AT and keeps the hold
   (nothing to receive); a START_AT write, or a WAIT write with bit 2 clear, ends the hold (and
   cancels the start on event). Not a field of its own; hold = the flag `soe` below.
-- CFG keeps only its defined bits ([20:0] and [31]); PERIOD is clamped to 2..65535 and WIDTH
+- CFG keeps only its defined bits ([20:0], [30] and [31]); PERIOD is clamped to 2..65535 and WIDTH
   to 1..32. Do not change PERIOD/WIDTH while a transfer is running, and do not change PERIOD
   while a WAIT with a timeout or with start on event is armed and has not fired (the RTL
   counts periods and adds PERIOD at the event; the result is undefined).
 - Blocking accesses (TX full, RX empty, OUT_AT pending, EVENT not yet) replay in the core and
   have no side effect.
+
+Edge capture ("sniffer", Plan 3 Task 2), CFG[30] = SNIFF:
+- While SNIFF is set (CFG value after this cycle's write), every cycle n whose in-pin level
+  differs from the level in cycle n-1 (the same `prev_in` the WAIT edge conditions use; it is
+  tracked in every cycle, sniffing or not) pushes one word into the RX FIFO at the end of n:
+      word = (level << 31) | (n & 0x7FFF_FFFF)      level = the new level, n = NOW of cycle n
+  So a word is pushed exactly for each change, and its time is the first cycle that saw the
+  new level. A port captures one pin (its in pin); four ports can capture four pins.
+- RX FIFO full (after this cycle's pop): the word is dropped and STATUS[9] RX_OVERFLOW is set
+  (sticky, write 1 to clear). Edges are never lost silently.
+- While SNIFF is set, the shifter's own received words are not pushed (the RX FIFO belongs to
+  the capture); transfers, TX, OUT_AT, WAIT and CRC work as usual. SNIFF does not need
+  ENABLE (bit 31): a capture-only port with ENABLE = 0 claims no pins.
+- Setting SNIFF compares from the write cycle on, against the previous cycle's level, so no
+  word appears unless the pin really changed. Rule: do not change the in pin in a CFG write
+  whose result has SNIFF set (select the pin with SNIFF clear first, then set SNIFF; the
+  RTL's pin select follows CFG one cycle later than the ISS's, undefined otherwise).
+- Relation to the pads: in pins 0..6 read back the pin-mux output, which the pad shows one
+  cycle later, so pad edge = word time + 1. Pins 7..19 are the synchronized pad inputs: the
+  word time is the cycle the synchronized level changed (2-3 cycles after the pad).
+- The 31-bit time wraps every 2^31 cycles (35.8 s at 60 MHz); software extends it against a
+  later NOW (mt_sniff_time() in sw/include/metronome.h).
 """
 
 from .crc import Crc     # same one-cycle rules as src/mt_crc.v
@@ -67,10 +89,12 @@ def cfg_cpol(c): return (c >> 18) & 1
 def cfg_cpha(c): return (c >> 19) & 1
 def cfg_od(c): return (c >> 20) & 1
 def cfg_enable(c): return (c >> 31) & 1
+def cfg_sniff(c): return (c >> 30) & 1          # edge capture (Plan 3 Task 2)
 
 WAIT_LOW, WAIT_HIGH, WAIT_RISE, WAIT_FALL = 0, 1, 2, 3
 WAIT_START = 1 << 2          # start on event: START_AT = event time + PERIOD
 ST_WAIT_ARMED = 1 << 10      # STATUS: WAIT armed, not fired
+CFG_MASK = 0xC01F_FFFF          # defined CFG bits: [20:0], [30] SNIFF, [31] ENABLE
 
 
 def _reached(now, t):
@@ -180,7 +204,7 @@ class Port:
             return act
         if off == CFG:
             def act():
-                self.cfg = v & 0x801F_FFFF
+                self.cfg = v & CFG_MASK
                 self.out_level = cfg_idle(v)
             return act
         if off == PERIOD: return lambda: setattr(self, "period", max(2, v & 0xFFFF))
@@ -227,6 +251,8 @@ class Port:
                     self.start_armed, self.start_time = True, (n + self.period) & M32
             elif self.wait_deadline is not None and n == self.wait_deadline:
                 self.wait_fired, self.event_time, self.timed_out = True, n, 1
+        # edge capture: compare with the previous cycle's level before prev_in moves on
+        sniff_edge = cfg_sniff(self.cfg) and pin_in != self.prev_in
         self.prev_in = pin_in
         # shifter: sample / feed CRC / end of transfer during cycle n
         crc_bit = None
@@ -241,13 +267,20 @@ class Port:
                     self.rxword |= pin_in << pos
                 if self.crc.feed == 2:
                     crc_bit = pin_in
-                if i == self.width - 1 and cfg_in_pin(self.cfg) != PIN_NONE:
+                if (i == self.width - 1 and cfg_in_pin(self.cfg) != PIN_NONE
+                        and not cfg_sniff(self.cfg)):
                     if len(self.rxq) < FIFO_DEPTH:
                         self.rxq.append(self.rxword)
                     else:
                         self.rx_overflow = 1
             if off == self.width * self.period - 1:
                 self.busy = False
+        # ---- edge capture (Plan 3 Task 2): one word per in-pin change, or overflow
+        if sniff_edge:
+            if len(self.rxq) < FIFO_DEPTH:
+                self.rxq.append((pin_in << 31) | (n & 0x7FFF_FFFF))
+            else:
+                self.rx_overflow = 1
         # CRC: this cycle's register writes and fed bit, by the RTL's one-cycle rules
         self.crc.cycle(cfg=self.crc_w.get("cfg"), poly=self.crc_w.get("poly"),
                        value=self.crc_w.get("value"), bit=crc_bit)

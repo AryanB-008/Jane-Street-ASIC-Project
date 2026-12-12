@@ -19,6 +19,9 @@ in a 256-word code region:
     with START_AT or a plain WAIT; STATUS reads while a WAIT is armed (STATUS[10]); GPIO
     set/clear aliases (word and sub-word); OUT_AT exactly at the wrap edge
     (T = commit - (2^31 - 1), after a late OUT_AT that makes sure none is pending);
+  - edge capture (own random stream, see _Thread): 15% of configurations then set CFG[30]
+    SNIFF with a second CFG write (same in pin), sometimes with ENABLE = 0; while sniffing,
+    TX words add no guaranteed RX word and pops are guarded by STATUS (RX level != 0);
   - ebreak.
 PERIOD is only written after any WAIT has fired (EVENT_TIME read first), because RTL and ISS
 differ on a timeout whose PERIOD changes while it runs. Nothing can block forever: TX words always drain (port enabled, START_AT at most ~1500
@@ -45,9 +48,16 @@ READABLE = [CFG, PERIOD, WIDTH, STATUS, OUT_VAL, EVENT_TIME, CRC_POLY, CRC_VALUE
             TX, START_AT, OUT_AT, WAIT, 0x2C, 0x30, 0x4C, 0xFC]
 
 
+SNIFF = 1 << 30            # CFG edge capture (Plan 3 Task 2)
+
+
 class _Thread:
-    def __init__(self, r, h, budget):
+    def __init__(self, r, h, budget, rs=None):
         self.r, self.h, self.budget = r, h, budget
+        # Edge-capture choices come from their own random stream `rs`, so programs whose
+        # threads never sniff are the same as before the feature (selected seeds stay valid).
+        self.rs = rs
+        self.sniff = False
         self.w = []
         self.enabled = False
         self.in_pin = 31
@@ -95,12 +105,21 @@ class _Thread:
                r.getrandbits(1) << 19 | (r.random() < 0.25) << 20 | en << 31)
         if r.random() < 0.1:
             cfg |= r.getrandbits(10) << 21         # undefined bits: dropped by the register
+        cfg &= ~SNIFF                              # bit 30 is SNIFF now: chosen below
         ops = [(PERIOD, pv), (WIDTH, wv), (CFG, cfg)]
         r.shuffle(ops)
         for off, v in ops:
             self.setreg(off, v)
         self.period, self.width = p, wd
         self.enabled, self.in_pin, self.pushes = en, pin_in, 0
+        # ---- edge capture: SNIFF is set by a second CFG write with the same in pin (the
+        # rule: never change the in pin in a write that leaves SNIFF set)
+        self.sniff = self.rs is not None and self.rs.random() < 0.15
+        if self.sniff:
+            if self.rs.random() < 0.3:
+                cfg &= ~(1 << 31)                  # capture-only port: claims no pins
+                self.enabled = False
+            self.setreg(CFG, cfg | SNIFF)
 
     def push(self):
         r = self.r
@@ -117,10 +136,16 @@ class _Thread:
             else:
                 self.emit(*E.li(R_V, r.getrandbits(32)), E.sh(R_V, R_PORT, TX + 2 * r.randrange(2)))
             self.pushes += 1
-            if self.in_pin != 31:
+            if self.in_pin != 31 and not self.sniff:   # sniffing: the shifter pushes no word
                 self.avail = min(4, self.avail + 1)
 
     def pop(self):
+        if self.sniff and self.avail == 0:
+            # edge words may or may not be there: pop only if STATUS shows one
+            # lw t, STATUS; andi t, t, 0x38; beq t, x0, +8; lw rd, RX
+            self.emit(E.lw(R_T, R_PORT, STATUS), E.andi(R_T, R_T, 0x38), E.beq(R_T, 0, 8),
+                      E.lw(self.rs.choice(FREE), R_PORT, RX))
+            return
         if self.avail > 0:
             op = self.r.choice([E.lw, E.lw, E.lw, E.lbu, E.lh])
             off = RX + (self.r.choice([0, 1, 2, 3]) if op is E.lbu else
@@ -166,7 +191,7 @@ class _Thread:
                     break
                 self.setreg(TX, r.getrandbits(32))
                 self.pushes += 1
-                if self.in_pin != 31:
+                if self.in_pin != 31 and not self.sniff:
                     self.avail = min(4, self.avail + 1)
         self.emit(E.lw(self.rd(), R_PORT, EVENT_TIME))
         self.wait_pending = False
@@ -288,11 +313,12 @@ class _Thread:
 
 def gen_port_program(seed: int) -> Program:
     r = random.Random(seed ^ 0x5EED_9077)
+    rs = random.Random(seed ^ 0x5A1F_F000)       # edge-capture choices (see _Thread)
     imem, starts = [], []
     for h in range(4):
         pro = (E.li(R_PORT, PORT_BASE + 0x100 * h) + E.li(R_MMIO, MMIO_BASE) +
                E.li(R_BASE, DMEM_BASE))
-        t = _Thread(r, h, budget=r.randint(40, REGION_WORDS - len(pro) - 4))
+        t = _Thread(r, h, budget=r.randint(40, REGION_WORDS - len(pro) - 4), rs=rs)
         t.body()
         words = pro + t.w + [E.EBREAK]
         assert len(words) <= REGION_WORDS

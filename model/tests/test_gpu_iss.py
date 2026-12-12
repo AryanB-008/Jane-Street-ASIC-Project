@@ -81,6 +81,16 @@ def _hand_programs():
               setreg(P.CRC_VALUE, 0xFFFFFFFF),
               [x for b in (0x31, 0x32, 0x33, 0) for x in setreg(P.TX, b)],
               lw(6, R_PORT, P.CRC_VALUE)), None),
+        # edge capture (Plan 3 Task 2): port 1 sniffs port 0's out pin (pops 2, overflows),
+        # and an input pin with one-cycle pulses
+        (wrap(setreg(P.CFG, cfg(inp=0, en=0), port=1),
+              setreg(P.CFG, cfg(inp=0, en=0) | 1 << 30, port=1),
+              setreg(P.PERIOD, 3), setreg(P.WIDTH, 16), setreg(P.CFG, cfg(out=0, lsb=1, idle=1)),
+              setreg(P.TX, 0x5A3C), lw(5, R_PORT, P.RX + 0x100), lw(6, R_PORT, P.RX + 0x100)),
+         None),
+        (wrap(setreg(P.CFG, cfg(inp=9, out=1)), setreg(P.CFG, cfg(inp=9, out=1) | 1 << 30),
+              lw(5, R_PORT, P.RX), lw(6, R_PORT, P.RX)),
+         {0: 0, 200: 1 << 9, 201: 0, 202: 1 << 9, 300: 0, 301: 1 << 9, 302: 0, 500: 1 << 9}),
     ]
 
 
