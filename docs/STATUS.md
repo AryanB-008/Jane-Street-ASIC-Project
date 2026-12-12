@@ -35,8 +35,10 @@ step, so a fresh session (possibly on another account) can continue.
   located. Open: lgcp_1 clock-gate cell is on the PDK dont-use list (check why); measure on
   current main incl. start-on-event adders; detailed-route check. 2P SRAM power-stripe pairing
   bug fixed (989e426), may explain gds #1 PSM-0069 (unproven).
-- Owner: Vivado arriving (asked: this machine or the other laptop? not answered yet); FPGA board
-  and logic analyzer later.
+- Owner: Vivado will be installed on THIS machine (owner, 2026-12-13; under the home folder,
+  Spartan-7 only). Then: run fpga/build.tcl for real timing/utilization (60 and 50 MHz) and
+  verify fpga/boolean.xdc pins against the official Boolean Board XDC (download needs owner OK).
+  FPGA board and logic analyzer arrive later.
 ## Verilator for the cocotb benches (2026-12-12, late; WIP)
 
 - Every cocotb bench (test/ and fpga/sim) builds and passes under `SIM=verilator`

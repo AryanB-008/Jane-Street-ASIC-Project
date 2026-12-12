@@ -38,7 +38,7 @@ Tapeout, 8x4 tiles.
   `scripts/setup-tools.sh`; activate with `source scripts/env.sh`. Never `sudo`.
 - Verification is judged heavily: every feature needs tests; prefer multiple independent
   checks (see design doc section 9).
-- Vivado runs on the owner's laptop, not on this machine. FPGA board: Real Digital Boolean
+- Vivado runs on this machine (owner installs it under their home folder, decided 2026-12-13; no sudo). FPGA board: Real Digital Boolean
   Board (Spartan-7 XC7S50).
 - Plain language in explanations.
 
@@ -68,7 +68,7 @@ make -C sw build/<name>.elf    # build a C program from sw/tests or sw/examples
 make -C fpga/sim                # FPGA wrapper sim (other benches: see fpga/README.md)
 fpga/synth_estimate.sh         # Yosys resource estimate for the Boolean Board
 scripts/arch-test.sh           # riscv-arch-test RV32E on ISS + RTL (setup: verif/arch-test/README.md)
-# Vivado (owner's laptop only): vivado -mode batch -source fpga/build.tcl [-tclargs 50]
+# Vivado (this machine; installed by the owner): vivado -mode batch -source fpga/build.tcl [-tclargs 50]
 ```
 (Extend this list as new flows are added.)
 
