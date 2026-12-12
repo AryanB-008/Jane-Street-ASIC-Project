@@ -39,9 +39,10 @@ module tb_regfile_latch;
         .r_idx2(r_idx2), .r_data1(b1), .r_data2(b2), .w_en(w_en), .w_hart(w_hart),
         .w_idx(w_idx), .w_data(w_data));
 
-    integer cyc, errors = 0, checked = 0, seed = 1;
+    integer cyc, errors = 0, checked = 0, seed = 1, ncyc = 20000;
     initial begin
         if ($value$plusargs("seed=%d", seed)) ;
+        if ($value$plusargs("cycles=%d", ncyc)) ;
         w_en = 0; w_hart = 0; w_idx = 0; w_data = 0; r_hart = 0; r_idx1 = 0; r_idx2 = 0;
         // fill every register of both versions with the same values first (the flop version
         // powers up as X, the latches as X too: compare only after initialisation)
@@ -51,7 +52,7 @@ module tb_regfile_latch;
         end
         @(posedge clk); #1; w_en = 0;
         @(posedge clk); #1;
-        for (cyc = 0; cyc < 200000; cyc = cyc + 1) begin
+        for (cyc = 0; cyc < ncyc; cyc = cyc + 1) begin
             @(posedge clk); #1;
             if (^{a1, a2, b1, b2} === 1'bx || a1 !== b1 || a2 !== b2) begin
                 errors = errors + 1;

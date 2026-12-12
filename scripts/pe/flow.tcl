@@ -173,7 +173,7 @@ if {[env PE_ROUTE 0]} {
     add_global_connection -net VPWR -pin_pattern {^VDD!$}
     add_global_connection -net VPWR -pin_pattern {^VDDARRAY!$}
     add_global_connection -net VGND -pin_pattern {^VSS!$}
-    global_connect
+    if {[llength [info commands global_connect]]} { global_connect }
     set_voltage_domain -name CORE -power VPWR -ground VGND
     define_pdn_grid -name stdcell_grid -starts_with POWER -voltage_domain CORE
     add_pdn_stripe -grid stdcell_grid -layer Metal4 -width 2.1 -pitch 44.96 -offset 6.15 \

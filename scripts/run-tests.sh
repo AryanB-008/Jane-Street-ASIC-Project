@@ -15,6 +15,7 @@ model|python -m pytest -q -n 4 model/tests
 tt_top|make -s -C test TB=tb TESTS=test
 sram|make -s -C test TB=tb_sram TESTS=test_sram
 crc|make -s -C test TB=tb_crc TESTS=test_crc
+regfile_latch|test/run_regfile_latch.sh
 core|make -s -C test TB=tb_core TESTS=test_core
 ports|make -s -C test TB=tb_core TESTS=test_core_ports SIM_BUILD=sim_build/rtl_ports
 system|make -s -C test TB=tb TESTS=test_system WAVES=0 SIM_BUILD=sim_build/rtl_system

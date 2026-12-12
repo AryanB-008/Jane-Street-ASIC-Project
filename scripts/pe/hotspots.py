@@ -13,7 +13,7 @@ so the ratios read high where the Metal4 stripes and their via stacks sit (they 
 import collections, re, sys
 
 out = sys.argv[1]
-depth = int(sys.argv[2]) if len(sys.argv) > 2 else 3
+depth = int(sys.argv[2]) if len(sys.argv) > 2 else 3   # 0: whole signal name, bit index dropped
 DBU = 1000
 PITCH = {"Metal2": 0.48, "Metal3": 0.42, "Metal4": 0.48}
 DIR = {"Metal2": "V", "Metal3": "H", "Metal4": "V"}
@@ -23,7 +23,9 @@ def label_of(name):
     n = name.lstrip("\\")
     if n.startswith("_") or "." not in n:
         return None
-    parts = re.split(r"\.", n)
+    parts = re.split(r"\.", re.sub(r"\\?\[\d+\\?\]", "", n))
+    if depth == 0:
+        return ".".join(p for p in parts if not p.startswith("genblk"))
     parts = [p for p in parts[:-1] if not p.startswith("genblk") and not p.startswith("g_")]
     return ".".join(parts[:depth]) if parts else None
 
