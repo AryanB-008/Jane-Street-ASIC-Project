@@ -3,6 +3,18 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Session 9 end (2026-12-13, early morning) — READ THIS FIRST
+
+- **Owner pre-approved ONE push** (2026-12-13): "push it when done" = push main to origin once
+  agent V's routing fix is applied AND passes full regression + formal + local routing check +
+  the blocking attribution check; then watch that CI run read-only and report. Any other GitHub
+  action still needs fresh permission.
+- Regression on main 3ce9470: ALL suites PASS (SIM=verilator, 50 random + 50 random-port seeds).
+- Vivado will be installed on THIS machine (CLAUDE.md updated).
+- Agents resumed this session with fixed budgets (V 9, H 4, S 3, X 2, Z 2) and stopped again at
+  the end; each has WIP committed on its branch — see their entries below and their branches.
+  Resume order: V (routing fix, then the pre-approved push), then H, S, X, Z.
+
 ## Session 8 end (2026-12-13, night) — READ THIS FIRST
 
 - Blocker unchanged: routing congestion. Resume agent V FIRST (worktree
