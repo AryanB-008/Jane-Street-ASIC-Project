@@ -3,6 +3,22 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Verilator for the cocotb benches (2026-12-12, late; WIP)
+
+- Every cocotb bench (test/ and fpga/sim) builds and passes under `SIM=verilator`
+  (`--no-timing`, `-DNO_WAVES`, waivers in `test/verilator.vlt`, builds in `sim_build/vl_*`).
+  `SIM=verilator|both scripts/run-tests.sh` (default stays icarus). Full suite on Verilator,
+  JOBS=2: all 32 suites pass, same test counts, 370 s wall.
+- Bench fixes: `test/models/pins.py` remembers a 'z' a model wrote (2-state sim), and
+  `test_models.py` no longer changes SCK with MOSI/CS# in one time step (Icarus and Verilator
+  order same-step writes differently). Both pass on both simulators.
+- Speed-up so far (wall s, JOBS=2, machine shared): system 17 -> 6, proto_spi 73 -> 21,
+  proto_uart_echo 139 -> 28, proto_uart_hello 38 -> 11, proto_uart_tx 104 -> 17,
+  proto_uart_rx 18 -> 5, i2c_sim 49 -> 14, i2c_400k 29 -> 10. Short unit benches ~1x.
+- Next: finish the Icarus reference run (`SIM=icarus scripts/run-tests.sh 2`) for the rest
+  of the table (i2c_100k, all_four, jtag, swd, sniff, fpga_*, random_*), then
+  `SIM=both scripts/run-tests.sh` once; owner decides whether Verilator becomes the default.
+
 ## Session 7 end (2026-12-12, evening) — READ THIS FIRST
 
 - Same blocker: routing congestion (see the session 6 block). Agent V (worktree
