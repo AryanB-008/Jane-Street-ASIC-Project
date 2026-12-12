@@ -15,6 +15,12 @@ step, so a fresh session (possibly on another account) can continue.
   V routing fix; P port upgrades (Plan 3 T1); H mutation/coverage + new gap tests; R1 1-Wire
   re-run then merge WS2812/1-Wire; S gate-level suites + EQY; X PS/2, NEC IR, DMX512 (new).
 - After V: Plan 3 T3 (SPI/I2C target roles) needs P merged first.
+- Session 8 (2026-12-12 night): agents resumed with FIXED job budgets (V 8, H 5, S 4, X 3, P 2,
+  R1 1) because independent jobs.sh sizing overloaded the machine (load 30-46). Interim: 1-Wire
+  full chip passes (sigrok link+network); H added illegal-encoding, thread-restart, pin-conflict
+  and 4-thread debug tests (all pass, no bugs); X has PS/2, NEC IR, DMX512 drivers, one open
+  issue: NEC ÷16 loopback, ISS completes but chip leaves done=0 (investigating; possible real
+  mismatch).
 
 ## Session 6 end (2026-12-12, midday) — READ THIS FIRST
 
