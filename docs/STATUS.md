@@ -52,6 +52,33 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
 
 ## Log
 
+### 2026-12-12 — JTAG and SWD hosts in C (debug protocols, existing port hardware only)
+- `sw/lib/jtag.c` + `include/jtag.h`: two ports started with START_AT on the same cycle
+  (port A: TCK clock-out + TDI + TDO in, mode 0, LSB first; port B: TMS only), so TMS/TDI
+  change together on every TCK fall. TAP state tracked in C; `jtag_goto()` = BFS shortest
+  TMS path to any of the 16 states; `jtag_scan()` IR/DR of any length (32-bit words, TCK
+  stops low between words), LATE reported. P >= 8 (TDO goes through the 2-flop synchronizer).
+- `sw/lib/swd.c` + `include/swd.h`: one port (SWCLK clock-out, SWDIO out = in on uio[2]).
+  Turnaround: the port cannot change a pin's direction on an exact cycle, so the driver
+  switches the port between push-pull (host sends) and open-drain-all-ones (released, still
+  sampling) with a CFG write while the port is idle (SWCLK stopped low; SWD allows that, each
+  turnaround is still exactly one clock). Needs the SWDIO pull-up ADIv5 asks for. Parity both
+  ways, ACK OK/WAIT (retried, counted)/FAULT/none, line reset, JTAG-to-SWD 0xE79E.
+- Examples: `jtag_idcode.c` (chain enumeration by IDCODE, total IR length, BYPASS chain test
+  with a random pattern, IDCODE through a BYPASSed device, IR scan ending in Pause-IR) .text
+  2108 B; `swd_mem.c` (DPIDR, power-up, AP IDR, MEM-AP word write/read back, FAULT ->
+  STICKYERR -> ABORT -> recovery) .text 2164 B.
+- Models `test/models/jtag_tap.py` (1149.1 TAP chain, 2 devices IR 4 + 5) and
+  `swd_target.py` (SWJ-DP + MEM-AP + memory, resolves SWDIO, flags contention, WAIT and
+  parity-error injection). Tests `test/test_jtag_swd.py` (suites `jtag`, `swd` in
+  run-tests.sh): JTAG at P = 8/13/40, SWD at P = 8/12/33 + WAIT retry + bad parity + no
+  switch sequence; each checks the program's DMEM results, the model's log, and sigrok's
+  `jtag` (every state + every IR/DR bit string) and `swd` (every request/ACK/data word)
+  decoders against the model. All 10 pass.
+- Port limitations found: no timed direction switch for a bidirectional pin (worked around
+  as above; costs a clock pause per turnaround); TCK/SWCLK stop between words whenever the
+  word width changes; WIDTH max 32 so longer scans are split (clock pauses, allowed).
+
 ### 2026-12-11 — demo board loader (RP2350 MicroPython firmware + DemoBoardBackend)
 
 - `tools/mtload/rp2350/mtload_fw.py`: runs on the TT demo board under the `ttboard` SDK; selects

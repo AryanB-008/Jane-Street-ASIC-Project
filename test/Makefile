@@ -9,6 +9,8 @@
 #   make TB=tb TESTS=test_protocols WAVES=0 SIM_BUILD=sim_build/rtl_proto [COCOTB_TEST_FILTER=test_spi]
 # Four protocols at once (sw/examples/all_four.c), incl. each one alone vs together:
 #   make TB=tb TESTS=test_all_four WAVES=0 SIM_BUILD=sim_build/rtl_all_four
+# JTAG and SWD hosts (sw/examples/jtag_idcode.c, swd_mem.c) vs TAP-chain / SWD-target models:
+#   make TB=tb TESTS=test_jtag_swd WAVES=0 SIM_BUILD=sim_build/rtl_jtag_swd [COCOTB_TEST_FILTER=test_swd]
 
 # defaults
 SIM ?= icarus

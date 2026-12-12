@@ -92,13 +92,12 @@ void jtag_goto(jtag_t *j, unsigned target) {
             }
         }
     }
-    /* walk back from the target: the last move ends up in bit 0, so reverse at the end */
-    uint32_t rev = 0, tms = 0;
+    /* walk back from the target, shifting each move in at the bottom: the last move ends up
+     * in bit n-1 and the first one in bit 0, the order jtag_clock() sends them */
+    uint32_t tms = 0;
     unsigned n = 0;
     for (unsigned v = target & 15u; v != s; v = from[v], n++)
-        rev = rev << 1 | (step(from[v], 1) == v);
-    for (unsigned i = 0; i < n; i++)
-        tms |= ((rev >> i) & 1u) << (n - 1u - i);
+        tms = tms << 1 | (step(from[v], 1) == v);
     if (n)
         jtag_clock(j, tms, ~0u, n);
 }
