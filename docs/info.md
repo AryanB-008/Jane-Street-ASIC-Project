@@ -144,6 +144,9 @@ From Python the loader also gives halt, single step, PC/register read and write,
 read/write (`Loader.halt()`, `step(h)`, `read_reg(h, r)`, ...). A backend for the Tiny
 Tapeout demo board's RP2350 is not written yet (TODO), so on the real chip the SPI frames
 above must be sent by any SPI host until then.
+Update: the demo board loader now exists (`--backend demoboard`, firmware
+`tools/mtload/rp2350/mtload_fw.py`, see `tools/mtload/README.md`); it still has to be checked
+on a real board.
 
 Example programs in `sw/examples/`: `blink.c` (uo_out[0] toggles every 600 cycles),
 `uart_hello.c` (TX uo_out[0]), `uart_echo.c` (TX uo_out[0], RX uio[0]), `spi_flash.c`
