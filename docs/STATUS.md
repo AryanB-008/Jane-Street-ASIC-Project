@@ -3,6 +3,58 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Session 8 end (2026-12-13, night) — READ THIS FIRST
+
+- Blocker unchanged: routing congestion. Resume agent V FIRST (worktree
+  agent-ae5b5a009941f0da6): it must merge main (now incl. port upgrades) and recommend a variant
+  measured on it; then CI chip build with owner permission.
+- Merged this session: WS2812 + 1-Wire (57f8587), Plan 3 Task 1 port upgrades (9c81544:
+  start-on-event WAIT, STATUS[10], GPIO set/clear at 0x2000_0110..011C, OUT_AT wrap fix; UART
+  RX back-to-back down to P=22; +8,965 um^2 synth, estimate 68.4%). Regression after that merge
+  was stopped at 9 suites, all PASS: re-run the full regression first thing.
+- Agents with WIP to resume: V routing; H mutation round 2 + coverage (new illegal/thread/pin/
+  debug tests pass); S gate-level + EQY; X PS/2 (12.5k passes), NEC (done=0 was a harness bug:
+  debug port reads DMEM only when threads are halted), DMX512 — at stop (9dcb5e9): PS/2 all 3
+  PASS, DMX512 PASS, NEC ÷16 loopback PASS; NEC remote-to-chip needs one re-run after a sigrok
+  tolerance fix; NEC real-time FAILS (thread 0 still running at 8.1 M cycles; debug per X's
+  next steps); Y Verilator
+  for all cocotb benches (speed-up, second simulator); Z Plan 3 Task 3 target roles (external
+  clock; RTL not to be merged before V's routing budget is known).
+- S at stop (1811633): gate-level on the pre-merge netlist: tt_top, system 12/12, uart_rx,
+  uart_hello 8/8, i2c_400k, i2c_sim 2/2 PASS; others partial (stopped, not failed). EQY runs to
+  completion: 869/920 proved, 51 unproven (believed naming/cut-point mismatches: start_pc,
+  sh_tx, spi_miso, SRAM enables) — not yet a pass. Next: re-synth on current main, re-run.
+- Merged Verilator support (14244cc): SIM=icarus|verilator|both in scripts/run-tests.sh
+  (default icarus; owner decides). All 32 suites pass on Verilator (370 s total, 2 jobs);
+  full-chip suites 3-6x faster. Verilator has no X/Z, so Icarus stays the reference for X checks.
+- V at stop (f0d03dc, table in scripts/pe/route-sweep-results.md on its branch): local router
+  calibrated vs CI (M3 92.0% vs 90.2%). Best keep-all-features candidate: LATCH register file
+  (MT_RF_LATCH) + auto clock gating (SYNTH_CLOCKGATE_MIN_WIDTH 8): M3 77.5%, overflow 1,455
+  (from 6,228); synth 541k -> 434k um^2. KEY NEW FINDING: CI's stuck detailed-routing violations
+  are on METAL4 (5,434 shorts), not M3 — suspects: SRAM macro areas + extra power stripes; not yet
+  located. Open: lgcp_1 clock-gate cell is on the PDK dont-use list (check why); measure on
+  current main incl. start-on-event adders; detailed-route check. 2P SRAM power-stripe pairing
+  bug fixed (989e426), may explain gds #1 PSM-0069 (unproven).
+- Owner: Vivado will be installed on THIS machine (owner, 2026-12-13; under the home folder,
+  Spartan-7 only). Then: run fpga/build.tcl for real timing/utilization (60 and 50 MHz) and
+  verify fpga/boolean.xdc pins against the official Boolean Board XDC (download needs owner OK).
+  FPGA board and logic analyzer arrive later.
+## Verilator for the cocotb benches (2026-12-12, late; WIP)
+
+- Every cocotb bench (test/ and fpga/sim) builds and passes under `SIM=verilator`
+  (`--no-timing`, `-DNO_WAVES`, waivers in `test/verilator.vlt`, builds in `sim_build/vl_*`).
+  `SIM=verilator|both scripts/run-tests.sh` (default stays icarus). Full suite on Verilator,
+  JOBS=2: all 32 suites pass, same test counts, 370 s wall.
+- Bench fixes: `test/models/pins.py` remembers a 'z' a model wrote (2-state sim), and
+  `test_models.py` no longer changes SCK with MOSI/CS# in one time step (Icarus and Verilator
+  order same-step writes differently). Both pass on both simulators.
+- Speed-up so far (wall s, JOBS=2, machine shared): system 17 -> 6, proto_spi 73 -> 21,
+  proto_uart_echo 139 -> 28, proto_uart_hello 38 -> 11, proto_uart_tx 104 -> 17,
+  proto_uart_rx 18 -> 5, i2c_sim 49 -> 14, i2c_400k 29 -> 10. Short unit benches ~1x.
+- Next: finish the Icarus reference run (`SIM=icarus scripts/run-tests.sh 2`) for the rest
+  of the table (i2c_100k, all_four, jtag, swd, sniff, fpga_*, random_*), then
+  `SIM=both scripts/run-tests.sh` once; owner decides whether Verilator becomes the default.
+
 ## Session 7 end (2026-12-12, evening) — READ THIS FIRST
 
 - Same blocker: routing congestion (see the session 6 block). Agent V (worktree
