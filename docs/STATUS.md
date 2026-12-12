@@ -52,6 +52,23 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
 
 ## Log
 
+### 2026-12-12 — RISC-V architectural tests (riscv-arch-test, ACT4) on ISS and RTL
+- `scripts/arch-test.sh` (suite `arch_test` in run-tests.sh) runs the official suite's RV32E
+  `E` tests (39) on the ISS and the RTL core: **39/39 pass on both, 156/156 checks**
+  (signature ELF: signature equal to the reference word for word; self-checking ELF: reaches
+  RVMODEL_HALT_PASS). Negative controls: one changed expected word fails on both models; a
+  mutated `sra` fails E-sra/E-srai on the RTL. Details: `verif/arch-test/README.md`.
+- Reference model: QEMU (`qemu-system-riscv32 -M none -cpu rv32e`, already on the machine)
+  instead of Sail (not installed); ACT4's own sig_modify builds the self-checking ELFs.
+- Suite cloned (owner-approved, shallow, sparse, read-only) into tools/riscv-arch-test
+  (commit 0c9b3c9, branch act4). Not run: M/Zmmul/Zba/Zbb/Zbs/Zca/Zcb (not implemented) and
+  the privileged tests (need standard M-mode CSRs). rvtest_config.h hand-written (riscv-udb
+  not installed).
+- 4 KB limit: tests need 16-129 KB code and ~32 KB data, so `verif/arch-test/tb_arch.v` builds
+  the unchanged mt_core/mt_periph with IAW = 16, DAW = 14 and behavioural memories with
+  mt_sram timing; src/ untouched. Known limit: on a mismatch the ACT failure report loads
+  from IMEM, so a failing test stops with ERR_ACCESS instead of printing (still a fail).
+
 ### 2026-12-11 — demo board loader (RP2350 MicroPython firmware + DemoBoardBackend)
 
 - `tools/mtload/rp2350/mtload_fw.py`: runs on the TT demo board under the `ttboard` SDK; selects
