@@ -36,6 +36,7 @@ fpga_wrapper|make -s -C fpga/sim WAVES=0
 fpga_bridge|make -s -C fpga/sim TB=tb_bridge TESTS=test_bridge WAVES=0
 fpga_sram_eq|make -s -C fpga/sim TB=tb_sram_eq TESTS=test_sram_eq
 fpga_sram|make -s -C fpga/sim TB=tb_sram TESTS=test_sram
+arch_test|JOBS=2 ACT_OPTIONAL=1 scripts/arch-test.sh
 S
 )
 # Coverage-selected random PORT programs (model/gpu_port_fuzz.py, generator rgen_ports)

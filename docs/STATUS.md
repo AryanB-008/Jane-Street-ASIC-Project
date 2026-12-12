@@ -3,6 +3,30 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Session 6 end (2026-12-12, midday) — READ THIS FIRST
+
+- **Blocker: routing congestion.** CI gds #4 (bc69a42) placed fine (area fix worked) but timed
+  out at 6 h in detailed routing. Global routing: Metal3 90.2% (overflow 6835), Metal2 83.1%,
+  Metal4 37.0%, total overflow 8210; detailed routing stuck at ~6,500-8,000 violations. Only
+  Metal2-4 carry signals. Owner-downloaded CI log saved at ci-logs/gds4_3_gds.txt (git-ignored;
+  GRT report near line 37856). The local LibreLane run (runs/) died early with an STA error
+  (local env issue at step 12, not a design problem); not needed.
+- **Agent V (critical path, worktree .claude/worktrees/agent-ae5b5a009941f0da6):** local flow
+  through global routing + fix sweep: density/padding, macro placement, 3 ports, FIFO 2,
+  register file in 2P SRAM (fix the gds #1 PSM-0069 power check), and a LATCH-BASED register file
+  with clock gating (owner idea; Ibex-style sg13g2 latches + ICG cells; TSPC/HLFF custom cells
+  rejected: not in the std-cell library, and the problem is wiring, not flop type). Resume V
+  first; then CI check of its recommendation (push only with owner permission).
+- **Merged today:** JTAG + SWD (C drivers, sigrok-checked), sniffer mode (Plan 3 Task 2, CFG[30],
+  ~0 area), riscv-arch-test RV32E 39/39 on ISS + RTL (QEMU reference signatures;
+  scripts/arch-test.sh), demo-board loader. Full regression passed after the sniffer merge.
+- **Still in worktrees (WIP, resume with SendMessage or re-launch):** P port upgrades (Plan 3
+  T1; must merge main incl. sniffer, re-check area), H coverage+mutation, R1 WS2812 + 1-Wire,
+  S gate-level flow.
+- **Resources (owner):** no desktop reserve any more; scripts/jobs.sh keeps 1 core + 1 GB.
+  Spare capacity only for necessary work.
+- **Owner to-do:** team names; confirm WRITEUP.md section 9; verify fpga/boolean.xdc pins.
+
 ## Session 5-6 update (2026-12-12) — READ THIS FIRST, then the session 4 block below
 
 - **Area fix (owner's choice)** in src/config.json: SYNTH_STRATEGY "AREA 2", clock uncertainty
@@ -118,6 +142,22 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
   gpu_port_fuzz reselect (generator changed: rerun and commit test/selected_port_seeds.txt),
   place-estimate on the merged design (pre-merge: 66.7%).
 
+### 2026-12-12 — RISC-V architectural tests (riscv-arch-test, ACT4) on ISS and RTL
+- `scripts/arch-test.sh` (suite `arch_test` in run-tests.sh) runs the official suite's RV32E
+  `E` tests (39) on the ISS and the RTL core: **39/39 pass on both, 156/156 checks**
+  (signature ELF: signature equal to the reference word for word; self-checking ELF: reaches
+  RVMODEL_HALT_PASS). Negative controls: one changed expected word fails on both models; a
+  mutated `sra` fails E-sra/E-srai on the RTL. Details: `verif/arch-test/README.md`.
+- Reference model: QEMU (`qemu-system-riscv32 -M none -cpu rv32e`, already on the machine)
+  instead of Sail (not installed); ACT4's own sig_modify builds the self-checking ELFs.
+- Suite cloned (owner-approved, shallow, sparse, read-only) into tools/riscv-arch-test
+  (commit 0c9b3c9, branch act4). Not run: M/Zmmul/Zba/Zbb/Zbs/Zca/Zcb (not implemented) and
+  the privileged tests (need standard M-mode CSRs). rvtest_config.h hand-written (riscv-udb
+  not installed).
+- 4 KB limit: tests need 16-129 KB code and ~32 KB data, so `verif/arch-test/tb_arch.v` builds
+  the unchanged mt_core/mt_periph with IAW = 16, DAW = 14 and behavioural memories with
+  mt_sram timing; src/ untouched. Known limit: on a mismatch the ACT failure report loads
+  from IMEM, so a failing test stops with ERR_ACCESS instead of printing (still a fail).
 ### 2026-12-12 — JTAG and SWD hosts in C (debug protocols, existing port hardware only)
 - `sw/lib/jtag.c` + `include/jtag.h`: two ports started with START_AT on the same cycle
   (port A: TCK clock-out + TDI + TDO in, mode 0, LSB first; port B: TMS only), so TMS/TDI
