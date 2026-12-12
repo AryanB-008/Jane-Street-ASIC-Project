@@ -3,6 +3,23 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Session 8 end (2026-12-13, night) — READ THIS FIRST
+
+- Blocker unchanged: routing congestion. Resume agent V FIRST (worktree
+  agent-ae5b5a009941f0da6): it must merge main (now incl. port upgrades) and recommend a variant
+  measured on it; then CI chip build with owner permission.
+- Merged this session: WS2812 + 1-Wire (57f8587), Plan 3 Task 1 port upgrades (9c81544:
+  start-on-event WAIT, STATUS[10], GPIO set/clear at 0x2000_0110..011C, OUT_AT wrap fix; UART
+  RX back-to-back down to P=22; +8,965 um^2 synth, estimate 68.4%). Regression after that merge
+  was stopped at 9 suites, all PASS: re-run the full regression first thing.
+- Agents with WIP to resume: V routing; H mutation round 2 + coverage (new illegal/thread/pin/
+  debug tests pass); S gate-level + EQY; X PS/2 (12.5k passes), NEC (done=0 was a harness bug:
+  debug port reads DMEM only when threads are halted), DMX512 — final runs pending; Y Verilator
+  for all cocotb benches (speed-up, second simulator); Z Plan 3 Task 3 target roles (external
+  clock; RTL not to be merged before V's routing budget is known).
+- Owner: Vivado arriving (asked: this machine or the other laptop? not answered yet); FPGA board
+  and logic analyzer later.
+
 ## Session 7 end (2026-12-12, evening) — READ THIS FIRST
 
 - Same blocker: routing congestion (see the session 6 block). Agent V (worktree
