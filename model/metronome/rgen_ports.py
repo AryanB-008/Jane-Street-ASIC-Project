@@ -104,7 +104,7 @@ class _Thread:
                r.getrandbits(1) << 16 | (r.random() < 0.4) << 17 | r.getrandbits(1) << 18 |
                r.getrandbits(1) << 19 | (r.random() < 0.25) << 20 | en << 31)
         if r.random() < 0.1:
-            cfg |= r.getrandbits(10) << 21         # undefined bits: dropped by the register
+            cfg |= (r.getrandbits(10) << 21) & ~(3 << 21)   # undefined bits: dropped by the register
         cfg &= ~SNIFF                              # bit 30 is SNIFF now: chosen below
         ops = [(PERIOD, pv), (WIDTH, wv), (CFG, cfg)]
         r.shuffle(ops)
