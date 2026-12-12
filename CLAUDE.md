@@ -62,6 +62,8 @@ scripts/check-tools.sh         # verify the toolchain
 scripts/run-tests.sh           # every test suite, in parallel (NICE=1 when the machine is busy)
 python -m pytest model/tests   # golden-model (ISS) + C runtime tests only
 make -C test TB=tb_sram TESTS=test_sram   # one cocotb bench (default TB=tb TESTS=test)
+make -C test SIM=verilator TB=tb TESTS=test_system WAVES=0   # same bench on Verilator (faster; test/README.md)
+SIM=verilator scripts/run-tests.sh   # all suites, cocotb benches on Verilator (SIM=both: on both)
 make -C sw build/<name>.elf    # build a C program from sw/tests or sw/examples
 make -C fpga/sim                # FPGA wrapper sim (other benches: see fpga/README.md)
 fpga/synth_estimate.sh         # Yosys resource estimate for the Boolean Board
