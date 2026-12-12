@@ -123,6 +123,30 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
 
 ## Log
 
+### 2026-12-12 — WS2812 and 1-Wire drivers (Plan 3 stretch protocols, existing port hardware)
+- `sw/lib/ws2812.c` + `include/ws2812.h`, example `sw/examples/ws2812_chain.c` (up to 16
+  LEDs on uo_out[4], port 0). Each data bit = 3 port sub-bits of 25 cycles (1 -> 110,
+  0 -> 100, MSB first), one colour byte per 24-bit word: T0H 0.417 us, T1H 0.833 us, bit
+  1.250 us at 60 MHz, frames back to back with no gap, 80 us low reset between frames,
+  START_AT for an exact frame start. Underrun (FIFO ran dry) is detected by checking the port
+  is idle at the frame's exact end cycle. Size: ws2812_chain.elf 780 B text.
+- `sw/lib/onewire.c` + `include/onewire.h`, example `sw/examples/onewire_ds18b20.c` (uio[5],
+  open-drain, port 0): slot = 14 sub-bits of 5 us (write-1/read: 5 us low, write-0: 65 us
+  low, slot 70 us; read sampled at 12.5 us); reset by two OUT_ATs (500 us low), presence
+  edges timed exactly by the port's WAIT watcher; READ/SKIP/MATCH ROM; DS18B20 CONVERT T
+  (polling), READ/WRITE SCRATCHPAD; Dallas CRC8 in software and on a spare port's CRC unit
+  (a port with no pins shifting the bytes to nowhere). Size: onewire_ds18b20.elf 2496 B text.
+- Models (`test/models/ws2812.py`, `onewire.py`): plain-Python cores in clock cycles shared by
+  the ISS and cocotb; datasheet tolerance checks. Tests: `model/tests/test_ws2812_onewire_iss.py`
+  (10 tests incl. negative controls), `test/test_ws2812.py` (suite `ws2812`: model, exact
+  cycles, sigrok rgb_led_ws281x), `test/test_onewire.py` (suite `onewire`, 5-13 min: model,
+  exact pad timing vs Maxim spec, sigrok onewire_link + onewire_network, no-device case).
+- Port limitations found: (1) the CRC unit sees every port sub-bit, so with multi-sub-bit
+  encodings (WS2812, 1-Wire) it cannot run on the bus port itself; (2) no per-port flag for
+  "the TX FIFO ran dry mid-stream" (WS2812 underrun is inferred from busy at the end time and
+  misses gaps of a few cycles); (3) every slot's 14 samples land in the RX FIFO, so the CPU
+  must pop each word (depth 4) even when only one sample matters.
+
 ### 2026-12-12 — write-up and datasheet updated for the merged work
 - `docs/writeup/WRITEUP.md` (~5,300 words of prose): JTAG, SWD, sniffer ("the chip debugs its
   own bus"), riscv-arch-test 39/39, demo-board loader, IMEM sizes after LTO; coverage,
@@ -131,6 +155,7 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
   and other variants (preliminary, b5577c4), TSPC/HLFF rejected; port limitations from the
   driver work. `docs/info.md`: protocol list, CFG[30] SNIFF rules, JTAG/SWD drivers and pins,
   demo-board loader command. Remaining TODOs: the write-up's appendix.
+
 ### 2026-12-12 — RISC-V architectural tests (riscv-arch-test, ACT4) on ISS and RTL
 - `scripts/arch-test.sh` (suite `arch_test` in run-tests.sh) runs the official suite's RV32E
   `E` tests (39) on the ISS and the RTL core: **39/39 pass on both, 156/156 checks**
