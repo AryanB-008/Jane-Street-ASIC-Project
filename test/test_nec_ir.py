@@ -91,7 +91,10 @@ async def events(prog):
 
 
 async def run_loopback(dut, scale, frames, n_rep, budget):
-    ld, prog = await start_prog(dut, scale, frames, n_rep, len(frames) + n_rep)
+    # the program gives up waiting for its receiver 20 U after the last burst (so a missed
+    # event fails the checks below instead of hanging the test)
+    ld, prog = await start_prog(dut, scale, frames, n_rep, len(frames) + n_rep,
+                                max_wait=20 * UNIT // scale)
     unit, pc = UNIT // scale, PC // scale
     mod = IrReceiverModule((dut.uo_out, 2), (dut.uio_in, 4), unit, cycle_ns=CLK_NS,
                            carrier=3 * pc).start()
@@ -110,11 +113,13 @@ async def run_loopback(dut, scale, frames, n_rep, budget):
     nk = len(frames) + n_rep
     assert [await g("tx_result", i) for i in range(nk)] == [0] * nk
     starts = [await g("tx_start", i) for i in range(nk)]
+    got_ev = await events(prog)
+    dut._log.info("chip events %s, n_bad %d", got_ev, await g("n_bad"))
     assert await g("n_bad") == 0
     raws = [nec_raw(a, c) for a, c in frames]
     exp = [("frame", r, 1 | (2 if a > 0xFF else 0)) for r, (a, c) in zip(raws, frames)]
     exp += [("repeat", None, None)] * n_rep
-    assert await events(prog) == exp
+    assert got_ev == exp
 
     # the receiver module's analysis of the LED pin
     bursts, ev, errs = mod.analyze()
@@ -175,7 +180,7 @@ async def test_nec_realtime(dut):
     """One frame + one repeat code, real time (60 MHz): 120 ms of chip time."""
     rng = random.Random(SEED * 101)
     frames = [(rng.randrange(256), rng.randrange(256))]
-    await run_loopback(dut, 1, frames, 1, budget=7_150_000)
+    await run_loopback(dut, 1, frames, 1, budget=7_250_000)
 
 
 @cocotb.test()

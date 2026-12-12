@@ -8,8 +8,14 @@ step, so a fresh session (possibly on another account) can continue.
 - C drivers sw/lib/ps2.c, nec_ir.c, dmx.c; examples ps2_keyboard.c, nec_remote.c, dmx_frames.c;
   models test/models/ps2_keyboard.py, nec_ir.py, dmx512_rx.py; tests test_ps2.py,
   test_nec_ir.py, test_dmx512.py (real timing at 60 MHz; suites added to run-tests.sh).
-- Passed: test_ps2_keyboard_12k5 (incl. sigrok). Re-runs pending at hand-off: dmx512,
-  nec_scaled (loopback + remote), ps2_limits; nec_realtime (7.2 M cycles) never run yet.
+- Results (2026-12-13): Icarus PASS: ps2_12k5, ps2_limits (30 and 50 us), dmx512,
+  nec_loop_scaled, nec_remote. nec_realtime PASSES on Verilator (75 s); the Icarus
+  confirmation run was stopped unfinished. An earlier Icarus run (before max_wait was added)
+  timed out with thread 0 still running at 8.1 M cycles: not yet explained (missed event on
+  Icarus, or the old test's status polling?). The test now logs the chip's events and the
+  program stops waiting 20 U after its last burst, so a re-run gives a clear answer.
+  Next: re-run nec_realtime on Icarus (~15 min); if it fails, compare chip events with the
+  Verilator run and the ISS (test/sim_build/agent/iss_nec.py 1 7600000 0x63 0xB7, git-ignored).
 - NEC "done=0" was a harness bug, not RTL/ISS: DMEM reads over the SPI debug port return 0
   while any thread runs (documented mem_ok rule); the NEC receiver thread never ends, so the
   test now halts it (ld.halt()) before reading. Reproduced in 20k cycles, confirmed fixed.
