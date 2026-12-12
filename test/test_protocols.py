@@ -265,10 +265,10 @@ async def test_uart_echo_in_thread(dut):
 
 
 @cocotb.test()
-@cocotb.parametrize(P=[34, 40])
+@cocotb.parametrize(P=[22, 34])
 async def test_uart_echo_in_thread_back_to_back(dut, P):
     """Plan 3 Task 1: start on event lets the caller's own thread receive back to back (no
-    receive thread, no gaps) down to P = 34 (before: P >= ~256)."""
+    receive thread, no gaps) down to P = 22 (before: P >= ~256)."""
     rng = random.Random(SEED * 23 + P)
     await run_uart_echo(dut, P, bytes(rng.randrange(256) for _ in range(24)), rx_thread=0)
 

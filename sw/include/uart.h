@@ -32,7 +32,7 @@
 #include <stdint.h>
 #include "metronome.h"
 
-#define UART_RX_MIN_PERIOD 34u   /* in-thread echo, 8N1, back to back (measured) */
+#define UART_RX_MIN_PERIOD 22u   /* in-thread echo, 8N1, back to back (measured on the ISS) */
 #define UART_RX_BUF 16u        /* background receive buffer (power of 2) */
 
 enum { UART_PARITY_NONE = 0, UART_PARITY_EVEN = 1, UART_PARITY_ODD = 2 };

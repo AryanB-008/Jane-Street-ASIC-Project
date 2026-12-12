@@ -192,14 +192,21 @@ static inline __attribute__((always_inline)) int rx_decode(uart_t *u, uint32_t w
  * resyncs instead of taking the line's level for a start bit. */
 static inline __attribute__((always_inline)) int rx_finish(uart_t *u) {
     volatile uint32_t *r = u->rx_regs;
-    /* read the stop mask before the (blocking) RX load: a volatile read stays in order, so
-     * the compiler cannot move it into the critical path between the RX word and the re-arm */
+    /* The WAIT store must follow the RX load as closely as possible: a sender running a few %
+     * fast puts its next start edge only a few cycles after our stop-bit sample, and every
+     * cycle the watcher is armed late moves all samples of the next frame later. So the stop
+     * mask and the WAIT value are read into registers before the (blocking) RX load (volatile
+     * reads stay in order: the compiler cannot move them into the critical path), the WAIT
+     * store comes first and the stop bit is checked after it. */
+    volatile uint32_t arm_v = MT_WAIT_LOW | MT_WAIT_START;
+    uint32_t arm = arm_v;
     uint32_t stop = *(volatile uint32_t *)&u->rx_stop_mask;
     uint32_t w = r[RX / 4];
+    r[WAIT / 4] = arm;
     if (w & stop)
-        RX_ARM(r, MT_WAIT_LOW);
+        r[TX / 4] = 0;                    /* the held dummy word for the next frame */
     else
-        u->rx_armed = 0;
+        u->rx_armed = 0;                  /* framing error: no dummy queued, resync next */
     int late = (r[STATUS / 4] & MT_STATUS_LATE) != 0;   /* only if the dummy word came late */
     if (late)
         r[STATUS / 4] = MT_STATUS_LATE;
@@ -253,13 +260,18 @@ static void rx_thread_main(void) {
     volatile uint32_t *r = u->rx_regs;
     uint32_t stop = u->rx_stop_mask;
     unsigned h = u->rx_head;
+    volatile uint32_t arm_v = MT_WAIT_LOW | MT_WAIT_START;
+    uint32_t arm = arm_v;                 /* in a register: one store right after the load */
     for (;;) {
         uint32_t w = r[RX / 4];
-        /* next start bit. "Low" also catches an edge that came a few cycles before this
-         * store (a sender running fast); after a framing error (stop bit low, line maybe
-         * still low) "falling edge" waits for the line to go high first, as a hardware
-         * UART does. */
-        RX_ARM(r, (w & stop) ? MT_WAIT_LOW : MT_WAIT_FALL);
+        /* next start bit, first thing (see rx_finish). "Low" also catches an edge that came a
+         * few cycles before this store (a sender running fast); after a framing error (stop
+         * bit low, line maybe still low) it is replaced by "falling edge", which waits for the
+         * line to go high first, as a hardware UART does. */
+        r[WAIT / 4] = arm;
+        r[TX / 4] = 0;
+        if (!(w & stop))
+            r[WAIT / 4] = MT_WAIT_FALL | MT_WAIT_START;
         uint32_t late = r[STATUS / 4] & MT_STATUS_LATE;
         if (late)
             r[STATUS / 4] = MT_STATUS_LATE;
