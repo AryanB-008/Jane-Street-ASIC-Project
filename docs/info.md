@@ -155,6 +155,10 @@ SCL uio[1], external pull-ups), `all_four.c` (UART TX uo_out[0] / RX uio[2]; SPI
 uo_out[1], MOSI uo_out[2], CS# uo_out[3], MISO uio[3]; I2C SDA uio[0], SCL uio[1]; blink
 uio[4]). Settings such as baud period or SPI mode are variables in data memory that the host
 may change after loading and before starting.
+More examples: `ps2_keyboard.c` (PS/2 host: CLK uio[0], DATA uio[1], open-drain, pull-ups
+to the keyboard's 5 V through a level shifter), `nec_remote.c` (NEC infrared: IR LED driver
+on uo_out[2], 38 kHz; IR receiver module output on uio[4]), `dmx_frames.c` (DMX512 TX on
+uo_out[1] into an RS-485 driver).
 
 ## External hardware
 

@@ -8,7 +8,9 @@
  * With an IR receiver module that sees the LED, the chip receives its own frames (the test
  * bench's IR model does exactly that); a remote control's frames are received the same way.
  * Times are parameters (`unit`, `pc`) so a test can also run the same program scaled down.
- * The host may change the settings below after loading and before starting. */
+ * The host may change the settings below after loading and before starting. Thread 1 never
+ * ends: halt it over the debug port before reading the results (DMEM is only readable while
+ * no thread runs). */
 #include "nec_ir.h"
 
 #define MAX_TX 8u

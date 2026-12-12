@@ -102,6 +102,9 @@ async def run_loopback(dut, scale, frames, n_rep, budget):
     s = await wait_status(ld, lambda s: s[0] == ST_EBREAK, timeout_frames=3000)
     vcd = rec.stop(f"nec_loop_s{scale}")
     assert s[0] == ST_EBREAK
+    # the receiver thread never ends, and DMEM is only readable over the debug port while no
+    # thread runs (reads return 0 otherwise): halt it first
+    await ld.halt()
     g = prog.get
     assert await g("done") == 0x600D
     nk = len(frames) + n_rep
@@ -195,8 +198,7 @@ async def test_nec_remote_to_chip(dut):
     remote = NecRemote((dut.uio_in, 4), unit, cycle_ns=CLK_NS).start()
     rec = recorder({"ir": Pin((dut.uio_in, 4))}, scale).start()
     await ld.run(1)
-    while not await prog.get("rx_ready"):
-        await ClockCycles(dut.clk, 200)
+    await ClockCycles(dut.clk, 5000)        # receiver armed (DMEM is not readable now)
     a1, c1 = rng.randrange(256), rng.randrange(256)
     r1, r2, r3 = nec_raw(a1, c1), nec_raw(0xBEEF, 0x42), nec_raw(0x10, 0x20)
     await remote.idle(10)
@@ -218,6 +220,7 @@ async def test_nec_remote_to_chip(dut):
     s = await wait_status(ld, lambda s: s[0] == ST_EBREAK, timeout_frames=3000)
     vcd = rec.stop("nec_remote")
     assert s[0] == ST_EBREAK
+    await ld.halt()                           # see run_loopback()
     assert await events(prog) == [("frame", r1, 1), ("repeat", None, None),
                                   ("repeat", None, None), ("frame", r2, 3), ("frame", r3, 1),
                                   ("repeat", None, None)]

@@ -3,6 +3,20 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## PS/2, NEC IR, DMX512 drivers (agent, branch worktree-agent-ab51f90e161cc275b, 2026-12-12)
+
+- C drivers sw/lib/ps2.c, nec_ir.c, dmx.c; examples ps2_keyboard.c, nec_remote.c, dmx_frames.c;
+  models test/models/ps2_keyboard.py, nec_ir.py, dmx512_rx.py; tests test_ps2.py,
+  test_nec_ir.py, test_dmx512.py (real timing at 60 MHz; suites added to run-tests.sh).
+- Passed: test_ps2_keyboard_12k5 (incl. sigrok). Re-runs pending at hand-off: dmx512,
+  nec_scaled (loopback + remote), ps2_limits; nec_realtime (7.2 M cycles) never run yet.
+- NEC "done=0" was a harness bug, not RTL/ISS: DMEM reads over the SPI debug port return 0
+  while any thread runs (documented mem_ok rule); the NEC receiver thread never ends, so the
+  test now halts it (ld.halt()) before reading. Reproduced in 20k cycles, confirmed fixed.
+- sigrok 0.5.3 decoder bugs worked around in the tests: ps2 (device-to-host only; eats the
+  next frame's start edge), dmx512 (new BREAK only after 512 slots: per-packet slices),
+  ir_nec (no extended addresses).
+
 ## Session 6 end (2026-12-12, midday) — READ THIS FIRST
 
 - **Blocker: routing congestion.** CI gds #4 (bc69a42) placed fine (area fix worked) but timed
