@@ -3,6 +3,30 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Session 6 end (2026-12-12, midday) — READ THIS FIRST
+
+- **Blocker: routing congestion.** CI gds #4 (bc69a42) placed fine (area fix worked) but timed
+  out at 6 h in detailed routing. Global routing: Metal3 90.2% (overflow 6835), Metal2 83.1%,
+  Metal4 37.0%, total overflow 8210; detailed routing stuck at ~6,500-8,000 violations. Only
+  Metal2-4 carry signals. Owner-downloaded CI log saved at ci-logs/gds4_3_gds.txt (git-ignored;
+  GRT report near line 37856). The local LibreLane run (runs/) died early with an STA error
+  (local env issue at step 12, not a design problem); not needed.
+- **Agent V (critical path, worktree .claude/worktrees/agent-ae5b5a009941f0da6):** local flow
+  through global routing + fix sweep: density/padding, macro placement, 3 ports, FIFO 2,
+  register file in 2P SRAM (fix the gds #1 PSM-0069 power check), and a LATCH-BASED register file
+  with clock gating (owner idea; Ibex-style sg13g2 latches + ICG cells; TSPC/HLFF custom cells
+  rejected: not in the std-cell library, and the problem is wiring, not flop type). Resume V
+  first; then CI check of its recommendation (push only with owner permission).
+- **Merged today:** JTAG + SWD (C drivers, sigrok-checked), sniffer mode (Plan 3 Task 2, CFG[30],
+  ~0 area), riscv-arch-test RV32E 39/39 on ISS + RTL (QEMU reference signatures;
+  scripts/arch-test.sh), demo-board loader. Full regression passed after the sniffer merge.
+- **Still in worktrees (WIP, resume with SendMessage or re-launch):** P port upgrades (Plan 3
+  T1; must merge main incl. sniffer, re-check area), H coverage+mutation, R1 WS2812 + 1-Wire,
+  S gate-level flow.
+- **Resources (owner):** no desktop reserve any more; scripts/jobs.sh keeps 1 core + 1 GB.
+  Spare capacity only for necessary work.
+- **Owner to-do:** team names; confirm WRITEUP.md section 9; verify fpga/boolean.xdc pins.
+
 ## Session 5-6 update (2026-12-12) — READ THIS FIRST, then the session 4 block below
 
 - **Area fix (owner's choice)** in src/config.json: SYNTH_STRATEGY "AREA 2", clock uncertainty
