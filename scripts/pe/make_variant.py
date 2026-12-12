@@ -51,6 +51,9 @@ for v in variants:
         ])
     elif v == "rfsram":
         edit("mt_regfile.v", [("parameter USE_SRAM = 0", "parameter USE_SRAM = 1")])
+    elif v == "nosoe":   # cost of WAIT start-on-event (Plan 3 T1): never armed, so no adder
+        edit("mt_port.v", [("wire        soe_n       = wait_w ? wdata[2] : (~start_w & wait_soe);",
+                            "wire        soe_n       = 1'b0;")])
     elif v == "latch":
         edit("mt_regfile.v", [("`define MT_RF_LATCH_DEFAULT 0", "`define MT_RF_LATCH_DEFAULT 1")])
     elif v == "areset":

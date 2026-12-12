@@ -62,3 +62,25 @@ array R: 0 pairs", VPWR 34 / VGND 30). Fixed (commit 989e426): the pitch is meas
 region; the 2P macros now get 11 / 2 / 10 pairs, 23 / 23 stripes; 1P results unchanged. Whether
 this was PSM-0069's cause is not proven (no gds #1 log; the local 2022 OpenROAD cannot run the
 whole step or the IR-drop check on a routed design).
+
+## Update 2026-12-13 (current main: Plan 3 T1 port upgrades; src unchanged since 7769e4f)
+| variant (main) | synth um^2 | local GRT |
+|---|---|---|
+| m_base (= config on main) | 553,337 | M2 72.4%, M3 90.5% / ov 12,494, M4 23.1%, WL 3.68M |
+| m_latch (latch regfile only) | 465,362 | (stopped before GRT) |
+| m_latch_cg8 | 442,116 | (stopped) |
+| m_latch_cg4 | 443,135 | (stopped) |
+| m_latch_cg8_nosoe (no WAIT start-on-event) | 436,151 | (stopped); start-on-event costs ~6k um^2 synth |
+m_latch_cg8 netlist: 1,920 dlhq_1 latches, 112 lgcp_1 clock gates (60 register file + 52 automatic),
+3,210 flops (base: 5,226 flops).
+
+sg13cmos5l_lgcp_1 (on the PDK synth/PnR exclude lists): no defect documented in the PDK release
+notes; the liberty marks it clock_gating_integrated_cell "latch_posedge" with setup/hold on GATE;
+the CDL is a standard CLK-low latch + NAND + inverter ICG; LEF/GDS ship. The exclude list mirrors
+the upstream sg13g2 defaults (with sighold, slgcp, sdfbbp (obsolete per release notes), dfrbp_2),
+which keep special cells away from ABC mapping and resizer swaps; hand instantiation and Yosys'
+clockgate pass are the normal ways to use an ICG. Verdict: usable; the residual risk (layout never
+exercised in a TT IHP tapeout we know of) is checked by the CI precheck's DRC/LVS.
+
+Metal4 investigation: local detailed routing (runs/psm/drt.tcl) is too slow under load to finish
+iteration 0 (two attempts stopped at 10-40%); no binning result yet.
