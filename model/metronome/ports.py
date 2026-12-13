@@ -90,7 +90,8 @@ External clock ("target" roles, Plan 3 Task 3), CFG[21] EXTCLK and CFG[22] FRAME
   partial RX word discarded); a queued word starts at n+1. This is I2C's START/STOP. A framing
   cycle is never a clock edge. (Without FRAME, the flags never set and nothing aborts.)
 - Clock stretching: `stretch` (one bit) holds the clock pin low while the target is not ready.
-  ph counts the cycles of an EXTCLK transfer from 0 at t0 and stops at PERIOD//2.
+  ph counts the cycles of an EXTCLK transfer from 0 at t0, modulo PERIOD (the timed phase
+  counter; only its first PERIOD//2 matters).
       stretch(n+1) = EXTCLK and (stretch(n) and not (a transfer ran in n with ph = PERIOD//2))
                      if a transfer runs in n+1, else EXTCLK and (stretch(n) or DRIVE edge in n)
   So the clock is held from a drive edge that leaves the port without a word (end of a
@@ -194,7 +195,7 @@ class Port:
         self.prev_ck = 0
         self.smp = False                # EXTCLK: the current bit has been sampled
         self.bit = 0                    # EXTCLK: bit index
-        self.ph = 0                     # EXTCLK: cycles since t0, stops at PERIOD//2
+        self.ph = 0                     # EXTCLK: cycles since t0, modulo PERIOD
         self.stretch = False
         self.st_start = 0
         self.st_stop = 0
@@ -366,8 +367,7 @@ class Port:
                     self.busy = False
                 else:
                     self.bit += 1
-            if not ph_half:
-                self.ph += 1
+            self.ph = (self.ph + 1) % self.period
             if fev:
                 self.busy = False               # framing event: abort
         elif self.busy:

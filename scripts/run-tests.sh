@@ -37,6 +37,8 @@ onewire|make -s -C test TB=tb TESTS=test_onewire WAVES=0 SIM_BUILD=sim_build/rtl
 jtag|make -s -C test TB=tb TESTS=test_jtag_swd WAVES=0 SIM_BUILD=sim_build/rtl_jtag COCOTB_TEST_FILTER=test_jtag_idcode
 swd|make -s -C test TB=tb TESTS=test_jtag_swd WAVES=0 SIM_BUILD=sim_build/rtl_swd COCOTB_TEST_FILTER=test_swd
 sniff|make -s -C test TB=tb TESTS=test_sniff WAVES=0 SIM_BUILD=sim_build/rtl_sniff
+targets_spi|make -s -C test TB=tb TESTS=test_targets WAVES=0 SIM_BUILD=sim_build/rtl_targets_spi COCOTB_TEST_FILTER=test_spi_target
+targets_i2c|make -s -C test TB=tb TESTS=test_targets WAVES=0 SIM_BUILD=sim_build/rtl_targets_i2c COCOTB_TEST_FILTER=test_i2c_target
 mtload|python -m pytest -q tools/mtload/tests
 fpga_wrapper|make -s -C fpga/sim WAVES=0
 fpga_bridge|make -s -C fpga/sim TB=tb_bridge TESTS=test_bridge WAVES=0

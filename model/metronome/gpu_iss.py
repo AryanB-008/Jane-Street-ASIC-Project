@@ -513,7 +513,7 @@ PSTATE = ["cfg", "period", "width", "txlen", "rxlen", "late", "timed_out", "rx_o
           "cw_cfg", "cw_poly", "cw_val", "cw_cfg_f", "cw_poly_f", "cw_val_f",
           "soe", "st_ev", "oat_now",
           # external clock: CFG at the start of the cycle, last clock level, bit sampled,
-          # bit index, cycles since t0 (stops at P//2), stretch, START / STOP flags
+          # bit index, cycles since t0 (mod P), stretch, START / STOP flags
           "ecfg", "prev_ck", "smp", "xbit", "xph", "stretch", "f_start", "f_stop"]
 
 
@@ -854,7 +854,7 @@ def _port_tick(self):
     hit(~busy & toggled & (P["txlen"] > 0), "ext:edge_at_load_cycle")
     P["smp"] = torch.where(xb & e_samp, 1, torch.where(adv, 0, P["smp"]))
     P["xbit"] = torch.where(adv & ~x_end, P["xbit"] + 1, P["xbit"])
-    P["xph"] = torch.where(xb & ~x_half, P["xph"] + 1, P["xph"])
+    P["xph"] = torch.where(xb, (P["xph"] + 1) % per, P["xph"])
     end = (tb & (off == width * per - 1)) | x_end | x_abort
     P["busy"] = torch.where(end, 0, P["busy"])
     # CRC: this cycle's register writes and fed bit (writes and bit see the old state;

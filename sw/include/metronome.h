@@ -97,7 +97,9 @@ typedef struct {
 } mt_port_cfg_t;
 
 enum { MT_STATUS_LATE = 1u << 7, MT_STATUS_TIMEOUT = 1u << 8, MT_STATUS_RX_OVERFLOW = 1u << 9,
-       MT_STATUS_WAIT_ARMED = 1u << 10 /* a WAIT is armed and has not fired (read only) */ };
+       MT_STATUS_WAIT_ARMED = 1u << 10 /* a WAIT is armed and has not fired (read only) */,
+       MT_STATUS_START = 1u << 11,     /* FRAME: in pin fell while the clock was high (W1C) */
+       MT_STATUS_STOP = 1u << 12 };    /* FRAME: in pin rose while the clock was high (W1C) */
 enum { MT_WAIT_LOW = 0, MT_WAIT_HIGH = 1, MT_WAIT_RISE = 2, MT_WAIT_FALL = 3,
        /* start on event: when the condition is met at cycle E, the port starts its next
         * transfer at E + PERIOD (as if START_AT(E + PERIOD) were written at E). Until then no
@@ -220,5 +222,28 @@ static inline uint32_t mt_sniff_time(uint32_t w, uint32_t ref) {
 static inline int mt_port_overflowed(unsigned k) {
     return (MT_PORT_STATUS(k) & MT_STATUS_RX_OVERFLOW) != 0;
 }
+
+/* ------------------------------------------------------------------ external clock (targets)
+ * With MT_CFG_EXTCLK the port shifts on edges of its clock pin (the clk pin of MT_CFG_PINS,
+ * an input here) instead of its PERIOD timer: the chip is the device (SPI target, I2C target).
+ * CPOL/CPHA pick the edges as in SPI: a "sample" edge goes to level !(CPOL ^ CPHA) and reads
+ * the in pin, a "drive" edge (away from it) shows the next bit. Bit 0 shows as soon as the
+ * word is loaded. A word is clocked only while one is queued: queue one word (0xFF.. if there
+ * is nothing to say) for every word to receive.
+ * MT_CFG_FRAME: an in-pin change while the clock is high (I2C START / STOP) sets
+ * MT_STATUS_START (fall) or MT_STATUS_STOP (rise) and aborts the running word.
+ * Clock stretching: with MT_CFG_CLK_OUT | MT_CFG_OPEN_DRAIN the port holds its clock pin low
+ * from a drive edge that leaves it without a word until a word is queued; the clock is let go
+ * PERIOD/2 + 1 cycles after the word's first bit shows (data set-up time). PERIOD has no other
+ * use in this mode.
+ * Timing: from the clock's pad edge to our data pad change is more than 3 and at most 4
+ * cycles; each clock level must last >= 2 cycles; a controller reading us half a clock after
+ * its drive edge needs a half period >= 6 cycles (SCK <= 5 MHz at 60 MHz). Do not change
+ * EXTCLK, FRAME, CPOL, CPHA, LSB first, the clock pin, PERIOD or WIDTH while a word is
+ * running (wait for mt_port_idle()). Rules: model/metronome/ports.py. */
+enum { MT_CFG_EXTCLK = 1u << 21, MT_CFG_FRAME = 1u << 22 };
+
+/* 1 when no word is running and none is queued (WIDTH may change). */
+static inline int mt_port_idle(unsigned k) { return (MT_PORT_STATUS(k) & 0x47u) == 0; }
 
 #endif

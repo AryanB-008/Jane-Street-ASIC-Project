@@ -22,6 +22,12 @@ in a 256-word code region:
   - edge capture (own random stream, see _Thread): 15% of configurations then set CFG[30]
     SNIFF with a second CFG write (same in pin), sometimes with ENABLE = 0; while sniffing,
     TX words add no guaranteed RX word and pops are guarded by STATUS (RX level != 0);
+  - external clock (Plan 3 Task 3, own random stream `rx`, see gen_port_program): 25% of
+    configurations set CFG[21] EXTCLK with the program's clock pin CK (an input pin 7..19 that
+    the input schedule toggles every `half` cycles until cycle 60000), sometimes FRAME
+    (CFG[22]) and the program's data pin D (flipped at random clock events, so data changes
+    also land in clock cycles). With FRAME, words can be aborted: pops are then guarded by
+    STATUS like while sniffing;
   - ebreak.
 PERIOD is only written after any WAIT has fired (EVENT_TIME read first), because RTL and ISS
 differ on a timeout whose PERIOD changes while it runs. Nothing can block forever: TX words always drain (port enabled, START_AT at most ~1500
@@ -49,15 +55,21 @@ READABLE = [CFG, PERIOD, WIDTH, STATUS, OUT_VAL, EVENT_TIME, CRC_POLY, CRC_VALUE
 
 
 SNIFF = 1 << 30            # CFG edge capture (Plan 3 Task 2)
+EXTCLK, FRAME = 1 << 21, 1 << 22     # external clock (Plan 3 Task 3)
+CLOCK_END = 60_000                   # the external clock toggles until this cycle
 
 
 class _Thread:
-    def __init__(self, r, h, budget, rs=None):
+    def __init__(self, r, h, budget, rs=None, ext=None):
         self.r, self.h, self.budget = r, h, budget
         # Edge-capture choices come from their own random stream `rs`, so programs whose
         # threads never sniff are the same as before the feature (selected seeds stay valid).
         self.rs = rs
         self.sniff = False
+        # external clock: ext = (random stream, clock pin, data pin) or None
+        self.ext = ext
+        self.used_ext = False
+        self.unsure = False          # RX words not guaranteed (sniffing, or FRAME aborts)
         self.w = []
         self.enabled = False
         self.in_pin = 31
@@ -106,6 +118,17 @@ class _Thread:
         if r.random() < 0.1:
             cfg |= (r.getrandbits(10) << 21) & ~(3 << 21)   # undefined bits: dropped by the register
         cfg &= ~SNIFF                              # bit 30 is SNIFF now: chosen below
+        frame = False
+        if self.ext is not None and self.ext[0].random() < 0.25:
+            rx, ck, dp = self.ext
+            cfg = (cfg & ~(31 << 10)) | ck << 10 | EXTCLK
+            if rx.random() < 0.6:
+                cfg = (cfg & ~(31 << 5)) | dp << 5
+                pin_in = dp
+            if rx.random() < 0.4:
+                cfg |= FRAME
+                frame = True
+            self.used_ext = True
         ops = [(PERIOD, pv), (WIDTH, wv), (CFG, cfg)]
         r.shuffle(ops)
         for off, v in ops:
@@ -115,6 +138,7 @@ class _Thread:
         # ---- edge capture: SNIFF is set by a second CFG write with the same in pin (the
         # rule: never change the in pin in a write that leaves SNIFF set)
         self.sniff = self.rs is not None and self.rs.random() < 0.15
+        self.unsure = self.sniff or frame
         if self.sniff:
             if self.rs.random() < 0.3:
                 cfg &= ~(1 << 31)                  # capture-only port: claims no pins
@@ -136,15 +160,15 @@ class _Thread:
             else:
                 self.emit(*E.li(R_V, r.getrandbits(32)), E.sh(R_V, R_PORT, TX + 2 * r.randrange(2)))
             self.pushes += 1
-            if self.in_pin != 31 and not self.sniff:   # sniffing: the shifter pushes no word
+            if self.in_pin != 31 and not self.unsure:  # sniffing: the shifter pushes no word
                 self.avail = min(4, self.avail + 1)
 
     def pop(self):
-        if self.sniff and self.avail == 0:
+        if self.unsure and self.avail == 0:
             # edge words may or may not be there: pop only if STATUS shows one
             # lw t, STATUS; andi t, t, 0x38; beq t, x0, +8; lw rd, RX
             self.emit(E.lw(R_T, R_PORT, STATUS), E.andi(R_T, R_T, 0x38), E.beq(R_T, 0, 8),
-                      E.lw(self.rs.choice(FREE), R_PORT, RX))
+                      E.lw((self.rs or self.r).choice(FREE), R_PORT, RX))
             return
         if self.avail > 0:
             op = self.r.choice([E.lw, E.lw, E.lw, E.lbu, E.lh])
@@ -191,7 +215,7 @@ class _Thread:
                     break
                 self.setreg(TX, r.getrandbits(32))
                 self.pushes += 1
-                if self.in_pin != 31 and not self.sniff:
+                if self.in_pin != 31 and not self.unsure:
                     self.avail = min(4, self.avail + 1)
         self.emit(E.lw(self.rd(), R_PORT, EVENT_TIME))
         self.wait_pending = False
@@ -314,12 +338,18 @@ class _Thread:
 def gen_port_program(seed: int) -> Program:
     r = random.Random(seed ^ 0x5EED_9077)
     rs = random.Random(seed ^ 0x5A1F_F000)       # edge-capture choices (see _Thread)
-    imem, starts = [], []
+    rx = random.Random(seed ^ 0xE7C1_0C00)       # external-clock choices (see _Thread)
+    ck = rx.randrange(7, 20)
+    dp = rx.choice([q for q in range(7, 20) if q != ck])
+    half = rx.randint(2, 6)
+    imem, starts, used_ext = [], [], False
     for h in range(4):
         pro = (E.li(R_PORT, PORT_BASE + 0x100 * h) + E.li(R_MMIO, MMIO_BASE) +
                E.li(R_BASE, DMEM_BASE))
-        t = _Thread(r, h, budget=r.randint(40, REGION_WORDS - len(pro) - 4), rs=rs)
+        t = _Thread(r, h, budget=r.randint(40, REGION_WORDS - len(pro) - 4), rs=rs,
+                    ext=(rx, ck, dp))
         t.body()
+        used_ext |= t.used_ext
         words = pro + t.w + [E.EBREAK]
         assert len(words) <= REGION_WORDS
         starts.append(h * REGION_WORDS * 4)
@@ -327,6 +357,36 @@ def gen_port_program(seed: int) -> Program:
     inputs = {0: r.getrandbits(20)}
     for _ in range(r.randint(0, 12)):
         inputs[r.randint(1, 5000)] = r.getrandbits(20)
+    if used_ext:
+        inputs = _with_clock(inputs, rx, ck, dp, half)
     p = Program(imem=imem, start_pc=starts, mask=0xF, dmem=[r.getrandbits(32) for _ in range(64)])
     p.inputs = inputs
     return p
+
+
+def _with_clock(inputs, rx, ck, dp, half):
+    """The schedule with pin ck toggling every `half` cycles (from a random start until
+    CLOCK_END) and pin dp flipped at random clock events or between them; the other bits keep
+    the original schedule."""
+    t = rx.randint(20, 200)
+    ckv, dv, ev = 0, rx.getrandbits(1), {}
+    while t < CLOCK_END:
+        ckv ^= 1
+        if rx.random() < 0.5:
+            dv ^= 1
+        ev[t] = (ckv, dv)
+        if rx.random() < 0.2:                    # a data change between clock edges
+            dv ^= 1
+            ev[t + 1] = (ckv, dv)
+        t += half if half > 1 else 2
+    base = sorted(inputs.items())
+    out, bi, cur, cd = {}, 0, 0, (0, ev.get(0, (0, 0))[1])
+    for c in sorted(set(inputs) | set(ev)):
+        while bi < len(base) and base[bi][0] <= c:
+            cur = base[bi][1]
+            bi += 1
+        if c in ev:
+            cd = ev[c]
+        m = ~((1 << ck) | (1 << dp))
+        out[c] = (cur & m) | (cd[0] << ck) | (cd[1] << dp)
+    return out

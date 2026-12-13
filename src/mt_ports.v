@@ -31,12 +31,14 @@ module mt_ports (
             wire [31:0] c;
             wire [4:0]  in_pin = c[9:5];
             wire        pin_in = (in_pin < 5'd20) ? pins[in_pin] : 1'b0;
+            wire [4:0]  ck_pin = c[14:10];                 // external clock (Plan 3 Task 3)
+            wire        ck_in  = (ck_pin < 5'd20) ? pins[ck_pin] : 1'b0;
             /* verilator lint_off PINCONNECTEMPTY */
             mt_port u_port (
                 .clk(clk), .rst_n(rst_n), .now(now),
                 .sel(sel & k == g), .we(we), .woff(addr[7:2]), .wdata(wdata),
                 .rdata(rd[g]), .ready(rdy[g]),
-                .pin_in(pin_in), .data_out(data_out[g]), .clk_out(clk_out[g]), .cfg_o(c),
+                .pin_in(pin_in), .ck_in(ck_in), .data_out(data_out[g]), .clk_out(clk_out[g]), .cfg_o(c),
                 .crc_bit_valid(), .crc_bit()
             );
             /* verilator lint_on PINCONNECTEMPTY */
