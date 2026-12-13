@@ -46,6 +46,21 @@ Using Surfer
 surfer tb.fst
 ```
 
+## Gate-level simulation of the full chip (Metronome)
+
+`scripts/gl-test.sh [netlist.v] [suite ...]` runs the full-chip suites (tt_top, system,
+proto_*, i2c_*, all_four) on a gate-level netlist with `GATES=yes` (`-DGL_TEST`), the IHP
+standard-cell models and the SRAM models from the PDK (`$PDK_ROOT/ihp-sg13cmos5l/libs.ref/`;
+test/sram_model holds byte-identical copies). Each suite gets its own `sim_build/gl_<suite>`.
+Netlist: a CI `final/nl/*.nl.v`, or a local synthesis
+(`SYNTH_ONLY=1 SYNTH_STRATEGY="AREA 2" scripts/place-estimate.sh synth/out/gl_area2`).
+
+GL note: the register file has no reset (by design). RTL runs zero it by writing the array from
+cocotb; the flat netlist has no such array, so `system_util.zero_regs_gl` makes the chip zero
+it: each thread runs `x1..x15 = 0; ebreak` from IMEM 0, then the chip is reset again. Without
+it, tests that expect untouched registers to read 0 see the previous test's values or X.
+Gate-level Icarus runs about 15x slower than RTL (~6,000 simulated ns per second).
+
 ## Verilator (faster cocotb runs)
 
 Every cocotb bench here and in `fpga/sim` also runs under Verilator (cocotb 2.1, Verilator

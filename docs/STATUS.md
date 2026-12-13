@@ -12,6 +12,11 @@ step, so a fresh session (possibly on another account) can continue.
   Claude. NEXT SESSION FIRST: check each agent's handoff for the detached runs and read their
   result files/logs in .claude/worktrees/agent-*/ (V: runs/, H: mutation/, S: synth/out/,
   X: test/sim_build/logs/, Z: runs/), then resume V (apply fix -> verify -> pre-approved push).
+- Z (690cec9, NOT merged): external clock built end to end (CFG[21] EXTCLK, CFG[22] FRAME,
+  stretching; SPI target 324 B, I2C target 860 B C demos). Model 758 pass, RTL lockstep 42/42.
+  Area +766 um^2 synth (+0.14%), but slow-corner setup -0.25 ns worse: check against V's budget.
+  Detached runs at stop: formal (runs/jobA.done) and full-chip targets tests (runs/jobB.done) in
+  Z's worktree; then reselect port seeds with the GPU fuzz. Merge only after the routing decision.
 - New owner rule (CLAUDE.md): never cut features without a wide-scope same-feature optimisation
   study and the owner's decision.
 
@@ -216,6 +221,32 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
 (scripts/jobs.sh sizes jobs, keeps 4 cores + 3 GB free) and wants the GPU used to cut CPU load.
 
 ## Log
+
+### 2026-12-13 — gate-level simulation and RTL-vs-netlist equivalence (Plan 3, Task 5 prep)
+- `scripts/gl-test.sh [netlist.v] [suite ...]`: the full-chip cocotb suites (tt_top, system,
+  proto_*, i2c_*, all_four) on a gate-level netlist, with the PDK's IHP cell and SRAM Verilog
+  models (Icarus reads the PDK SRAM models fine; test/sram_model has identical copies). One
+  build dir per suite, parallel, PASS/FAIL + runtime per suite. Gate-level Icarus is ~15x
+  slower than RTL (proto_uart_echo alone ~35-50 min).
+- Harness fix: the register file has no reset; RTL runs zero it from cocotb, the flat netlist
+  has no array, so `system_util.zero_regs_gl` makes the chip zero it (x1..x15 = 0; ebreak on
+  all threads, then reset). This was the root cause of the only two gate-level failures seen
+  (`test_halt_step_read_regs`, `test_halt_during_wait`); not a netlist bug.
+- Results on the local "AREA 2" synthesis (before the mt_port change): tt_top 1/1, system
+  12/12, proto_uart_rx 1/1, proto_uart_hello 8/8, i2c_400k 1/1, i2c_sim 2/2 all PASS; the
+  long suites passed every test that ran before runs were interrupted. Full rerun on main's
+  netlist (`synth/out/gl_area2_new`, 36,014 cells, 553,337 um^2): see below / its log
+  `synth/out/gl_new.log` (git-ignored).
+- `scripts/eqy.sh <netlist.v>`: EQY equivalence, RTL vs netlist (cells from Liberty, SRAMs as
+  black boxes, matched on flop/SRAM outputs and ports, RTL side runs `fsm` because synthesis
+  re-encodes fetch_state one-hot). On main's netlist: 877 of 928 partitions proved in 7.5 min;
+  the 51 unproven are cut-point artifacts explained in the script header (40 start_pc: two
+  unnamed copies of mmio_addr[3:2] that synthesis made for the START_PC read port; 4 SRAM
+  enables: the RTL `en` net no longer exists; 7 flops that drive output ports through a
+  buffer). A PDR fallback was tried: it only shows the start-state counterexample of those
+  unnamed copies, so it was dropped.
+- Next: on the CI netlist (`final/nl/*.nl.v`) once gds is green, run both scripts; optionally
+  close the 51 with name-mapping rules for EQY.
 
 ### 2026-12-12 — WS2812 and 1-Wire drivers (Plan 3 stretch protocols, existing port hardware)
 - `sw/lib/ws2812.c` + `include/ws2812.h`, example `sw/examples/ws2812_chain.c` (up to 16

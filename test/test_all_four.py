@@ -32,6 +32,7 @@ from cocotb.triggers import ClockCycles, First, Timer
 from cocotb.utils import get_sim_time
 
 from system_util import CLK_NS, GL, HERE, Loader, SimBackend, regfile_arrays, wait_status
+from system_util import zero_regs_gl
 from models import pins
 from models.i2c_eeprom import I2cBus, I2cEeprom
 from models.uart import UartDevice
@@ -148,6 +149,8 @@ async def setup(dut):
         for arr in regfile_arrays(dut.user_project.u_top.u_core.u_rf):
             for i in range(64):
                 arr[i].value = 0
+    if GL:
+        await zero_regs_gl(dut, Loader(be))
     await ClockCycles(dut.clk, 2)
     return Loader(be)
 
