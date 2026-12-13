@@ -205,6 +205,38 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
 
 ## Log
 
+### 2026-12-13 — external clock: SPI and I2C target roles (Plan 3, Task 3) — RTL NOT MERGED
+- Branch worktree-agent-a33f4ade4c908f1b0. RTL waits for the routing budget (owner/V decide).
+- Rules (model/metronome/ports.py docstring, Plan 2 pinned table, docs/info.md): CFG[21]
+  EXTCLK shifts on edges of the CFG[14:10] pin (sample edge to !(CPOL^CPHA), drive edge after
+  the sample shows the next bit), CFG[22] FRAME (in-pin change with the clock high now and
+  last cycle -> STATUS[11] START / [12] STOP, W1C, aborts the word), clock stretching with
+  CLK_OUT + open drain (hold after a drive edge with no word; release PERIOD/2 + 1 cycles after
+  the next word's first bit). Pad edge -> data pad change in (3, 4] cycles; SPI half period
+  >= 4 cycles + controller set-up (6 recommended, 5 MHz SCK).
+- Hardware: 5 flops/port (prev_ck, sampled, stretch, START, STOP) + 2 CFG bits + a 20:1
+  clock-pin select; the phase counter, bit counter, shifter, FIFOs, CRC are shared (the timed
+  phase counter also times the stretch release).
+- Area (scripts/place-estimate.sh, AREA 2, UNCERTAINTY 0.15, HOLD_MARGIN 0.05, vs main 9c81544
+  src): synth std-cell 553,337 -> 554,103 um^2 (+766, +0.14%); flops 5226 -> 5254 (+28);
+  final movable 645,995 -> 645,803 (-192: flow noise; util 70.91% -> 70.89%, calibrated
+  67.5% -> 67.0%); setup slow corner -0.005 -> -0.253 ns (typ 6.021 -> 5.891, hold met). A first
+  version with a saturating stretch counter cost +7,100 um^2 synth (+8,887 final); reusing the
+  timed phase counter removed it. Quick yosys mt_ports alone: 251,258 -> 253,042 (+1,784).
+- Demos: sw/examples/spi_target.c (16-byte register file; write [a][d], read [0x80|a][dummy]
+  [reply]; 324 B text), sw/examples/i2c_target.c (address 0x42, pointer writes, repeated-START
+  and current-address reads, NACK for other addresses, stretching; 860 B text).
+- Tests: model/tests/test_extclk.py (ISS rules, exact cycles, limits, stretch, framing),
+  test_targets_iss.py (both C demos vs cycle-level controller models: test/models/
+  spi_controller.py, i2c_controller.py with stretch support), GPU ISS (independent, ext:*
+  coverage features, cross-check lanes), rgen_ports external-clock sessions (own random
+  stream; a clock on one input pin until cycle 60000), RTL lockstep programs ext_* in
+  test/test_core_ports.py (a stretch-release mutant is caught), formal (port.sby: spec model
+  of the edges/sampled flag/flags/abort, stretch rise/hold/fall properties, covers), full chip
+  test/test_targets.py (controller models + sigrok spi/i2c + open-drain + I2C timing).
+- Next: selected_port_seeds.txt must be reselected (rgen_ports changed: GPU fuzz
+  `python model/gpu_port_fuzz.py`), then merge after the routing decision.
+
 ### 2026-12-12 — WS2812 and 1-Wire drivers (Plan 3 stretch protocols, existing port hardware)
 - `sw/lib/ws2812.c` + `include/ws2812.h`, example `sw/examples/ws2812_chain.c` (up to 16
   LEDs on uo_out[4], port 0). Each data bit = 3 port sub-bits of 25 cycles (1 -> 110,
