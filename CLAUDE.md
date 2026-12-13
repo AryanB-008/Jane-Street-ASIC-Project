@@ -41,6 +41,12 @@ Tapeout, 8x4 tiles.
 - Vivado runs on this machine (owner installs it under their home folder, decided 2026-12-13; no sudo). FPGA board: Real Digital Boolean
   Board (Spartan-7 XC7S50).
 - Plain language in explanations.
+- **Never cut a feature without asking (owner, 2026-12-13).** If an area/routing/timing fix fails,
+  first do a wide-scope study of everything that can be changed or optimised while keeping the
+  same feature set (synthesis/flow settings, floorplan and macro placement, power grid, cell
+  choices, RTL restructuring, encodings, sharing logic, clocking, etc.). Then report the options,
+  their measured or estimated gains, risks and trade-offs to the owner. Only the owner decides
+  whether any feature is cut or reduced (e.g. FIFO depth, port count).
 
 ## Rules of the road
 - RTL in `src/` must be vendor-neutral, synthesizable Verilog-2005/SystemVerilog subset that
