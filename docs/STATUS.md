@@ -3,6 +3,29 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+
+## Agent V routing fix (2026-12-14) — branch worktree-agent-ae5b5a009941f0da6
+
+- **Cause of the gds #4 timeout:** Metal3 is the only horizontal signal layer (Metal1 unused by the
+  PDK default, TopMetal1 = TT power). It overflowed (CI GRT 90%, overflow 6,835); global routing
+  then sent wires straight across the SRAMs, which block Metal1 and Metal3 completely, so detailed
+  routing drew wrong-way Metal4 there and shorted with the SRAM power columns/stripes: the ~6,500
+  violations that never cleared were Metal4 shorts inside the SRAM footprints.
+- **Fix (src/config.json, editable part only, no RTL change):** RT_MIN_LAYER Metal1 (clocks stay
+  Metal2-4 via RT_CLOCK_MIN_LAYER) + ROUTING_OBSTRUCTIONS Metal4 over both SRAMs. Local: GRT
+  overflow 0 (M3 56%); detailed routing of the gds #4 placement 168k -> 548 violations in 13
+  iterations, still falling (local 2022 OpenROAD is ~2x more pessimistic than CI's).
+- Other options measured (scripts/pe/route-sweep-results.md): latch register file (mt_regfile
+  USE_LATCH, define MT_RF_LATCH, off by default; test/run_regfile_latch.sh) and automatic clock
+  gating (SYNTH_CLOCKGATE_*, lgcp_1 judged usable): -110k um^2 but not needed for routing; FIFO 2 /
+  3 ports measured only (owner decides cuts). 2P SRAM stripe pairing bug fixed in odb_stripes.py.
+- Verified on this branch: full regression SIM=verilator and icarus (all suites), make -C formal
+  (12/12), riscv-formal rvfi (44/44), regfile_equiv, regfile_latch. Still running detached:
+  runs/drt_chain.sh (detailed routing of current main's placement with Metal1; results in
+  runs/psm/drt_mbase_m1/drt.log, grep "Number of violations") and runs/regress_final.sh.
+- **Next:** merge this branch to main, then the owner-approved push and CI gds run; watch CI's
+  detailed-routing violation count (should fall to 0 well before iteration 64).
+
 ## Session 11 (2026-12-14, night) — READ THIS FIRST
 
 - PC rebooted twice more (15:56 and ~00:30); detached runs died each time. Keep re-launching.
