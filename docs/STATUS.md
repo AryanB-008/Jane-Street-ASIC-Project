@@ -62,6 +62,36 @@ step, so a fresh session (possibly on another account) can continue.
   (untested); gate-level suites on the new netlist not yet run.
 - H at stop (ce289a9): new tests already kill a mutant the old suite missed (mt_core #58 via
   test_debug_threads); mt_port mutation must restart (RTL changed); ~1-3 h of runs left.
+## PS/2, NEC IR, DMX512 drivers (agent, branch worktree-agent-ab51f90e161cc275b, 2026-12-12)
+
+- C drivers sw/lib/ps2.c, nec_ir.c, dmx.c; examples ps2_keyboard.c, nec_remote.c, dmx_frames.c;
+  models test/models/ps2_keyboard.py, nec_ir.py, dmx512_rx.py; tests test_ps2.py,
+  test_nec_ir.py, test_dmx512.py (real timing at 60 MHz; suites added to run-tests.sh).
+- Results (2026-12-13): Icarus PASS: ps2_12k5, ps2_limits (30 and 50 us), dmx512,
+  nec_loop_scaled, nec_remote, nec_realtime (7.35 M cycles, 16-34 min; Verilator 75 s).
+  nec_realtime and nec_loop_scaled re-confirmed on Icarus after the model fix (780dbae).
+  Ready to merge (all suites listed in scripts/run-tests.sh).
+- The earlier nec_realtime timeout (thread 0 still running at 8.1 M cycles) was a bench-model
+  bug, not the chip: IrReceiverModule restarted its 1.5-carrier-period hold timer on ANY change
+  of uo_out, and the SPI debug port's MISO (uo_out[7]) toggles while the test polls status. The
+  old test began polling just before the repeat code's last burst ended, so the demodulated
+  output never went high again and the chip (correctly) never saw the repeat code finish.
+  Reproduced on Verilator (n_ev 1, demod output stuck low from 7,251,580); fixed with an
+  absolute deadline moved only by carrier pulses (same conditions then: n_ev 2, done).
+  The test also bounds the program's wait (max_wait 20 U) and logs the chip's events.
+- NEC "done=0" was a harness bug, not RTL/ISS: DMEM reads over the SPI debug port return 0
+  while any thread runs (documented mem_ok rule); the NEC receiver thread never ends, so the
+  test now halts it (ld.halt()) before reading. Reproduced in 20k cycles, confirmed fixed.
+- sigrok 0.5.3 decoder bugs worked around in the tests: ps2 (device-to-host only; eats the
+  next frame's start edge), dmx512 (new BREAK only after 512 slots: per-packet slices),
+  ir_nec (no extended addresses).
+- Sizes (text): ps2_keyboard 1672 B, nec_remote 2176 B, dmx_frames 996 B.
+- Port limitations seen: an armed START_AT holds back already-queued words (NEC TX polls the
+  TX level before arming the next burst); no carrier gating (bursts are whole carrier periods,
+  552.3 us for 562.5 us; starts stay cycle exact); no shifting on an external clock (PS/2 is
+  bit-by-bit in C, fine at <= 16.7 kHz); WAIT does not sample a data pin at the event (PS/2
+  reads GPIO after it; fine because DATA is stable >= 30 us); one pending OUT_AT per port
+  (dmx_send blocks through the BREAK); WAIT timeouts count in PERIOD units.
 
 ## Session 8 end (2026-12-13, night) — READ THIS FIRST
 
