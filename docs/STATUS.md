@@ -15,6 +15,12 @@ step, so a fresh session (possibly on another account) can continue.
   (one PASS/FAIL line per suite; per-suite logs test/sim_build/logs/gl_<suite>.log there).
   Agent S itself cannot be resumed (stopped); its work is complete apart from these runs.
 - Resumed: V (routing fix, priority), H, X, Z (all nice 19).
+- Merged X: PS/2, NEC IR, DMX512 all pass on Icarus (edd09d4). 10 protocols now tested.
+  Regression of that merge running detached: runs/regress_edd09d4.log.
+- Z (28ee3e4, NOT merged): SPI target modes 0-3 + I2C target 3 speeds PASS on full chip (Verilator
+  and Icarus, sigrok-checked). Detached in Z's worktree: runs/jobC.done (formal prove+cover),
+  runs/jobF.done (GPU fuzz 100k + new selected_port_seeds.txt + lockstep). Commit the seeds when
+  "0 disagree" + lockstep pass; merge after V's routing decision (slow corner -0.25 ns).
 
 ## Session 10 end (2026-12-13, afternoon) — READ THIS FIRST
 
