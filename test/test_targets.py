@@ -97,6 +97,10 @@ async def run_spi_target(dut, mode, half, n_ops, seed):
     assert await prog.get("n_reads") == len(replies)
     # 3. sigrok on the pads, one transfer per CS# frame
     tr = decode_spi(vcd, clk="sck", mosi="mosi", miso="miso", cs="cs", mode=mode)
+    # sigrok reports one empty transfer before the first CS# frame (the recording starts with
+    # CS# high and MISO changes once, when the target loads its first word); drop only that
+    if tr and not tr[0]:
+        tr = tr[1:]
     assert [[w.mosi for w in t] for t in tr] == frames
     assert [[w.miso for w in t] for t in tr] == got
     return tr
