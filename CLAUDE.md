@@ -73,6 +73,8 @@ SIM=verilator scripts/run-tests.sh   # all suites, cocotb benches on Verilator (
 make -C sw build/<name>.elf    # build a C program from sw/tests or sw/examples
 make -C fpga/sim                # FPGA wrapper sim (other benches: see fpga/README.md)
 fpga/synth_estimate.sh         # Yosys resource estimate for the Boolean Board
+scripts/gl-test.sh <netlist.v>  # full-chip cocotb suites on a gate-level netlist (test/README.md)
+scripts/eqy.sh <netlist.v>      # formal equivalence RTL vs synthesized netlist (EQY)
 scripts/arch-test.sh           # riscv-arch-test RV32E on ISS + RTL (setup: verif/arch-test/README.md)
 # Vivado (this machine; installed by the owner): vivado -mode batch -source fpga/build.tcl [-tclargs 50]
 ```
