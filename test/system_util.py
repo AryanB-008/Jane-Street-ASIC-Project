@@ -41,6 +41,8 @@ async def setup(dut, div=8, zero_regs=True):
         for arr in regfile_arrays(dut.user_project.u_top.u_core.u_rf):
             for i in range(64):
                 arr[i].value = 0
+    if zero_regs and GL:
+        await zero_regs_gl(dut, Loader(be))
     await ClockCycles(dut.clk, 2)
     return Loader(be)
 
@@ -51,3 +53,19 @@ async def wait_status(ld, pred, timeout_frames=2000):
         if pred(s):
             return s
     raise TimeoutError(f"status never matched: {s}")
+
+
+async def zero_regs_gl(dut, ld):
+    """Gate-level stand-in for the RTL runs' register-file zeroing. The register file has no
+    reset (by design), and a flattened netlist has no array to write into, so the chip zeroes
+    it itself: every thread runs `x1..x15 = 0; ebreak` from IMEM address 0, then the chip is
+    reset again (PCs and thread status back to their reset values; registers keep their 0).
+    The program stays in IMEM words 0..15; every test loads its own program over it."""
+    from metronome.enc import EBREAK, addi
+    words = [addi(r, 0, 0) for r in range(1, 16)] + [EBREAK]
+    await ld.write(0x00_0000, b"".join(w.to_bytes(4, "little") for w in words))
+    await ld.run(0xF)
+    await wait_status(ld, lambda s: s == [2] * 4)        # all four threads at their EBREAK
+    dut.rst_n.value = 0
+    await ClockCycles(dut.clk, 5)
+    dut.rst_n.value = 1
