@@ -3,6 +3,18 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Session 11 end (2026-12-14) — READ THIS FIRST
+
+- Agents stopped; detached runs left going (they save results by themselves). NEXT SESSION FIRST,
+  read these results:
+  - Regression of main edd09d4 (Verilator): runs/regress_edd09d4.log ("All suites passed." or a
+    FAIL line).
+  - Gate-level suites: .claude/worktrees/agent-accbaa78ad17f9f2b/synth/out/gl_new.log.
+  - Z: .claude/worktrees/agent-a33f4ade4c908f1b0/runs/jobC.done (formal prove/cover) and
+    jobF.done (GPU fuzz + new selected_port_seeds.txt + lockstep).
+  - V, H, F: see each agent's handoff and its worktree (V runs/, H mutation/, F fpga/build/).
+- Then resume V (routing fix -> verify -> pre-approved push), F (FPGA build), H.
+
 ## Session 11 (2026-12-14, night) — READ THIS FIRST
 
 - PC rebooted twice more (15:56 and ~00:30); detached runs died each time. Keep re-launching.
