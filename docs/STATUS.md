@@ -12,6 +12,11 @@ step, so a fresh session (possibly on another account) can continue.
   Claude. NEXT SESSION FIRST: check each agent's handoff for the detached runs and read their
   result files/logs in .claude/worktrees/agent-*/ (V: runs/, H: mutation/, S: synth/out/,
   X: test/sim_build/logs/, Z: runs/), then resume V (apply fix -> verify -> pre-approved push).
+- Z (690cec9, NOT merged): external clock built end to end (CFG[21] EXTCLK, CFG[22] FRAME,
+  stretching; SPI target 324 B, I2C target 860 B C demos). Model 758 pass, RTL lockstep 42/42.
+  Area +766 um^2 synth (+0.14%), but slow-corner setup -0.25 ns worse: check against V's budget.
+  Detached runs at stop: formal (runs/jobA.done) and full-chip targets tests (runs/jobB.done) in
+  Z's worktree; then reselect port seeds with the GPU fuzz. Merge only after the routing decision.
 - New owner rule (CLAUDE.md): never cut features without a wide-scope same-feature optimisation
   study and the owner's decision.
 
