@@ -98,3 +98,27 @@ completely), so any global route that crosses an SRAM horizontally is unroutable
 does that when Metal3 around it overflows (-allow_congestion keeps the overflow). So the stuck
 Metal4 shorts are a symptom of the Metal3 overflow, and the cure is GRT overflow ~0 (the
 obstruction is harmless but not the fix).
+
+## Update 2026-12-14: Metal1 routing (RT_MIN_LAYER Metal1) is the fix
+Global routing with signals on Metal1-Metal4 (clocks Metal2-4), Metal4 obstruction over the SRAMs:
+| design (current main unless noted) | M1 % | M2 % | M3 % | M4 % | overflow | WL |
+|---|---|---|---|---|---|---|
+| base (today's config) | 61.5 | 50.5 | 56.3 | 13.9 | 0 | 3.08M |
+| latch register file | 54.0 | 45.8 | 54.2 | 13.9 | 0 | 2.84M |
+| latch + clock gating | 51.8 | 45.5 | 56.6 | 13.5 | 0 | 2.82M |
+(without Metal1: base 90.5% M3 / overflow 12,494.)
+
+Detailed routing (2022 OpenROAD, more pessimistic than CI's: iteration 0 104k locally vs 58.5k
+in CI for gds #4), violations after each iteration, Metal1-4 + Metal4 obstruction:
+- gds #4 netlist/placement (base): 168,399 / 24,577 / 21,699 / 6,237 / 3,318 / 2,138 / 1,363 /
+  1,088 / 989 / 884 / 696 / 615 / 548 (13 iterations, still falling; LibreLane runs up to 64).
+- latch + clock gating at density 60 (cells clustered, main): 149,737 / 31,708 / 29,185 /
+  15,024 / 10,743 / 8,522 / 6,937 / 6,197 / 5,600 / 5,338 / 3,998 (11 iterations).
+- Metal2-4 only, for comparison: base 104,207 / 43,749 / 34,694 (with obstruction);
+  latch + clock gating 123,662 / 55,756 / 42,063. CI (gds #4) stalled at ~6,500 after 50.
+Base + Metal1 converges best, so the recommendation needs no RTL change: RT_MIN_LAYER Metal1,
+RT_CLOCK_MIN_LAYER Metal2, ROUTING_OBSTRUCTIONS (Metal4 over the SRAMs). The latch register file
+and automatic clock gating stay available (mt_regfile USE_LATCH via MT_RF_LATCH; the CLOCKGATE knob)
+as area options (-110k um^2), not needed for routing.
+Being checked (runs/drt_chain.sh, detached): the same detailed routing on CURRENT main's base
+placement (runs/psm/drt_mbase_m1) and on latch + clock gating at uniform density.
