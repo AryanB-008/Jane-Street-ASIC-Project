@@ -184,6 +184,10 @@ uio[4]), `jtag_idcode.c` (TCK uo_out[4], TDI uo_out[5], TMS uo_out[6], TDO uio[3
 `swd_mem.c` (SWCLK uo_out[4], SWDIO uio[2] with a pull-up), `sniff.c` (UART TX uo_out[0],
 captured by port 1 from the same pin). Settings such as baud period or SPI mode are
 variables in data memory that the host may change after loading and before starting.
+More examples: `ps2_keyboard.c` (PS/2 host: CLK uio[0], DATA uio[1], open-drain, pull-ups
+to the keyboard's 5 V through a level shifter), `nec_remote.c` (NEC infrared: IR LED driver
+on uo_out[2], 38 kHz; IR receiver module output on uio[4]), `dmx_frames.c` (DMX512 TX on
+uo_out[1] into an RS-485 driver).
 
 ## External hardware
 

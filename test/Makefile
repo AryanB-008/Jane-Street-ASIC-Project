@@ -16,6 +16,10 @@
 #   make TB=tb TESTS=test_jtag_swd WAVES=0 SIM_BUILD=sim_build/rtl_jtag_swd [COCOTB_TEST_FILTER=test_swd]
 # Edge capture: the chip records its own UART line (sw/examples/sniff.c):
 #   make TB=tb TESTS=test_sniff WAVES=0 SIM_BUILD=sim_build/rtl_sniff
+# PS/2 keyboard host, NEC infrared send/receive, DMX512 transmitter (real-time timing at 60 MHz):
+#   make TB=tb TESTS=test_ps2 WAVES=0 SIM_BUILD=sim_build/rtl_ps2 [COCOTB_TEST_FILTER=test_ps2_keyboard_12k5]
+#   make TB=tb TESTS=test_nec_ir WAVES=0 SIM_BUILD=sim_build/rtl_nec [COCOTB_TEST_FILTER=test_nec_realtime]
+#   make TB=tb TESTS=test_dmx512 WAVES=0 SIM_BUILD=sim_build/rtl_dmx512
 
 # defaults
 SIM ?= icarus
