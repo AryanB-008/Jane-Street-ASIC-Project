@@ -123,6 +123,7 @@ int main(void) {
     mt_port_setup(PORT, MT_CFG_PINS(SDA, SDA, SCL) | MT_CFG_IDLE_HIGH | MT_CFG_CLK_OUT |
                   MT_CFG_OPEN_DRAIN | MT_CFG_EXTCLK | MT_CFG_FRAME, period, 8);
     ready = 1;
+    mt_gpio_set(1u << 6);                      /* uo_out[6]: ready (for the test bench) */
     uint32_t stops = 0;
     while (stops < transactions) {
         uint32_t s = MT_PORT_STATUS(PORT);

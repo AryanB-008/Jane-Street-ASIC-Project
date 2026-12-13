@@ -29,10 +29,11 @@ uint8_t cmds[32];                    /* every command byte seen, in order */
 int main(void) {
     mt_port_setup(PORT, MT_CFG_PINS(MT_PIN_UO(0), MT_PIN_UI(4), MT_PIN_UI(3)) | MT_CFG_EXTCLK |
                   (mode >> 1 & 1u) << 18 | (mode & 1u) << 19, 8, 8);
+    ready = 1;
+    mt_gpio_set(1u << 6);                      /* uo_out[6]: ready (for the test bench) */
     for (uint32_t f = 0; f < frames; f++) {
         mt_port_put(PORT, 0xFF);                     /* clocks the command byte */
         mt_port_put(PORT, 0xFF);                     /* data byte, or the dummy of a read */
-        ready = 1;
         uint32_t cmd = mt_port_get(PORT) & 0xFFu;
         unsigned a = cmd & 15u;
         if (f < 32)

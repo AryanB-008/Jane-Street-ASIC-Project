@@ -42,11 +42,14 @@ F_CLK = 60e6
 assert sigrok_available(("spi", "i2c")), "sigrok-cli with spi/i2c decoders is required"
 
 
-async def wait_var(prog, name, value=1, polls=2000):
-    for _ in range(polls):
-        if await prog.get(name) == value:
+async def wait_ready(dut, cycles=200_000):
+    """The program sets uo_out[6] when it is set up (the SPI port cannot read DMEM while a
+    thread runs)."""
+    for _ in range(cycles // 16):
+        await ClockCycles(dut.clk, 16)
+        if Pin((dut.uo_out, 6)).read() == 1:
             return
-    raise TimeoutError(f"{name} never became {value}")
+    raise TimeoutError("the program never set its ready pin uo_out[6]")
 
 
 # ------------------------------------------------------------------ SPI target
@@ -65,11 +68,11 @@ async def run_spi_target(dut, mode, half, n_ops, seed):
     for nm, v in (("sck", mode >> 1), ("mosi", 0), ("cs", 1)):
         pins[nm].write(v)
     await ld.run(1)
-    await wait_var(prog, "ready")
+    await wait_ready(dut)
     rec = PadRecorder({"sck": Pin((dut.ui_in, 3)), "mosi": Pin((dut.ui_in, 4)),
                        "cs": Pin((dut.ui_in, 5)), "miso": miso}).start()
     gap = 600                                    # CS# high time: the C loop requeues the words
-    ev, samples = SC.plan(frames, mode, half, 50, gap)
+    ev, samples = SC.plan(frames, mode, half, 400, gap)    # first CS# well after ready
     by_cycle = {}
     for c, nm, v in ev:
         by_cycle.setdefault(c, []).append((nm, v))
@@ -171,7 +174,7 @@ async def run_i2c_target(dut, ops, low, high, hold, period):
     p_sda.write(0)
     bus.start()
     await ld.run(1)
-    await wait_var(prog, "ready")
+    await wait_ready(dut)
     rec = BusRecorder(dut).start()
     ctl = I2cController(regfile_script(ADDR, ops), low=low, high=high, hold=hold)
     n = 0
