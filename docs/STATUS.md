@@ -3,6 +3,19 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Session 11 (2026-12-14, night) — READ THIS FIRST
+
+- PC rebooted twice more (15:56 and ~00:30); detached runs died each time. Keep re-launching.
+- Vivado 2026.2 installed by the owner at /home/aryan/2026.2/Vivado (on PATH). Owner approved
+  downloading Real Digital's official Boolean Board XDC (read-only, into tools/boolean-board/).
+  Agent F (new) verifies pins, runs fpga/build.tcl at 60 and 50 MHz, reports real numbers.
+- Merged: S's gate-level flow + EQY (2214089; scripts/gl-test.sh, scripts/eqy.sh; EQY 877/928
+  proved, 51 explained-but-unproven cut-point mismatches). Gate-level suites on main's netlist
+  relaunched detached: log .claude/worktrees/agent-accbaa78ad17f9f2b/synth/out/gl_new.log
+  (one PASS/FAIL line per suite; per-suite logs test/sim_build/logs/gl_<suite>.log there).
+  Agent S itself cannot be resumed (stopped); its work is complete apart from these runs.
+- Resumed: V (routing fix, priority), H, X, Z (all nice 19).
+
 ## Session 10 end (2026-12-13, afternoon) — READ THIS FIRST
 
 - V ran (whole machine) on: sweep on current main, detailed-routing check for the Metal4
