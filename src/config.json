@@ -28,6 +28,25 @@
   "SYNTH_STRATEGY": "AREA 2",
   "CLOCK_UNCERTAINTY_CONSTRAINT": 0.15,
 
+  "//": "Routing fix (2026-12-13; gds #4 timed out in detailed routing, see scripts/pe/route-sweep-results.md):",
+  "//": "1. Register file in latches with one clock gate per word (mt_regfile USE_LATCH, Ibex style):",
+  "//": "   1,920 latches instead of flops + per-bit write muxes. Simulation/formal use the flop model.",
+  "//": "2. Automatic clock gating: every group of 8+ flops sharing an enable gets an IHP ICG cell",
+  "//": "   instead of a hold mux per bit (sg13cmos5l_lgcp_1; it is only on the PDK's default",
+  "//": "   exclude list for automatic mapping, the cell is a normal characterised ICG).",
+  "//": "Together: -110k um^2 synthesised, ~2,000 fewer flops, far fewer mux nets.",
+  "VERILOG_DEFINES": ["MT_RF_LATCH"],
+  "SYNTH_CLOCKGATE_MIN_WIDTH": 8,
+  "SYNTH_CLOCKGATE_POSEDGE_ICG": "sg13cmos5l_lgcp_1/GATE/CLK/GCLK",
+  "//": "3. No signal wires on Metal4 over the SRAMs: the macro LEF leaves gaps in its Metal4 blockage",
+  "//": "   that global routing used, but detailed routing could not (they short with the macro's",
+  "//": "   Metal4 power columns and the stripes ExtendPowerStripes draws over them): most of gds #4's",
+  "//": "   never-fixed Metal4 shorts. Removed by LibreLane after detailed routing.",
+  "ROUTING_OBSTRUCTIONS": [
+    ["Metal4", 3.36, 3.78, 420.0, 340.24],
+    ["Metal4", 430.48, 3.78, 847.12, 340.24]
+  ],
+
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.05,
   "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.05,
@@ -41,7 +60,7 @@
   "CLOCK_PORT": "clk",
 
   "//": "======== IHP SRAM macros (pattern: TinyTapeout/ttihp-cmos5l-sram-example) ========",
-  "//": "IMEM and DMEM: RM_IHPSG13_1P_1024x32_c2_bm_bist. (The register file is flip-flops: the",
+  "//": "IMEM and DMEM: RM_IHPSG13_1P_1024x32_c2_bm_bist. (The register file is latches, see above: the",
   "//": "2P_64x32 macros failed the CI power connectivity check on 2026-12-10, see docs/STATUS.md.)",
   "//": "All signal pins of these macros are on their bottom edge. The chip's I/O pins are on the top",
   "//": "edge at x = 30..191 um. Floorplan (die 1724.16 x 710.64 um):",
