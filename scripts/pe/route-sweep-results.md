@@ -84,3 +84,17 @@ exercised in a TT IHP tapeout we know of) is checked by the CI precheck's DRC/LV
 
 Metal4 investigation: local detailed routing (runs/psm/drt.tcl) is too slow under load to finish
 iteration 0 (two attempts stopped at 10-40%); no binning result yet.
+
+## Update 2026-12-13 afternoon: what the stuck Metal4 violations are
+Local detailed routing (runs/psm/drt.tcl, 10 threads, gds #4 placement + the PDN incl. the
+ExtendPowerStripes stripes; scripts/pe/drc_summary.py) after iteration 1: 43,749 violations,
+Metal4 15,013 of which 12,417 lie INSIDE the two SRAM footprints (x 200-850, y 0-340),
+shorting with VPWR/VGND stripes and the macro's own Metal4. They are wrong-way (horizontal)
+Metal4 segments, e.g. u_top.u_spi.cs_s[1] at y = 272.9 um running 22 um across IMEM.
+A Metal4 routing obstruction over the macros does NOT remove them (iteration 2: 15,251 inside
+the macros, now also shorting with the obstruction): the router is forced there by the global
+route. The SRAM area has no horizontal routing layer at all (the macro blocks Metal1 and Metal3
+completely), so any global route that crosses an SRAM horizontally is unroutable; GRT only
+does that when Metal3 around it overflows (-allow_congestion keeps the overflow). So the stuck
+Metal4 shorts are a symptom of the Metal3 overflow, and the cure is GRT overflow ~0 (the
+obstruction is harmless but not the fix).
