@@ -10,6 +10,7 @@
 #   PE_DPL_PAD=<sites>   DPL_CELL_PADDING
 #   PE_ROUTABILITY=0     no routability-driven GPL (CI: PL_ROUTABILITY_DRIVEN 1)
 #   PE_GRT_ADJ=0.3       GRT_ADJUSTMENT
+#   PE_OBS_M4=1          Metal4 routing obstruction over the SRAM macros (ROUTING_OBSTRUCTIONS)
 #   PE_DRT_ITERS=<n>     also run n detailed-routing iterations (slow: ~1.5 CPU-hours each)
 # Output: <out_dir>/summary.txt (place-estimate's lines + GRT per-layer usage/overflow and
 # wirelength), <out_dir>/route.guide, insts.txt (for scripts/pe/hotspots.py), grt.odb.

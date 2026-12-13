@@ -9,7 +9,7 @@ import collections, re, sys
 text = open(sys.argv[1]).read()
 macros = [tuple(map(float, m.split(","))) for m in sys.argv[2:]]
 viols = []
-for blk in re.split(r"\n(?=violation type:)", text):
+for blk in re.split(r"\n(?=\s*violation type:)", text):
     t = re.search(r"violation type: (.*)", blk)
     b = re.search(r"bbox = \( ([\d.]+), ([\d.]+) \) - \( ([\d.]+), ([\d.]+) \) on Layer (\S+)", blk)
     s = re.search(r"srcs: (.*)", blk)

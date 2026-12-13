@@ -48,6 +48,9 @@ MACROS=${MACROS:-$DEFAULT_MACROS}
 # MACROS=MRIGHT: IMEM and DMEM at the bottom-right corner instead (logic near the top-left pins)
 [ "$MACROS" = MRIGHT ] && MACROS="u_top.u_imem.g_1k.u_mem:RM_IHPSG13_1P_1024x32_c2_bm_bist:868.84:3.78:FS \
 u_top.u_dmem.g_1k.u_mem:RM_IHPSG13_1P_1024x32_c2_bm_bist:1295.96:3.78:FS"
+# MACROS=MMID: IMEM and DMEM side by side in the middle of the bottom edge
+[ "$MACROS" = MMID ] && MACROS="u_top.u_imem.g_1k.u_mem:RM_IHPSG13_1P_1024x32_c2_bm_bist:644.04:3.78:FS \
+u_top.u_dmem.g_1k.u_mem:RM_IHPSG13_1P_1024x32_c2_bm_bist:1071.16:3.78:FS"
 [ "$MACROS" = RFSRAM ] && MACROS="$DEFAULT_MACROS \
 u_top.u_core.u_rf.g_sram.u_rf1:RM_IHPSG13_2P_64x32_c2:857.60:3.78:FS \
 u_top.u_core.u_rf.g_sram.u_rf2:RM_IHPSG13_2P_64x32_c2:857.60:631.26:N"

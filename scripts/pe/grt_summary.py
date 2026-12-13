@@ -11,7 +11,7 @@ if i >= 0:
     for m in re.finditer(r"^(Metal\d|Total)\s+(\d+)\s+(\d+)\s+([\d.]+)%\s+(\d+)\s*/\s*(\d+)\s*/\s*(\d+)",
                          log[i:i + 3000], re.M):
         name, res, dem, use, oh, ov, tot = m.groups()
-        if name == "Metal1":
+        if name == "Metal1" and res == "0":
             continue
         out.append(f"{name}={use}%/ov{tot}")
 w = re.findall(r"Total wirelength: (\d+) um", log)

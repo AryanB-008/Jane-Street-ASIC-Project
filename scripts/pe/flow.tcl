@@ -57,6 +57,17 @@ set_propagated_clock [all_clocks]
 
 set_dont_use {sg13cmos5l_lgcp_1 sg13cmos5l_sighold sg13cmos5l_slgcp_1 sg13cmos5l_sdfbbp_1 sg13cmos5l_dfrbp_2}
 set_routing_layers -signal Metal2-Metal4 -clock Metal2-Metal4
+# PE_OBS_M4=1: Metal4 routing obstruction over every SRAM macro (config.json ROUTING_OBSTRUCTIONS;
+# LibreLane adds it before global placement and removes it after detailed routing)
+if {[env PE_OBS_M4 0]} {
+    set m4 [[ord::get_db_tech] findLayer Metal4]
+    foreach inst [[ord::get_db_block] getInsts] {
+        if {[[$inst getMaster] isBlock]} {
+            set b [$inst getBBox]
+            odb::dbObstruction_create [ord::get_db_block] $m4 [$b xMin] [$b yMin] [$b xMax] [$b yMax]
+        }
+    }
+}
 if {[catch {set_wire_rc -signal -layers {Metal2 Metal3 Metal4}}]} { set_wire_rc -signal -layer Metal3 }
 if {[catch {set_wire_rc -clock -layers {Metal2 Metal3 Metal4}}]} { set_wire_rc -clock -layer Metal3 }
 
@@ -183,7 +194,9 @@ if {[env PE_ROUTE 0]} {
     if {[catch {pdngen} e]} { say "pdngen: $e" }
 
     foreach l {Metal2 Metal3 Metal4} { set_global_routing_layer_adjustment $l [env PE_GRT_ADJ 0.3] }
-    set_routing_layers -signal Metal2-Metal4 -clock Metal2-Metal4
+    # PE_RT_MIN=Metal1: also route signals on Metal1 (config.json RT_MIN_LAYER)
+    foreach l {Metal1} { set_global_routing_layer_adjustment $l [env PE_GRT_ADJ 0.3] }
+    set_routing_layers -signal [env PE_RT_MIN Metal2]-Metal4 -clock Metal2-Metal4
     global_route -congestion_iterations 50 -verbose -allow_congestion -guide_file $OUT/route.guide
     say "GRT done"
     write_db $OUT/grt.odb
@@ -202,7 +215,7 @@ if {[env PE_ROUTE 0]} {
     set iters [env PE_DRT_ITERS 0]
     if {$iters > 0} {
         detailed_route -guide $OUT/route.guide -droute_end_iter $iters -or_seed 42 -verbose 1 \
-            -bottom_routing_layer Metal2 -top_routing_layer Metal4 -output_drc $OUT/drt.drc
+            -bottom_routing_layer [env PE_RT_MIN Metal2] -top_routing_layer Metal4 -output_drc $OUT/drt.drc
         say "DRT done"
     }
 }
