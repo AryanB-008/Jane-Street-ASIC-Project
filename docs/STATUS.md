@@ -9,7 +9,9 @@ step, so a fresh session (possibly on another account) can continue.
   models test/models/ps2_keyboard.py, nec_ir.py, dmx512_rx.py; tests test_ps2.py,
   test_nec_ir.py, test_dmx512.py (real timing at 60 MHz; suites added to run-tests.sh).
 - Results (2026-12-13): Icarus PASS: ps2_12k5, ps2_limits (30 and 50 us), dmx512,
-  nec_loop_scaled, nec_remote, nec_realtime (7.35 M cycles, 16 min; Verilator 75 s).
+  nec_loop_scaled, nec_remote, nec_realtime (7.35 M cycles, 16-34 min; Verilator 75 s).
+  nec_realtime and nec_loop_scaled re-confirmed on Icarus after the model fix (780dbae).
+  Ready to merge (all suites listed in scripts/run-tests.sh).
 - The earlier nec_realtime timeout (thread 0 still running at 8.1 M cycles) was a bench-model
   bug, not the chip: IrReceiverModule restarted its 1.5-carrier-period hold timer on ANY change
   of uo_out, and the SPI debug port's MISO (uo_out[7]) toggles while the test polls status. The
