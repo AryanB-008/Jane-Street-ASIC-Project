@@ -73,12 +73,19 @@ class IrReceiverModule(_Clock):
         last = self.led.read()
         self.edges.append((self.now(), last))
         active = False
+        deadline = 0               # cycle at which the output goes high again (if active)
         while True:
             if active:
-                r = await First(self.led.change(), Timer(self.hold * self.cycle_ns, "ns"))
-                if isinstance(r, Timer):
+                # The LED pin is one bit of uo_out: other bits (e.g. the SPI debug port's
+                # MISO on uo_out[7]) wake this loop too, so the hold time is kept as an
+                # absolute deadline, moved only by a carrier pulse (rising LED edge).
+                left = deadline - self.now()
+                if left <= 0:
                     active = False
                     self._set(1)
+                    continue
+                r = await First(self.led.change(), Timer(left * self.cycle_ns, "ns"))
+                if isinstance(r, Timer):
                     continue
             else:
                 await self.led.change()
@@ -87,10 +94,11 @@ class IrReceiverModule(_Clock):
                 continue
             last = v
             self.edges.append((self.now(), v))
-            if v == 1 and not active:
-                active = True
-                self._set(0)
-            # (a rising edge while active restarts the hold timer: the loop waits again)
+            if v == 1:
+                if not active:
+                    active = True
+                    self._set(0)
+                deadline = self.now() + self.hold
 
     # ------------------------------------------------------------------ offline checks
     def analyze(self):
