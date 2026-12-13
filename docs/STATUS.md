@@ -3,6 +3,36 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Session 9 end (2026-12-13, early morning) — READ THIS FIRST
+
+- **Owner pre-approved ONE push** (2026-12-13): "push it when done" = push main to origin once
+  agent V's routing fix is applied AND passes full regression + formal + local routing check +
+  the blocking attribution check; then watch that CI run read-only and report. Any other GitHub
+  action still needs fresh permission.
+- Regression on main 3ce9470: ALL suites PASS (SIM=verilator, 50 random + 50 random-port seeds).
+- Vivado will be installed on THIS machine (CLAUDE.md updated).
+- Agents resumed this session with fixed budgets (V 9, H 4, S 3, X 2, Z 2) and stopped again at
+  the end; each has WIP committed on its branch — see their entries below and their branches.
+  Resume order: V (routing fix, then the pre-approved push), then H, S, X, Z.
+- V at stop (ee3c1d2): lgcp_1 clock-gate cell judged USABLE (excluded only by copied upstream
+  defaults; no documented defect; precheck DRC/LVS would catch layout issues). On current main:
+  base synth 553k um^2, M3 90.5%; latch+clock-gate 442k (routing not yet run); start-on-event
+  adders cost ~6k um^2. Metal4 violations still not located: the detailed-routing check needs a
+  QUIET machine (~30-40 min/pass at 4 threads). NEXT SESSION: run V ALONE first (pause other
+  agents) for steps 1-3 in its report (sweep7, drt + drc_summary, apply config + full
+  regression/formal), then the pre-approved push.
+- X at stop (1c4bc7a): all six PS/2 / DMX512 / NEC suites have passed at least once; NEC
+  real-time passes on Verilator (7.35 M cycles, 75 s) — one Icarus confirmation run left (an
+  earlier Icarus run hung; cause unknown, possibly test-side). Then merge X's branch.
+- Z at stop (0a1e077): Plan 3 T3 external clock designed (CFG[21] EXTCLK, CFG[22] FRAME for I2C
+  START/STOP -> STATUS[11]/[12], clock stretching; SPI target up to ~5 MHz at 60 MHz); Python
+  ISS + 19 unit tests pass. Not started: GPU ISS, RTL (~7 flops + 20:1 mux per port), formal,
+  C demos, area. Main baseline for comparison: synth 553,337 um^2, calibrated 67.5%.
+- S at stop (633dc34): re-synthesized current main (553,337 um^2); EQY PDR fallback added
+  (untested); gate-level suites on the new netlist not yet run.
+- H at stop (ce289a9): new tests already kill a mutant the old suite missed (mt_core #58 via
+  test_debug_threads); mt_port mutation must restart (RTL changed); ~1-3 h of runs left.
+
 ## Session 8 end (2026-12-13, night) — READ THIS FIRST
 
 - Blocker unchanged: routing congestion. Resume agent V FIRST (worktree
