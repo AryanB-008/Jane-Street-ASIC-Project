@@ -261,3 +261,68 @@ def test_extclk_off_ignores_clock_pin():
                      setreg(P.START_AT, 300), setreg(P.TX, 0xA5)), 400, schedule(ev))
     e = edges(tr, MISO)
     assert e[0] == (300, 1) and (308, 1) in e and (304, 0) in e
+
+
+# ------------------------------------------------------------------ programs for the GPU
+# cross-check (tests/test_gpu_iss.py runs each on both models and compares every cycle's pads)
+def _ext_programs():
+    out = {}
+    for mode in range(4):
+        ev, _ = spi_frames(mode, 4, 300, [0x5A, 0xC3, 0x0F])
+        out[f"spi_mode{mode}"] = (prog(target(mode, [0xA5, 0x3C, 0x81, 0x7E]), drain_loop()),
+                                  schedule(ev, (mode >> 1) << SCK))
+    ev, _ = spi_frames(0, 5, 300, [0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC])   # RX overflow
+    out["spi_overflow_lsb"] = (prog(target(0, [1, 2, 3, 4], extra=1 << 15), setreg(P.TX, 5),
+                                    setreg(P.TX, 6)), schedule(ev))
+    ev = [(0, SCL, 1), (0, SDA, 1), (300, SDA, 0), (310, SDA, 1)]
+    out["flags_w1c"] = (prog(setreg(P.CFG, cfg(out=SDA, inp=SDA, clk=SCL, od=1, idle=1) |
+                                    EXT | FRAME),
+                             li(6, 0x2000_0000), li(10, 400), sw(10, 6, 0x204),
+                             setreg(P.STATUS, P.ST_STOP)), schedule(ev, (1 << SCL) | (1 << SDA)))
+    ev, _ = spi_frames(0, 4, 300, [0xB4])
+    out["spi_crc_tx"] = (prog(setreg(P.CRC_CFG, 7 | 1 << 7), setreg(P.CRC_POLY, 0x07),
+                              target(0, [0x96]), drain_loop()), schedule(ev))
+    c = cfg(out=SDA, inp=SDA, clk=SCL, clk_en=1, od=1, idle=1) | EXT | FRAME
+    ev = [(0, SCL, 1), (0, SDA, 1), (300, SDA, 0), (310, SCL, 0)]
+    t = 330
+    for b in [1, 0, 1, 0, 0, 0, 0, 1, 1]:
+        ev += [(t, SDA, b), (t + 5, SCL, 1), (t + 15, SCL, 0)]
+        t += 20
+    ev += [(t + 200, SDA, 0), (t + 210, SCL, 1), (t + 220, SDA, 1)]   # STOP after a stretch
+    out["i2c_like"] = (prog(setreg(P.PERIOD, 6), setreg(P.WIDTH, 8), setreg(P.CFG, c),
+                            li(6, 0x2000_0000), li(10, 320), sw(10, 6, 0x204),
+                            setreg(P.TX, 0xFF), lw(5, R_PORT, P.RX), setreg(P.WIDTH, 1),
+                            setreg(P.TX, 0), li(10, 900), sw(10, 6, 0x204),
+                            setreg(P.TX, 0x1), setreg(P.STATUS, P.ST_START)),
+                       schedule(ev, (1 << SCL) | (1 << SDA)))
+    # loopback: port 1 is a timed SPI controller on uo_out[1] (SCK) and uo_out[2] (MOSI), port 0
+    # the external-clock target reading them back; MISO = uo_out[0] back to port 1
+    ctl = cfg(out=2, inp=MISO, clk=1, clk_en=1)
+    tgt = cfg(out=MISO, inp=2, clk=1) | EXT
+    out["loopback"] = (prog(setreg(P.WIDTH, 8), setreg(P.CFG, tgt), setreg(P.TX, 0xC6),
+                            setreg(P.PERIOD, 12, port=1), setreg(P.WIDTH, 8, port=1),
+                            setreg(P.CFG, ctl, port=1), setreg(P.TX, 0x3B, port=1),
+                            lw(5, R_PORT, P.RX), lw(6, R_PORT, P.RX + 0x100)), None)
+    return out
+
+
+EXT_PROGRAMS = _ext_programs()
+
+
+def test_loopback_controller_and_target_on_one_chip():
+    """Port 1 (timed SPI controller, mode 0, P = 12) clocks port 0 (external-clock target)
+    through the uo_out read-back pins: both words cross."""
+    w, inp = EXT_PROGRAMS["loopback"]
+    m, _ = run(w, 800, inp)
+    assert m.regs[0][5] == 0x3B and m.regs[0][6] == 0xC6
+
+
+def test_i2c_like_sequence():
+    """START, address byte with stretch, ACK bit by software, STOP: flags and data."""
+    w, inp = EXT_PROGRAMS["i2c_like"]
+    m, tr = run(w, 1400, inp)
+    p = m.ports.ports[0]
+    assert m.regs[0][5] == 0b10100001                # address byte as sampled
+    assert p.st_start == 0 and p.st_stop == 1        # START cleared by software, STOP seen
+    held = [n for n, _, o in tr if (o >> (SCL - 7)) & 1]
+    assert held                                      # stretched after the address byte
