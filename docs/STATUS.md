@@ -3,6 +3,18 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Session 10 end (2026-12-13, afternoon) — READ THIS FIRST
+
+- V ran (whole machine) on: sweep on current main, detailed-routing check for the Metal4
+  violations, then applying the latch + clock-gate fix + full regression/formal. Others (H, S, X,
+  Z) ran at nice 19. At the end, agents were told to keep long compute runs going DETACHED
+  (setsid nohup, results/logs in their worktrees) so they finish while the PC stays on without
+  Claude. NEXT SESSION FIRST: check each agent's handoff for the detached runs and read their
+  result files/logs in .claude/worktrees/agent-*/ (V: runs/, H: mutation/, S: synth/out/,
+  X: test/sim_build/logs/, Z: runs/), then resume V (apply fix -> verify -> pre-approved push).
+- New owner rule (CLAUDE.md): never cut features without a wide-scope same-feature optimisation
+  study and the owner's decision.
+
 ## Session 9 end (2026-12-13, early morning) — READ THIS FIRST
 
 - **Owner pre-approved ONE push** (2026-12-13): "push it when done" = push main to origin once
