@@ -3,6 +3,10 @@
 #   cd <repo>
 #   vivado -mode batch -source fpga/build.tcl                 # 60 MHz chip clock
 #   vivado -mode batch -source fpga/build.tcl -tclargs 50     # 50 MHz (if 60 misses timing)
+#   vivado -mode batch -source fpga/build.tcl -tclargs 60 check   # timing/utilization only:
+#       runs even while the pins are not verified, never writes a bitstream
+#
+# Optional: environment variable MT_VIVADO_THREADS (1..32) limits Vivado's thread count.
 #
 # Output in fpga/out/build_<MHz>/: metronome_<MHz>mhz.bit, post-synth and post-route
 # checkpoints, and reports (timing_summary.rpt, utilization*.rpt, clocks.rpt, io.rpt,
@@ -12,6 +16,12 @@
 set mhz 60
 if {$argc > 0} { set mhz [lindex $argv 0] }
 if {$mhz != 60 && $mhz != 50} { error "clock must be 60 or 50 (MHz), got $mhz" }
+set check_only 0
+if {$argc > 1} {
+    if {[lindex $argv 1] ne "check"} { error "second argument must be 'check', got [lindex $argv 1]" }
+    set check_only 1
+}
+if {[info exists ::env(MT_VIVADO_THREADS)]} { set_param general.maxThreads $::env(MT_VIVADO_THREADS) }
 
 set fpga [file dirname [file normalize [info script]]]
 set repo [file dirname $fpga]
@@ -24,8 +34,13 @@ set fh [open [file join $fpga boolean.xdc] r]
 set xdc [read $fh]
 close $fh
 if {[regexp -line {^##\s*PINS_NOT_VERIFIED\s*$} $xdc]} {
+  if {$check_only} {
+    puts "WARNING: fpga/boolean.xdc pins are NOT verified; check mode, no bitstream will be written."
+  } else {
     error "fpga/boolean.xdc: pins not verified yet. Check every PACKAGE_PIN against the\
-           Boolean Board reference manual / master XDC, then delete the PINS_NOT_VERIFIED line."
+           Boolean Board reference manual / master XDC, then delete the PINS_NOT_VERIFIED line.\
+           (For timing/utilization only: -tclargs $mhz check)"
+  }
 }
 
 # ---------------------------------------------------------------- sources
@@ -46,11 +61,16 @@ write_checkpoint -force [file join $out post_synth.dcp]
 report_utilization -file [file join $out utilization_synth.rpt]
 
 # every port must have a pin and an I/O standard (catches typos in boolean.xdc)
-foreach p [get_ports] {
-    if {[get_property PACKAGE_PIN $p] eq ""} { error "port $p has no PACKAGE_PIN" }
-}
+# (check mode: only a warning, Vivado then places those ports itself)
 set locs {}
-foreach p [get_ports] { lappend locs [get_property PACKAGE_PIN $p] }
+foreach p [get_ports] {
+    set loc [get_property PACKAGE_PIN $p]
+    if {$loc eq ""} {
+        if {$check_only} { puts "WARNING: port $p has no PACKAGE_PIN"; continue }
+        error "port $p has no PACKAGE_PIN"
+    }
+    lappend locs $loc
+}
 if {[llength [lsort -unique $locs]] != [llength $locs]} { error "two ports share a pin" }
 
 # ---------------------------------------------------------------- implementation
@@ -78,6 +98,10 @@ if {$wns < 0 || $whs < 0} {
 }
 
 # ---------------------------------------------------------------- bitstream
+if {$check_only} {
+    puts "Check mode: timing met at ${mhz} MHz; no bitstream written."
+    return
+}
 set bit [file join $out metronome_${mhz}mhz.bit]
 write_bitstream -force $bit
 puts "Bitstream: $bit"

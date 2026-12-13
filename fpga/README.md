@@ -15,28 +15,53 @@ Only three things differ from the chip:
 
 plus tristate buffers for the `uio` pins, a reset button and status LEDs (`fpga/mt_fpga_top.v`).
 
-## 0. Before the first build: check the pins (required)
+## 0. Pins: what is verified, what is still missing (read before building)
 
-`fpga/boolean.xdc` was written **from memory, without the board files**. Every pin is marked
-`VERIFY`; the clock, switches, buttons and LEDs are probably right, the UART and Pmod pins are
-guesses. `build.tcl` refuses to run until you have checked them:
+**Source used (2026-12-14):** Real Digital's official "Boolean constraints file", linked from
+the Resources tab of <https://www.realdigital.org/hardware/boolean>:
+<https://www.realdigital.org/downloads/8d5c167add28c014173edcf51db78bb9.txt>
+(116 lines, CRLF, SHA-256
+`4ad1c2f9a5f08219b03914ae65b44e4f0382c0aa8c0f35bd4a0513b8e1c2a6d3`). Local copy:
+`tools/boolean-board/Boolean.xdc` (git-ignored; re-download and compare the checksum).
 
-1. Get the Boolean Board reference manual and master XDC from Real Digital
-   (realdigital.org, Boolean Board page; the master XDC is usually called `Boolean.xdc`).
-2. For each line in `fpga/boolean.xdc`, find the same signal in the master XDC and copy its
-   `PACKAGE_PIN`. Keep our port names (`clk100`, `btn_rst`, `sw[0]`, `led[0]`, `uart_rxd`,
-   `uart_txd`, `pmod_ja_o[...]`, `pmod_ja7_i`, `pmod_jb[...]`).
-3. Things to check on the way:
-   - **UART direction.** `uart_rxd` must be the pin the FPGA *receives* on (the FTDI chip's
-     TXD). If the manual names pins from the FTDI side, swap accordingly.
-   - **Button polarity.** The wrapper assumes a pressed button reads 1. If BTN0 reads 0 when
-     pressed, change `btn_rst` in `mt_fpga_top.v` (`btn_s <= {btn_s[0], ~btn_rst}`).
-   - **Pmod names.** We call the two Pmod ports JA and JB. If the board labels them
-     differently, use any two 12-pin Pmod ports and note which is which in the table below.
-   - All user I/O banks at 3.3 V (`LVCMOS33`).
-4. Delete the line `## PINS_NOT_VERIFIED` near the top of `fpga/boolean.xdc`.
+| Signal | Our pin | Official file | Result |
+|---|---|---|---|
+| `clk100` (100 MHz) | F14 | F14 `clk` | OK |
+| `btn_rst` (BTN0) | J2 | J2 `btn[0]` | OK (polarity not in the file: pressed = 1 assumed) |
+| `sw[0..3]` | V2 U2 U1 T2 | same, `sw[0..3]` | OK |
+| `led[0..15]` | G1 G2 F1 F2 E1 E2 E3 E5 E6 C3 B2 A2 B3 A3 B4 A4 | same, `led[0..15]` | OK |
+| `uart_rxd` / `uart_txd` | V12 / U11 | V12 `UART_rxd` / U11 `UART_txd` | OK, assuming the file names them from the FPGA side, as ours (check in the manual) |
+| I/O standard | LVCMOS33 | LVCMOS33 for all of the above | OK |
+| Pmod JA / JB (16 pins) | — | **not in the file at all** | **MISSING** |
 
-The build also stops if any port has no pin or two ports share one.
+Our earlier Pmod guesses were wrong: 11 of them are the 7-segment display pins (F4 F3 E4 C4 D2
+C2 B1 A6 B7 A7 C7) and 5 (D4 D3 A1 B6 C6) are not even pins of this package. They are removed
+from `fpga/boolean.xdc` (each line says `PACKAGE_PIN TODO`), so `build.tcl` refuses to write a
+bitstream until they are filled in, and the `## PINS_NOT_VERIFIED` marker stays.
+
+**Board version:** the Pmods are on the two "Pmod+" connectors, which only the **Upgrade**
+Boolean board has; the base version ships without them (Real Digital's product page). Without
+them, the wrapper would have to use other pins (the servo, audio or BLE-UART pins, for
+example) for the protocol signals.
+
+Steps to finish (owner; needs the Boolean reference manual or schematic, from the same
+Resources tab, which were not downloaded yet):
+
+1. Find the FPGA pin of each Pmod+ signal (two 12-pin halves per connector). Pick two Pmod
+   ports and fill in the 16 `PACKAGE_PIN TODO` lines in `fpga/boolean.xdc` (JA pins 1-4, 7-10;
+   JB pins 1-4, 7-10, in that order), turning each into
+   `set_property -dict {PACKAGE_PIN <pin> IOSTANDARD LVCMOS33} [get_ports ...]`. Check that
+   their bank is 3.3 V (LVCMOS33); if it is not, change IOSTANDARD to match.
+2. In the manual, check the UART direction (`uart_rxd` must be the pin the FPGA receives on,
+   the FTDI chip's TXD) and the BTN0 polarity (if BTN0 reads 0 when pressed, change
+   `btn_s <= {btn_s[0], btn_rst}` to `~btn_rst` in `mt_fpga_top.v`).
+3. Delete the line `## PINS_NOT_VERIFIED` in `fpga/boolean.xdc` and update the pin map table
+   below with the real port names.
+
+The build also stops if any port has no pin or two ports share one. Until then,
+`vivado -mode batch -source fpga/build.tcl -tclargs 60 check` runs synthesis, place, route and
+all reports (timing, utilization, DRC) without a bitstream; the unplaced Pmod ports are placed
+by Vivado wherever it likes.
 
 ## 1. Build the bitstream
 
