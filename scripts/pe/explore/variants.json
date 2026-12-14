@@ -1,13 +1,13 @@
 {
  "//": "Chip-config variants for .github/workflows/explore.yml (branch explore-routing). 'active' = the matrix. Each variant patches src/config.json (set/del) on top of the branch's config; 'monitor' tunes the early stop (see monitor.py).",
  "active": [
-  "r_m1_odd",
-  "r_m1_latch_odd",
-  "ext_r_m1_odd",
-  "ext_r_m1_latch_odd",
-  "r_m1_odd_d56",
-  "r_m1_odd_d66",
-  "r_m2_odd"
+  "r_m1_odd_a15",
+  "r_m1_odd_a20",
+  "r_m1_latch_odd_a15",
+  "ext_r_m1_odd_a15",
+  "r_m2_odd_a15",
+  "m1_a15",
+  "m1_latch_a15"
  ],
  "variants": {
   "c_m1_obs": {
@@ -654,6 +654,192 @@
      "FS"
     ]
    }
+  },
+  "r_m1_odd_a15": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.15,
+     0.15,
+     0.15,
+     0.15,
+     0.15
+    ]
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "r_m1_odd_a20": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ]
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "r_m1_latch_odd_a15": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "VERILOG_DEFINES": [
+     "MT_RF_LATCH"
+    ],
+    "RUN_IRDROP_REPORT": false,
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.15,
+     0.15,
+     0.15,
+     0.15,
+     0.15
+    ]
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "ext_r_m1_odd_a15": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.15,
+     0.15,
+     0.15,
+     0.15,
+     0.15
+    ]
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   },
+   "src_overlay": "scripts/pe/explore/src_ext"
+  },
+  "r_m2_odd_a15": {
+   "set": {
+    "RT_MIN_LAYER": "Metal2",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.15,
+     0.15,
+     0.15,
+     0.15,
+     0.15
+    ]
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "m1_a15": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.15,
+     0.15,
+     0.15,
+     0.15,
+     0.15
+    ],
+    "RUN_IRDROP_REPORT": false
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ]
+  },
+  "m1_latch_a15": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "VERILOG_DEFINES": [
+     "MT_RF_LATCH"
+    ],
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.15,
+     0.15,
+     0.15,
+     0.15,
+     0.15
+    ],
+    "RUN_IRDROP_REPORT": false
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ]
   }
  },
  "//ext": "src_ext = mt_port.v/mt_ports.v of the external-clock branch worktree-agent-a33f4ade4c908f1b0 (b2003f9), the only files that differ from main"

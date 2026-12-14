@@ -113,6 +113,12 @@ def parse_drt(run):
     if not log:
         return None
     txt = read(log)
+    if "Number of violations" not in txt:
+        # the step log can stay empty (buffered) while the step runs: use the flow's stdout
+        out = read(os.environ.get("MONITOR_STDOUT", "harden.log"))
+        k = out.rfind("Running 'OpenROAD.DetailedRouting'")
+        if k >= 0:
+            txt = out[k:]
     viols, times, tables = [], [], []
     for m in re.finditer(r"Number of violations = (\d+)\.", txt):
         viols.append(int(m.group(1)))
