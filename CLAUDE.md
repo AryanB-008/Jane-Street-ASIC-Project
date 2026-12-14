@@ -29,6 +29,11 @@ Tapeout, 8x4 tiles.
   `backup/before-removing-claude-coauthor`, local only, never push it.)
 - Remote `origin` must be git@github.com:AryanB-008/Jane-Street-ASIC-Project.git (SSH). Never
   push anywhere else (the clone came from TinyTapeout's template repo).
+- **Standing exception (owner, 2026-12-14):** pushes to the branch `explore-routing` (only that
+  branch, only to origin) are pre-approved, together with read-only reading of that branch's CI
+  results (public API). It carries `.github/workflows/explore.yml`, which builds chip-config
+  variants in parallel. The official TT workflows and `main` are untouched by it; every push to
+  `main` (or any other branch) still needs explicit permission. Same no-attribution rule.
 - This rule is specific to this project and does not carry over to anything else.
 
 ## Owner preferences (must follow)
