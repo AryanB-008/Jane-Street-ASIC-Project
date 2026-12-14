@@ -9,6 +9,16 @@ import json
 import subprocess
 import sys
 
+def place(cfg, v):
+    """'macros': {"imem": [x, y, "FS"], "dmem": [x, y, "FS"]} moves the SRAMs."""
+    for key, (x, y, o) in v.get("macros", {}).items():
+        for m in cfg["MACROS"].values():
+            for inst, p in m["instances"].items():
+                if f"u_{key}." in inst:
+                    p["location"] = [x, y]
+                    p["orientation"] = o
+
+
 name = sys.argv[1]
 variants = json.load(open("scripts/pe/explore/variants.json"))["variants"]
 v = variants[name]
@@ -19,6 +29,7 @@ for k in v.get("del", []):
     cfg.pop(k, None)
 for k, val in v.get("set", {}).items():
     cfg[k] = val
+place(cfg, v)
 json.dump(cfg, open("src/config.json", "w"), indent=2)
 if v.get("patch"):
     subprocess.run(["git", "apply", v["patch"]], check=True)

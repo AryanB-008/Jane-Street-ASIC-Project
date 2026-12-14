@@ -53,6 +53,7 @@ def parse_grt(run):
     res["wl"] = int(m.group(1)) if m else None
     m = re.search(r"Global routing runtime = (\S+)", txt)
     res["rt"] = m.group(1) if m else None
+    res["cross"] = guides_in_macros(os.path.join(os.path.dirname(log), "after_grt.guide"))
     met = os.path.join(os.path.dirname(log), "or_metrics_out.json")
     try:
         mj = json.load(open(met))
@@ -65,6 +66,34 @@ def parse_grt(run):
     return res
 
 
+def guides_in_macros(path):
+    """Global-routing guide boxes lying inside an SRAM (no layer there is really routable):
+    the detours that become stuck Metal4 shorts in detailed routing."""
+    if not os.path.exists(path):
+        return None
+    boxes = macro_boxes()
+    cnt = {}
+    nets = set()
+    net = None
+    with open(path) as f:
+        for line in f:
+            s = line.split()
+            if len(s) == 1 and s[0] not in "()":
+                net = s[0]
+                continue
+            if len(s) != 5:
+                continue
+            x0, y0, x1, y1 = (int(v) / 1000 for v in s[:4])
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            for k, (a, b, c, d) in boxes.items():
+                if a + 8 <= cx <= c - 8 and b + 8 <= cy <= d - 8:
+                    key = f"{k}:{s[4]}"
+                    cnt[key] = cnt.get(key, 0) + 1
+                    nets.add(net)
+    cnt["nets"] = len(nets)
+    return cnt
+
+
 def grt_str(g):
     parts = []
     if g.get("util") is not None:
@@ -75,7 +104,7 @@ def grt_str(g):
     for l in ("Metal1", "Metal2", "Metal3", "Metal4"):
         if l in g:
             parts.append(f"{l[0]}{l[-1]}={g[l]['use']:.1f}%/ov{g[l]['ovf']}/res{g[l]['res']}")
-    parts.append(f"wl={g.get('wl')} grt_runtime={g.get('rt')}")
+    parts.append(f"wl={g.get('wl')} grt_runtime={g.get('rt')} in_macro_guides={g.get('cross')}")
     return " ".join(parts)
 
 
@@ -240,6 +269,7 @@ def main():
     stall_ratio = opts.get("stall_ratio", 0.97)
     stall_floor = opts.get("stall_floor", 300)
     max_grt_ovf = opts.get("abort_grt_overflow")  # None: never abort on GRT
+    stop_after = opts.get("stop_after")  # "grt" or "drt:<n>" = probe run, stop early
 
     notices = [0]
 
@@ -267,6 +297,8 @@ def main():
         if g and not sent_grt:
             sent_grt = True
             notice(f"GRT @{st['elapsed_min']}min: " + grt_str(g))
+            if stop_after == "grt":
+                abort = "probe: stop after GRT"
             if max_grt_ovf is not None and g.get("Total", {}).get("ovf", 0) > max_grt_ovf:
                 abort = f"GRT overflow {g['Total']['ovf']} > {max_grt_ovf}"
         d = st.get("drt")
@@ -283,6 +315,8 @@ def main():
                         st["drc_bins"] = b
                 notice(msg)
             v = d["viols"]
+            if stop_after and stop_after.startswith("drt:") and len(v) > int(stop_after[4:]):
+                abort = f"probe: stop after DRT iteration {stop_after[4:]}"
             if (len(v) > stall_iter and v[-1] > stall_floor
                     and v[-1] >= stall_ratio * v[-5]):
                 abort = f"DRT stalled: {v[-5]} -> {v[-1]} over the last 4 iterations"

@@ -50,6 +50,19 @@ if os.path.exists("harden.log"):
     for line in txt.splitlines():
         if re.search(r"\bERROR\b|\[ERROR|Error:", line):
             errs.append(re.sub(r"\s+", " ", line.strip())[:200])
+# power-grid check details (IRDropReport / PSM), so a PSM-0069 failure can be located
+import glob  # noqa: E402
+psm = {}
+for lf in sorted(glob.glob(f"{RUN}/*-openroad-irdropreport/*.log")):
+    for line in open(lf, errors="replace"):
+        m = re.search(r"(PSM-\d+)\]?\s*(.*)", line)
+        if m:
+            key = m.group(1) + " " + re.sub(r"[\d.]+", "#", m.group(2))[:90]
+            if key not in psm:
+                psm[key] = [0, line.strip()[:220]]
+            psm[key][0] += 1
+if psm:
+    print(f"::warning title={V} PSM::" + " || ".join(f"{n}x {ex}" for n, ex in list(psm.values())[:8]))
 msg = " | ".join(parts)
 print(f"::notice title={V} FINAL::{msg}")
 b = st.get("drc_bins")
