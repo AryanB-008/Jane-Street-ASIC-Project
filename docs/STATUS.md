@@ -3,6 +3,73 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Session 12 (2026-12-14 morning) — READ THIS FIRST
+
+- Write-up + datasheet updated (WRITEUP.md, info.md): 10 protocols with code sizes (.text at
+  9eb4f7b), port upgrades, Icarus+Verilator, EQY + gate level, routing story (Metal4 root cause,
+  config-only fix, latch reserve), AI section; Z and mutation round 2 marked preliminary. TODO
+  list in the write-up appendix (CI result for ee69fc8 first).
+- ROUTING FIX MERGED AND PUSHED (owner pre-approved push): ee69fc8 pushed to origin/main.
+  Fix = config only: RT_MIN_LAYER Metal1 (clocks Metal2+) + Metal4 ROUTING_OBSTRUCTIONS over both
+  SRAMs. Latch register file option merged but OFF (reserve). Verilator regression on ee69fc8:
+  all suites pass. CI gds run for ee69fc8 being watched read-only; if it fails, ask the owner
+  to download its log archive.
+- PC rebooted again overnight: gate-level runs got only proto_uart_tx (PASS); Z's jobC/jobF and
+  F's Vivado runs died. Relaunch them.
+
+## Session 11 end (2026-12-14) — READ THIS FIRST
+
+- Agents stopped; detached runs left going (they save results by themselves). NEXT SESSION FIRST,
+  read these results:
+  - Regression of main edd09d4 (Verilator): runs/regress_edd09d4.log ("All suites passed." or a
+    FAIL line).
+  - Gate-level suites: .claude/worktrees/agent-accbaa78ad17f9f2b/synth/out/gl_new.log.
+  - Z: .claude/worktrees/agent-a33f4ade4c908f1b0/runs/jobC.done (formal prove/cover) and
+    jobF.done (GPU fuzz + new selected_port_seeds.txt + lockstep).
+  - V, H, F: see each agent's handoff and its worktree (V runs/, H mutation/, F fpga/build/).
+- Then resume V (routing fix -> verify -> pre-approved push), F (FPGA build), H.
+
+## Agent V routing fix (2026-12-14) — branch worktree-agent-ae5b5a009941f0da6
+
+- **Cause of the gds #4 timeout:** Metal3 is the only horizontal signal layer (Metal1 unused by the
+  PDK default, TopMetal1 = TT power). It overflowed (CI GRT 90%, overflow 6,835); global routing
+  then sent wires straight across the SRAMs, which block Metal1 and Metal3 completely, so detailed
+  routing drew wrong-way Metal4 there and shorted with the SRAM power columns/stripes: the ~6,500
+  violations that never cleared were Metal4 shorts inside the SRAM footprints.
+- **Fix (src/config.json, editable part only, no RTL change):** RT_MIN_LAYER Metal1 (clocks stay
+  Metal2-4 via RT_CLOCK_MIN_LAYER) + ROUTING_OBSTRUCTIONS Metal4 over both SRAMs. Local: GRT
+  overflow 0 (M3 56%); detailed routing of the gds #4 placement 168k -> 548 violations in 13
+  iterations, still falling (local 2022 OpenROAD is ~2x more pessimistic than CI's).
+- Other options measured (scripts/pe/route-sweep-results.md): latch register file (mt_regfile
+  USE_LATCH, define MT_RF_LATCH, off by default; test/run_regfile_latch.sh) and automatic clock
+  gating (SYNTH_CLOCKGATE_*, lgcp_1 judged usable): -110k um^2 but not needed for routing; FIFO 2 /
+  3 ports measured only (owner decides cuts). 2P SRAM stripe pairing bug fixed in odb_stripes.py.
+- Verified on this branch: full regression SIM=verilator and icarus (all suites), make -C formal
+  (12/12), riscv-formal rvfi (44/44), regfile_equiv, regfile_latch. Still running detached:
+  runs/drt_chain.sh (detailed routing of current main's placement with Metal1; results in
+  runs/psm/drt_mbase_m1/drt.log, grep "Number of violations") and runs/regress_final.sh.
+- **Next:** merge this branch to main, then the owner-approved push and CI gds run; watch CI's
+  detailed-routing violation count (should fall to 0 well before iteration 64).
+
+## Session 11 (2026-12-14, night) — READ THIS FIRST
+
+- PC rebooted twice more (15:56 and ~00:30); detached runs died each time. Keep re-launching.
+- Vivado 2026.2 installed by the owner at /home/aryan/2026.2/Vivado (on PATH). Owner approved
+  downloading Real Digital's official Boolean Board XDC (read-only, into tools/boolean-board/).
+  Agent F (new) verifies pins, runs fpga/build.tcl at 60 and 50 MHz, reports real numbers.
+- Merged: S's gate-level flow + EQY (2214089; scripts/gl-test.sh, scripts/eqy.sh; EQY 877/928
+  proved, 51 explained-but-unproven cut-point mismatches). Gate-level suites on main's netlist
+  relaunched detached: log .claude/worktrees/agent-accbaa78ad17f9f2b/synth/out/gl_new.log
+  (one PASS/FAIL line per suite; per-suite logs test/sim_build/logs/gl_<suite>.log there).
+  Agent S itself cannot be resumed (stopped); its work is complete apart from these runs.
+- Resumed: V (routing fix, priority), H, X, Z (all nice 19).
+- Merged X: PS/2, NEC IR, DMX512 all pass on Icarus (edd09d4). 10 protocols now tested.
+  Regression of that merge running detached: runs/regress_edd09d4.log.
+- Z (28ee3e4, NOT merged): SPI target modes 0-3 + I2C target 3 speeds PASS on full chip (Verilator
+  and Icarus, sigrok-checked). Detached in Z's worktree: runs/jobC.done (formal prove+cover),
+  runs/jobF.done (GPU fuzz 100k + new selected_port_seeds.txt + lockstep). Commit the seeds when
+  "0 disagree" + lockstep pass; merge after V's routing decision (slow corner -0.25 ns).
+
 ## Session 10 end (2026-12-13, afternoon) — READ THIS FIRST
 
 - V ran (whole machine) on: sweep on current main, detailed-routing check for the Metal4
@@ -49,6 +116,36 @@ step, so a fresh session (possibly on another account) can continue.
   (untested); gate-level suites on the new netlist not yet run.
 - H at stop (ce289a9): new tests already kill a mutant the old suite missed (mt_core #58 via
   test_debug_threads); mt_port mutation must restart (RTL changed); ~1-3 h of runs left.
+## PS/2, NEC IR, DMX512 drivers (agent, branch worktree-agent-ab51f90e161cc275b, 2026-12-12)
+
+- C drivers sw/lib/ps2.c, nec_ir.c, dmx.c; examples ps2_keyboard.c, nec_remote.c, dmx_frames.c;
+  models test/models/ps2_keyboard.py, nec_ir.py, dmx512_rx.py; tests test_ps2.py,
+  test_nec_ir.py, test_dmx512.py (real timing at 60 MHz; suites added to run-tests.sh).
+- Results (2026-12-13): Icarus PASS: ps2_12k5, ps2_limits (30 and 50 us), dmx512,
+  nec_loop_scaled, nec_remote, nec_realtime (7.35 M cycles, 16-34 min; Verilator 75 s).
+  nec_realtime and nec_loop_scaled re-confirmed on Icarus after the model fix (780dbae).
+  Ready to merge (all suites listed in scripts/run-tests.sh).
+- The earlier nec_realtime timeout (thread 0 still running at 8.1 M cycles) was a bench-model
+  bug, not the chip: IrReceiverModule restarted its 1.5-carrier-period hold timer on ANY change
+  of uo_out, and the SPI debug port's MISO (uo_out[7]) toggles while the test polls status. The
+  old test began polling just before the repeat code's last burst ended, so the demodulated
+  output never went high again and the chip (correctly) never saw the repeat code finish.
+  Reproduced on Verilator (n_ev 1, demod output stuck low from 7,251,580); fixed with an
+  absolute deadline moved only by carrier pulses (same conditions then: n_ev 2, done).
+  The test also bounds the program's wait (max_wait 20 U) and logs the chip's events.
+- NEC "done=0" was a harness bug, not RTL/ISS: DMEM reads over the SPI debug port return 0
+  while any thread runs (documented mem_ok rule); the NEC receiver thread never ends, so the
+  test now halts it (ld.halt()) before reading. Reproduced in 20k cycles, confirmed fixed.
+- sigrok 0.5.3 decoder bugs worked around in the tests: ps2 (device-to-host only; eats the
+  next frame's start edge), dmx512 (new BREAK only after 512 slots: per-packet slices),
+  ir_nec (no extended addresses).
+- Sizes (text): ps2_keyboard 1672 B, nec_remote 2176 B, dmx_frames 996 B.
+- Port limitations seen: an armed START_AT holds back already-queued words (NEC TX polls the
+  TX level before arming the next burst); no carrier gating (bursts are whole carrier periods,
+  552.3 us for 562.5 us; starts stay cycle exact); no shifting on an external clock (PS/2 is
+  bit-by-bit in C, fine at <= 16.7 kHz); WAIT does not sample a data pin at the event (PS/2
+  reads GPIO after it; fine because DATA is stable >= 30 us); one pending OUT_AT per port
+  (dmx_send blocks through the BREAK); WAIT timeouts count in PERIOD units.
 
 ## Session 8 end (2026-12-13, night) — READ THIS FIRST
 

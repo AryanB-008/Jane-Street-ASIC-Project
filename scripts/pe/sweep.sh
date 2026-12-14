@@ -9,6 +9,7 @@
 #                                                            HOLD_MARGIN, CLOCK_PERIOD sweeps)
 # VARIANT applies scripts/pe/make_variant.py to a copy of src/ (sizing experiments only).
 # Jobs run in list order, so a line may only depend on earlier lines.
+# ESTIMATOR=route-estimate.sh runs scripts/route-estimate.sh (placement + global routing).
 # Default parallelism: scripts/jobs.sh 1500 (OpenROAD peaks at ~0.6 GB, synthesis ~0.3 GB).
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -44,18 +45,18 @@ job() {   # one list line
       local senv; senv=$(grep -oE '^(MACROS|TIE_SINGLETON)=.*' "$OUT/syn/$dep/env" 2>/dev/null | tr '\n' ' ' || true)
       echo "$dep" > "$OUT/run/$name.syn"
       env $senv "${envs[@]}" NETLIST="$OUT/syn/$dep/netlist.nl.v" \
-        "$REPO/scripts/place-estimate.sh" "$OUT/run/$name" > "$OUT/run/$name.log" 2>&1 || true ;;
+        "$REPO/scripts/${ESTIMATOR:-place-estimate.sh}" "$OUT/run/$name" > "$OUT/run/$name.log" 2>&1 || true ;;
     rt)
       until [ -f "$OUT/run/$dep/summary.txt" ] || [ -f "$OUT/run/$dep.done" ]; do sleep 10; done
       local sk; sk=$(cat "$OUT/run/$dep.syn")
       local senv; senv=$(grep -oE '^(MACROS|TIE_SINGLETON)=.*' "$OUT/syn/$sk/env" 2>/dev/null | tr '\n' ' ' || true)
       echo "$sk" > "$OUT/run/$name.syn"
       env $senv "${envs[@]}" NETLIST="$OUT/syn/$sk/netlist.nl.v" FROM_CTS="$OUT/run/$dep/cts.odb" \
-        "$REPO/scripts/place-estimate.sh" "$OUT/run/$name" > "$OUT/run/$name.log" 2>&1 || true ;;
+        "$REPO/scripts/${ESTIMATOR:-place-estimate.sh}" "$OUT/run/$name" > "$OUT/run/$name.log" 2>&1 || true ;;
   esac
   [ "$kind" != syn ] && touch "$OUT/run/$name.done"
   echo "done $kind $name"
 }
-export -f job; export REPO OUT
+export -f job; export REPO OUT ESTIMATOR
 grep -vE '^\s*(#|$)' "$LIST" | tr '\n' '\0' | xargs -0 -P "$JOBS" -I{} bash -c 'job "$1"' _ {}
 python3 "$REPO/scripts/pe/table.py" "$OUT" | tee "$OUT/table.md"

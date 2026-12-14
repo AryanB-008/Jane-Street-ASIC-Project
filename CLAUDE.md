@@ -60,6 +60,12 @@ Tapeout, 8x4 tiles.
 - Commit in small steps with clear messages. Update `docs/STATUS.md` with what changed and
   what's next.
 
+- **Long runs must survive limits and exits (owner, 2026-12-14).** Start every run longer than a
+  few minutes with `scripts/detach.sh <name> <command...>`: it runs detached (setsid nohup,
+  nice), logs to `runs/<name>.log`, writes `runs/<name>.done` (rc + times) when it ends, and
+  appends START/END lines to `runs/INDEX.txt`. New sessions read `runs/INDEX.txt` (main repo and
+  each agent worktree) first. A reboot still kills running jobs; relaunch those.
+
 ## Common commands
 ```bash
 scripts/setup-tools.sh         # once per machine: all tools into tools/ (parallel, resumable)
@@ -75,6 +81,7 @@ make -C fpga/sim                # FPGA wrapper sim (other benches: see fpga/READ
 fpga/synth_estimate.sh         # Yosys resource estimate for the Boolean Board
 scripts/gl-test.sh <netlist.v>  # full-chip cocotb suites on a gate-level netlist (test/README.md)
 scripts/eqy.sh <netlist.v>      # formal equivalence RTL vs synthesized netlist (EQY)
+scripts/detach.sh <name> <cmd>  # long run that survives limits/exits; results in runs/ (INDEX.txt)
 scripts/arch-test.sh           # riscv-arch-test RV32E on ISS + RTL (setup: verif/arch-test/README.md)
 # Vivado (this machine; installed by the owner): vivado -mode batch -source fpga/build.tcl [-tclargs 50]
 ```

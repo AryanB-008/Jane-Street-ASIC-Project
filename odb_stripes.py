@@ -402,6 +402,16 @@ def extend(reader, layer, sram_layer, clearance_um, stack_pitch, pin_face_margin
         chosen = {"VPWR": [], "VGND": []}
         other_of = {"VPWR": "VGND", "VGND": "VPWR"}
 
+        # VPWR-to-VGND column pitch of each region, from this macro's own pins: 5.62 um in the
+        # 1P macros, 8.84 um in the 2P_64x32 arrays (5.15 um in its band). A fixed 5.62 um
+        # (pair_gap 6.5 um) left every 2P array stripe without a partner ("0 pairs").
+        def region_pitch(r):
+            gaps = [abs(centre(v) - centre(g)) for v, rv in cols["VPWR"].items() if rv == r
+                    for g, rg in cols["VGND"].items() if rg == r]
+            return min(gaps) if gaps else int(5.62 * dbu)
+        col_pitch_of = {r: region_pitch(r) for r in ("array L", "band", "array R")}
+        gap_of = {r: max(pair_gap, col_pitch_of[r] + int(0.88 * dbu)) for r in col_pitch_of}
+
         def clear(c, nn):
             return all(c[1] + pin_margin < px0 or c[0] - pin_margin > px1 for (px0, px1) in pin_xs) \
                 and all(c[1] + pin_margin < px0 or c[0] - pin_margin > px1 for (px0, px1) in macro_pin_xs) \
@@ -413,7 +423,8 @@ def extend(reader, layer, sram_layer, clearance_um, stack_pitch, pin_face_margin
                     if c not in chosen[nn] and (region is None or r == region) and clear(c, nn)]
 
         def partnered(c, nn):
-            return any(abs(centre(o) - centre(c)) <= pair_gap for o in chosen[other_of[nn]])
+            g = gap_of[cols[nn][c]]
+            return any(abs(centre(o) - centre(c)) <= g for o in chosen[other_of[nn]])
 
         def pairs(r):
             return sum(1 for c in chosen["VPWR"] if cols["VPWR"][c] == r and partnered(c, "VPWR"))
@@ -492,9 +503,9 @@ def extend(reader, layer, sram_layer, clearance_um, stack_pitch, pin_face_margin
         #     position with either column taken counts as served.  The band
         #     (the macro's own standard cells) keeps what steps 1-3 gave it.
         if sram_array_every_other:
-            col_pitch = int(5.62 * dbu)
             tol = int(1.0 * dbu)
             for r in ("array L", "array R"):
+                col_pitch = col_pitch_of[r]
                 vps = sorted((c for c, rr in cols["VPWR"].items() if rr == r), key=centre)
                 vgs = sorted((c for c, rr in cols["VGND"].items() if rr == r), key=centre)
                 locs = []

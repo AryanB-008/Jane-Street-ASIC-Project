@@ -35,14 +35,15 @@ for f in sorted(glob.glob(f"{out}/run/*/summary.txt")):
     rows.append((name, key, cfg, sa, fl,
                  int(raw.group(1)) if raw else None,
                  int(cal.group(1)) if cal else None, cal.group(3) if cal else "?",
-                 hold.groups() if hold else ("0", "0"), tim, dpl))
+                 hold.groups() if hold else ("0", "0"), tim, dpl,
+                 (re.search(r"^GRT (.*)$", s, re.M) or [None, ""])[1]))
 
 print("| run | synth | strategy | period | unc | hold margin | synth std-cell um^2 | flops | "
       "final movable (cal.) | util (CI DPL scale) | hold bufs um^2 / n | setup WNS typ | "
-      "setup WNS slow | hold WNS fast | DPL |")
-print("|" + "---|" * 15)
-for name, key, cfg, sa, fl, raw, cal, util, hold, tim, dpl in rows:
+      "setup WNS slow | hold WNS fast | DPL | GRT (route-estimate) |")
+print("|" + "---|" * 16)
+for name, key, cfg, sa, fl, raw, cal, util, hold, tim, dpl, grt in rows:
     print(f"| {name} | {key} | {cfg[0]} | {cfg[1]} | {cfg[2]} | {cfg[3]} | "
           f"{sa:,.0f} | {fl} | {cal:,} | {util}% | {int(hold[0]):,} / {hold[1]} | "
-          f"{tim.get('setup_typ', '?')} | {tim.get('setup_slow', '?')} | {tim.get('hold_fast', '?')} | {dpl} |"
+          f"{tim.get('setup_typ', '?')} | {tim.get('setup_slow', '?')} | {tim.get('hold_fast', '?')} | {dpl} | {grt} |"
           if sa and cal else f"| {name} | {key} | (failed or incomplete) |")

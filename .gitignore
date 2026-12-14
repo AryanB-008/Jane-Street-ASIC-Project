@@ -48,3 +48,4 @@ formal/port_mutants/
 tools/riscv-arch-test/
 verif/arch-test/build/
 ci-logs/
+runs/

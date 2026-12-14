@@ -1,7 +1,7 @@
 ## How it works
 
-Metronome is a protocol emulator you program in C. It has no UART, SPI, I2C, JTAG or SWD
-block. Instead it has a small 4-thread RISC-V processor and four generic **timed ports**, and
+Metronome is a protocol emulator you program in C. It has no UART, SPI, I2C or other
+protocol block. Instead it has a small 4-thread RISC-V processor and four generic **timed ports**, and
 every protocol is a C library that uses them. Any port can also record every edge on any pin
 with a timestamp, so the chip can debug its own bus.
 
@@ -44,18 +44,24 @@ Port k (0..3) is at `0x2000_1000 + 0x100*k` in the processor's address space.
 | 0x08 | WIDTH | RW | bits per word, 1..32 |
 | 0x0C | TX | W, blocking | push a word (waits while the 4-word FIFO is full) |
 | 0x10 | RX | R, blocking | pop a word (waits while the 4-word FIFO is empty) |
-| 0x14 | STATUS | R / W1C | [2:0] TX level, [5:3] RX level, [6] busy, [7] LATE, [8] last WAIT timed out, [9] RX overflow |
+| 0x14 | STATUS | R / W1C | [2:0] TX level, [5:3] RX level, [6] busy, [7] LATE, [8] last WAIT timed out, [9] RX overflow, [10] WAIT armed and not fired (read only) |
 | 0x18 | START_AT | W | the next transfer's first bit starts at cycle T |
 | 0x1C | OUT_VAL | RW | level that OUT_AT will drive |
 | 0x20 | OUT_AT | W, blocking | from cycle T the out pin rests at OUT_VAL (waits while one is pending) |
-| 0x24 | WAIT | W | arm the watcher: 0 low, 1 high, 2 rising, 3 falling; [31:16] timeout in periods (0 = none) |
+| 0x24 | WAIT | W | arm the watcher: [1:0] 0 low, 1 high, 2 rising, 3 falling; [2] start on event (at event cycle E, arm START_AT = E + PERIOD; no transfer starts before); [31:16] timeout in periods (0 = none) |
 | 0x28 | EVENT_TIME | R, blocking | cycle of the last WAIT event or timeout (waits until it fires) |
 | 0x40 | CRC_POLY | RW | polynomial (reflected mode: already bit-reversed; the C API does this) |
 | 0x44 | CRC_VALUE | RW | running CRC; a write sets the initial value |
 | 0x48 | CRC_CFG | RW | [4:0] width-1, [5] reflected, [8:7] feed: 0 off, 1 TX bits, 2 RX bits |
 
 Software rules: do not change PERIOD or WIDTH during a transfer, and do not change PERIOD
-while a WAIT with a timeout is armed.
+while a WAIT with a timeout or with start on event is armed.
+
+Start on event (WAIT[2]): a receiver queues the word that clocks the reception in advance and
+arms `WAIT` with bit 2; the port starts the transfer P cycles after the edge, so each bit is
+sampled at its middle with no software in between. A timeout keeps transfers held; a
+START_AT write or a WAIT without bit 2 releases them. The UART driver uses it: back-to-back
+8N1 receive and echo in one thread works down to P = 22 clocks.
 
 Edge capture (CFG[30] SNIFF): while set, each cycle whose input level differs from the
 previous cycle's pushes `(level << 31) | NOW[30:0]` into the RX FIFO; if the FIFO is full the
@@ -66,7 +72,9 @@ output, so the pad edge is one cycle after the captured time.
 
 Other registers: `THREAD_ENABLE` 0x2000_0000 (write 1 to start a thread), `START_PC[h]`
 0x2000_0010+4h, `GPIO_OUT` 0x2000_0100 (20 bits), `GPIO_OE` 0x2000_0104 (8 bits, uio),
-`GPIO_IN` 0x2000_0108, `NOW` 0x2000_0200 (cycle counter), `WAIT_UNTIL` 0x2000_0204 (a store
+`GPIO_IN` 0x2000_0108, write-1-to-set/clear aliases `GPIO_OUT_SET` 0x2000_0110,
+`GPIO_OUT_CLR` 0x2000_0114, `GPIO_OE_SET` 0x2000_0118, `GPIO_OE_CLR` 0x2000_011C (several
+threads can share GPIO without read-modify-write), `NOW` 0x2000_0200 (cycle counter), `WAIT_UNTIL` 0x2000_0204 (a store
 blocks the thread until that cycle).
 
 ### Pin map
@@ -106,20 +114,35 @@ mt_port_put(0, 0x200u | ('A' << 1));   /* start bit, 8 data bits, stop bit */
   shortest-path `jtag_goto()`, IR/DR scans of any length; TCK at most clk/8;
 - `sw/lib/swd.c`: SWD host on one port (SWCLK, SWDIO with a pull-up), parity, ACK
   OK/WAIT/FAULT with WAIT retry, line reset, JTAG-to-SWD switch (tested at SWCLK = clk/8
-  to clk/33).
+  to clk/33);
+- `sw/lib/ws2812.c`: WS2812 LED chain, 3 sub-bits of 25 cycles per LED bit (1.25 us at
+  60 MHz), frames back to back, 80 us reset;
+- `sw/lib/onewire.c`: 1-Wire master, standard speed, reset/presence, ROM commands, Dallas
+  CRC8 (software or a spare port's CRC unit), DS18B20 helpers;
+- `sw/lib/ps2.c`: PS/2 keyboard host, both directions, parity check and resend, 10 to
+  16.7 kHz;
+- `sw/lib/nec_ir.c`: NEC infrared send (38 kHz carrier from a port) and receive (from
+  edge-capture time stamps), repeat codes, extended addresses;
+- `sw/lib/dmx.c`: DMX512 transmitter, E1.11 BREAK/MAB, short packets padded to the minimum
+  packet time.
 
-Programs are built with `-flto`; all of them fit the 4 KB instruction memory (the largest,
-`all_four`, is 3372 bytes).
+Programs are built with `-flto`; all of them fit the 4 KB instruction memory. Code size
+(.text): uart_hello 940 B, uart_echo 2580, spi_flash 1560, i2c_eeprom 2581, jtag_idcode
+2108, swd_mem 2164, ws2812_chain 780, onewire_ds18b20 2496, ps2_keyboard 1704, nec_remote
+2176, dmx_frames 996, sniff 1324, and the largest, all_four, 3428 bytes.
 
 ### Protocols demonstrated (in simulation of the full chip)
 
-UART TX/RX, SPI controller in modes 0-3 talking to a SPI NOR flash model, I2C controller at
-100 kHz and 400 kHz talking to a 24C02 EEPROM model, a JTAG host enumerating a two-device
-scan chain, an SWD host reading and writing target memory through a MEM-AP (with WAIT and
-FAULT handling), the chip capturing and decoding its own UART output with the sniffer, and
+Ten protocols: UART TX/RX, SPI controller in modes 0-3 talking to a SPI NOR flash model,
+I2C controller at 100 kHz and 400 kHz talking to a 24C02 EEPROM model, a JTAG host
+enumerating a two-device scan chain, an SWD host reading and writing target memory through a
+MEM-AP (with WAIT and FAULT handling), a WS2812 LED chain, a 1-Wire DS18B20 temperature
+sensor, a PS/2 keyboard host, NEC infrared send and receive (the chip decodes its own
+transmission), and a DMX512 transmitter at real E1.11 timing. Also: the chip capturing and decoding its own UART output with the sniffer, and
 UART, SPI and I2C at once on four threads (`sw/examples/all_four.c`), where each protocol's
 pins change on exactly the same cycles as when it runs alone. Every wire is checked by a
-device model and by sigrok's decoders. The core also passes the RISC-V architectural test
+device model and by sigrok's decoders, and every cocotb test passes on both Icarus and
+Verilator. The core also passes the RISC-V architectural test
 suite for RV32E (39/39).
 
 ## How to test
@@ -182,8 +205,14 @@ SCL uio[1], external pull-ups), `all_four.c` (UART TX uo_out[0] / RX uio[2]; SPI
 uo_out[1], MOSI uo_out[2], CS# uo_out[3], MISO uio[3]; I2C SDA uio[0], SCL uio[1]; blink
 uio[4]), `jtag_idcode.c` (TCK uo_out[4], TDI uo_out[5], TMS uo_out[6], TDO uio[3]),
 `swd_mem.c` (SWCLK uo_out[4], SWDIO uio[2] with a pull-up), `sniff.c` (UART TX uo_out[0],
-captured by port 1 from the same pin). Settings such as baud period or SPI mode are
+captured by port 1 from the same pin), `ws2812_chain.c` (DIN uo_out[4], up to 16 LEDs),
+`onewire_ds18b20.c` (DQ uio[5], open-drain, external pull-up).
+Settings such as baud period or SPI mode are
 variables in data memory that the host may change after loading and before starting.
+More examples: `ps2_keyboard.c` (PS/2 host: CLK uio[0], DATA uio[1], open-drain, pull-ups
+to the keyboard's 5 V through a level shifter), `nec_remote.c` (NEC infrared: IR LED driver
+on uo_out[2], 38 kHz; IR receiver module output on uio[4]), `dmx_frames.c` (DMX512 TX on
+uo_out[1] into an RS-485 driver).
 
 ## External hardware
 
@@ -191,5 +220,6 @@ variables in data memory that the host may change after loading and before start
   clk/4).
 - For the demos: a USB-UART adapter (3.3 V), a SPI NOR flash (25-series), an I2C EEPROM
   (24C02-style at address 0x50) with pull-up resistors on SDA and SCL, a JTAG device or an
-  Arm Cortex-M target with SWD (pull-up on SWDIO), an LED, or a logic analyzer on the pins
-  listed above.
+  Arm Cortex-M target with SWD (pull-up on SWDIO), WS2812 LEDs, a DS18B20, a PS/2 keyboard
+  with a level shifter, an IR LED driver and a 38 kHz IR receiver module, an RS-485 driver
+  for DMX512, an LED, or a logic analyzer on the pins listed above.
