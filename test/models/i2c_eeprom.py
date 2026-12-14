@@ -10,6 +10,12 @@ nets that everyone reads (the bench's ``sda``/``scl`` wires, the chip's input pi
     bus.start()
     eeprom = I2cEeprom(dut.scl, dut.sda, dut.dev_sda_low).start()
 
+Slow rises (``rise_ns`` > 0): a real open-drain line falls fast (a transistor pulls it) but
+rises through the pull-up R charging the bus C, reaching 70% of VDD (logic 1) only 1.2*RC
+after the release. The bus models that as a delay: when everyone lets go, the line nets go to
+1 only ``rise_ns`` later (and stay 0 if someone pulls again before that); falls are
+immediate. Everyone (chip inputs, models, recorders) then sees the late rise.
+
 A pad-style driver with oe=1 and out=1 drives a hard 1, which breaks open-drain rules: the bus
 records it in ``violations`` (and still resolves the line as the wired-AND). An x/z enable
 counts as released and is counted in ``unknown``.
@@ -44,8 +50,11 @@ def _pins(spec):
 
 
 class I2cBus:
-    def __init__(self, sda, scl):
+    def __init__(self, sda, scl, rise_ns=0):
         self.lines = {"sda": _pins(sda), "scl": _pins(scl)}
+        self.rise_ns = rise_ns
+        self._want = {}           # wired-AND level now (before the rise delay)
+        self._rising = {}         # line -> pending delayed-rise task
         self.drivers = {"sda": [], "scl": []}
         self.violations = []      # (sim time, text)
         self.unknown = 0
@@ -89,13 +98,30 @@ class I2cBus:
                                                 f"{name} drives {line} to {a.raw()} (not open-drain)"))
         return 0 if low else 1
 
+    def _set(self, line, v):
+        if self._last.get(line) != v:
+            self._last[line] = v
+            for p in self.lines[line]:
+                p.write(v)
+
+    async def _rise(self, line):
+        await Timer(self.rise_ns, unit="ns")
+        self._rising.pop(line, None)
+        self._set(line, 1)
+
     def _update(self):
         for line in ("sda", "scl"):
             v = self.level(line)
-            if self._last.get(line) != v:
-                self._last[line] = v
-                for p in self.lines[line]:
-                    p.write(v)
+            if self._want.get(line) == v:
+                continue
+            self._want[line] = v
+            task = self._rising.pop(line, None)
+            if task is not None:
+                task.cancel()
+            if v == 1 and self.rise_ns and self._last.get(line) == 0:
+                self._rising[line] = cocotb.start_soon(self._rise(line))
+            else:
+                self._set(line, v)
 
     def start(self):
         if self._task is None:
@@ -106,6 +132,9 @@ class I2cBus:
         if self._task is not None:
             self._task.cancel()
             self._task = None
+        for task in self._rising.values():
+            task.cancel()
+        self._rising.clear()
 
     async def _run(self):
         watch = [p for line in ("sda", "scl") for d in self.drivers[line]
