@@ -3,6 +3,16 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Session 12 (2026-12-14 morning) — READ THIS FIRST
+
+- ROUTING FIX MERGED AND PUSHED (owner pre-approved push): ee69fc8 pushed to origin/main.
+  Fix = config only: RT_MIN_LAYER Metal1 (clocks Metal2+) + Metal4 ROUTING_OBSTRUCTIONS over both
+  SRAMs. Latch register file option merged but OFF (reserve). Verilator regression on ee69fc8:
+  all suites pass. CI gds run for ee69fc8 being watched read-only; if it fails, ask the owner
+  to download its log archive.
+- PC rebooted again overnight: gate-level runs got only proto_uart_tx (PASS); Z's jobC/jobF and
+  F's Vivado runs died. Relaunch them.
+
 ## Session 11 end (2026-12-14) — READ THIS FIRST
 
 - Agents stopped; detached runs left going (they save results by themselves). NEXT SESSION FIRST,
