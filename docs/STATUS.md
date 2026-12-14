@@ -3,6 +3,25 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Session 12b (2026-12-14, 11:10) — READ THIS FIRST
+
+- Agents (F, T2, Z) hit the usage limit (resets 15:30); resume them then. CI gds for ee69fc8
+  still running: runs/ci_gds5.done (detached watcher).
+- Merged: coverage + mutation (0804c98; kill rates after new tests alu 95.0, core 92.0, decode
+  95.5, pinmux 93.5, port 83.4%; expression coverage 99.4%), write-up refresh (8bef0c0),
+  lint waiver (fec211a), scripts/detach.sh + ci-watch.sh + safe-to-restart.sh (owner rules).
+- Gate-level on main's netlist: 9/10 suites PASS (system, uart_hello, spi, all_four, i2c sim/
+  400k/100k, uart_rx, tt_top; uart_tx earlier); proto_uart_echo still running
+  (.claude/worktrees/agent-accbaa78ad17f9f2b/synth/out/gl_new2.log).
+- Z external clock wiring: +19% wirelength, Metal3 57% -> 72% (overflow 0). Diagnostics: control
+  (main + 8 unused flops) 3.09M = main, so NOT placement noise; fixed clock pin instead of the
+  20:1 select still 3.66M, so NOT the clock-pin select. Cause is elsewhere in the ext-clock logic
+  (shifter/counter/FIFO path muxing). Variants e2 (clock pin limited to pins 7-19, feature-
+  reducing, owner decides) and e3 (clock = another port's in-pin select) running detached in Z's
+  worktree runs/route_e2.done, route_e3.done. Next for Z: localise which part adds the wiring.
+- F: Vivado check-mode builds at 60/50 MHz exited 1 (pins-not-verified gate), exploratory exp_60/
+  exp_50 exited 0; F to analyse in fpga/build/ of its worktree and finish the pin check.
+
 ## Session 12 (2026-12-14 morning) — READ THIS FIRST
 
 - Write-up + datasheet updated (WRITEUP.md, info.md): 10 protocols with code sizes (.text at

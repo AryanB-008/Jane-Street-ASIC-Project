@@ -82,6 +82,7 @@ fpga/synth_estimate.sh         # Yosys resource estimate for the Boolean Board
 scripts/gl-test.sh <netlist.v>  # full-chip cocotb suites on a gate-level netlist (test/README.md)
 scripts/eqy.sh <netlist.v>      # formal equivalence RTL vs synthesized netlist (EQY)
 scripts/detach.sh <name> <cmd>  # long run that survives limits/exits; results in runs/ (INDEX.txt)
+scripts/safe-to-restart.sh     # is it safe to restart the PC now? lists project jobs still running
 scripts/arch-test.sh           # riscv-arch-test RV32E on ISS + RTL (setup: verif/arch-test/README.md)
 scripts/coverage.sh            # Verilator line/toggle/expression coverage of the regression (report: test/sim_build/coverage/)
 scripts/mutation.sh [module]   # mcy mutation testing: kill rate + surviving mutants (results: mutation/RESULTS.txt)
