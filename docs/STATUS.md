@@ -32,6 +32,14 @@ step, so a fresh session (possibly on another account) can continue.
   that step (luck-dependent). Owner wants the uncertainty REMOVED: agent P2 (worktree
   agent-a2e21667a12ee504e) finds a robust same-feature fix (padding/density/legalizer/latch RF).
   Z's branch full build: Z worktree runs/harden_ext.done.
+- P2 (WIP a54c9b3, worktree agent-a2e21667a12ee504e): failure reproduces exactly (step 38 only:
+  scripts/pe/dpl/run.sh). Cause: hold repair adds 3,574 dlygate4sd3_1 (58k um^2) into areas that
+  global placement already packed to 85.6% (auto density 60->68% + routability mode); 609 bins
+  >100% (worst 159%) above IMEM and right of DMEM. Legalizer is borderline on EVERY netlist (CI #4
+  passed only via fallback; ext branch after 110 rounds) -> CI #5 passing would be luck too.
+  Next (P2's list): placement-only tests on pre_dpl.odb (scratchpad; recreate with run.sh),
+  then flow runs with GPL_CELL_PADDING=2 (lead), routability off, MT_RF_LATCH; robustness on 3
+  perturbed netlists; one full hardening; commit config. Owner's 0.15/0.05 unchanged.
 - Merged this session: T2 port gap tests (06fb347; mt_port kill 83.4 -> 92.5%, 98.9% excl.
   equivalent), F FPGA build (6ff4dda; 60/50 MHz timing met with build.tcl directives), L harden
   script fixes, bit-order rule (b78705f, owner: CFG[15] must not change mid-transfer).
