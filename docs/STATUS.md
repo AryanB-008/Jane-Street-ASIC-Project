@@ -5,6 +5,10 @@ step, so a fresh session (possibly on another account) can continue.
 
 ## Session 12 (2026-12-14 morning) — READ THIS FIRST
 
+- Write-up + datasheet updated (WRITEUP.md, info.md): 10 protocols with code sizes (.text at
+  9eb4f7b), port upgrades, Icarus+Verilator, EQY + gate level, routing story (Metal4 root cause,
+  config-only fix, latch reserve), AI section; Z and mutation round 2 marked preliminary. TODO
+  list in the write-up appendix (CI result for ee69fc8 first).
 - ROUTING FIX MERGED AND PUSHED (owner pre-approved push): ee69fc8 pushed to origin/main.
   Fix = config only: RT_MIN_LAYER Metal1 (clocks Metal2+) + Metal4 ROUTING_OBSTRUCTIONS over both
   SRAMs. Latch register file option merged but OFF (reserve). Verilator regression on ee69fc8:

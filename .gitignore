@@ -33,6 +33,9 @@ formal/*_cover/
 formal/core_rvfi/checks/
 /tt
 /.claude/
+# mutation testing work folders (scripts/mutation.sh)
+mutation/work/
+mutation/work2/
 # FPGA: simulation builds, Yosys estimate and Vivado outputs
 fpga/sim/sim_build/
 fpga/sim/results.xml
@@ -47,3 +50,4 @@ formal/port_mutants/
 tools/riscv-arch-test/
 verif/arch-test/build/
 ci-logs/
+runs/

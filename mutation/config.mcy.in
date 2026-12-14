@@ -1,0 +1,56 @@
+# mcy project template (Plan 2, Task 10). scripts/mutation.sh fills in the @...@ fields and
+# runs it in mutation/work/<module>/. Mutations are made by Yosys `mutate` in @MODULE@ only;
+# the other modules are read normally (they are needed for the equivalence check).
+#   sim: the cocotb lockstep suite "@SUITE@" with the mutated module substituted (Icarus).
+#        Any failing test (or a hang, or a crash) kills the mutant.
+#   sys: only for survivors of "sim": the full-chip suites (test_system: SPI load/debug port;
+#        test_i2c fast; test_protocols: UART/SPI C drivers vs device models and sigrok).
+#        A failure here tags the mutant KILLED_SYS (killed, but only by the slow suites).
+#   eq:  only for survivors of both: Yosys equiv_make/equiv_simple/equiv_induct (seq @SEQ@) of
+#        original vs mutant. PASS = proved equivalent (the mutation cannot change behaviour);
+#        FAIL = not proved (likely a real test gap; judged by hand in survivors.txt).
+[options]
+size @SIZE@
+seed @SEED@
+select @MODULE@
+tags KILLED KILLED_SYS SURVIVED_EQUIV SURVIVED_GAP SURVIVED_UNKNOWN
+
+[script]
+read_verilog -DSIM @SOURCES@
+prep -top @MODULE@
+
+[logic]
+if result("sim") != "PASS":
+    tag("KILLED")
+elif result("sys") != "PASS":
+    tag("KILLED_SYS")
+else:
+    eq = result("eq")
+    if eq == "PASS":
+        tag("SURVIVED_EQUIV")
+    elif eq == "FAIL":
+        tag("SURVIVED_GAP")
+    else:
+        tag("SURVIVED_UNKNOWN")
+
+[report]
+# mutation 1 is mcy's "-mode none" reference (unmutated, so tagged SURVIVED_EQUIV): not counted
+n = tags() - 1
+k1 = tags("KILLED")
+k = k1 + tags("KILLED_SYS")
+e = tags("SURVIVED_EQUIV") - 1
+print("mutants %d  killed %d (lockstep %d, full-chip only %d)  survived %d (equivalent %d, gap %d, unknown %d)" % (n, k, k1, k - k1, n - k, e, tags("SURVIVED_GAP"), tags("SURVIVED_UNKNOWN")))
+if n:
+    print("kill rate %.1f%% (lockstep alone %.1f%%)   excluding equivalent mutants %.1f%%" % (100.0 * k / n, 100.0 * k1 / n, 100.0 * k / max(1, n - e)))
+
+[test sim]
+expect PASS FAIL
+run bash @MUTDIR@/test_sim.sh @MODULE@ @SUITE@
+
+[test sys]
+expect PASS FAIL
+run bash @MUTDIR@/test_sim.sh @MODULE@ @SYSSUITE@
+
+[test eq]
+expect PASS FAIL UNKNOWN
+run bash @MUTDIR@/test_eq.sh @MODULE@ @SEQ@
