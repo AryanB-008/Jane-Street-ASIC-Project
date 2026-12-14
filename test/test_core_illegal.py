@@ -1,0 +1,127 @@
+"""Illegal and near-illegal instruction encodings, RTL in lockstep with the ISS (mutation
+testing, Plan 2 Task 10, found that most decoder "illegal" conditions were never exercised).
+
+1. test_illegal_encodings: a directed list built per instruction class: RV32E register numbers
+   x16..x31 in every register field of every format, funct3 values a class does not define,
+   funct7 values OP / shift immediates do not define, every opcode the core does not
+   implement (32-bit and compressed), unknown CSRs and CSR writes. Every one must trap with
+   ERR_ILLEGAL in the RTL and the ISS, on the same cycle (lockstep), with nothing written.
+2. test_random_encodings: random 32-bit words whose opcode is one the core implements, so
+   most fields are random; legal ones execute, illegal ones trap. Only lockstep is checked.
+Four encodings run at once, one per thread; each is followed by EBREAK.
+"""
+import os
+import random
+import sys
+
+import cocotb
+
+HERE = os.path.dirname(__file__)
+sys.path.insert(0, os.path.join(HERE, "..", "model"))
+sys.path.insert(0, HERE)
+
+from lockstep import run_lockstep  # noqa: E402
+from metronome.enc import EBREAK  # noqa: E402
+from metronome.iss import ERR_ILLEGAL  # noqa: E402
+
+LUI, AUIPC, JAL, JALR, BRANCH, LOAD, STORE, OPIMM, OP, SYSTEM, FENCE = (
+    0x37, 0x17, 0x6F, 0x67, 0x63, 0x03, 0x23, 0x13, 0x33, 0x73, 0x0F)
+IMPLEMENTED = {LUI, AUIPC, JAL, JALR, BRANCH, LOAD, STORE, OPIMM, OP, SYSTEM, FENCE}
+
+
+def r(f7, rs2, rs1, f3, rd, op):
+    return (f7 << 25) | (rs2 << 20) | (rs1 << 15) | (f3 << 12) | (rd << 7) | op
+
+
+def i(imm, rs1, f3, rd, op):
+    return ((imm & 0xFFF) << 20) | (rs1 << 15) | (f3 << 12) | (rd << 7) | op
+
+
+def illegal_encodings():
+    out = []
+    hi = (16, 21, 31)                               # register numbers RV32E does not have
+    for rd in hi:
+        out += [(1 << 12) | (rd << 7) | LUI, (1 << 12) | (rd << 7) | AUIPC,
+                (8 << 21) | (rd << 7) | JAL, i(0, 0, 0, rd, JALR)]
+        out += [i(0, 0, f3, rd, LOAD) for f3 in (0, 1, 2, 4, 5)]
+        out += [i(1, 0, f3, rd, OPIMM) for f3 in (0, 2, 3, 4, 6, 7)]
+        out += [r(0, 1, 0, 1, rd, OPIMM), r(0, 1, 0, 5, rd, OPIMM), r(0x20, 1, 0, 5, rd, OPIMM)]
+        out += [r(0, 0, 0, f3, rd, OP) for f3 in range(8)] + [r(0x20, 0, 0, 0, rd, OP),
+                                                               r(0x20, 0, 0, 5, rd, OP)]
+        out += [i(0xC00, 0, 2, rd, SYSTEM)]         # csrr rd>=16, cycle
+    for rs1 in hi:
+        out += [i(0, rs1, 0, 1, JALR)]
+        out += [r(0, 0, rs1, f3, 0, BRANCH) | (4 << 8) for f3 in (0, 1, 4, 5, 6, 7)]
+        out += [i(0, rs1, f3, 1, LOAD) for f3 in (0, 1, 2, 4, 5)]
+        out += [r(0, 0, rs1, f3, 0, STORE) for f3 in (0, 1, 2)]
+        out += [i(1, rs1, f3, 1, OPIMM) for f3 in (0, 2, 3, 4, 6, 7)]
+        out += [r(0, 1, rs1, 1, 1, OPIMM), r(0, 1, rs1, 5, 1, OPIMM), r(0x20, 1, rs1, 5, 1, OPIMM)]
+        out += [r(0, 0, rs1, f3, 1, OP) for f3 in range(8)]
+        out += [i(0xC00, rs1, 2, 1, SYSTEM)]
+    for rs2 in hi:
+        out += [r(0, rs2, 0, f3, 0, BRANCH) | (4 << 8) for f3 in (0, 1, 4, 5, 6, 7)]
+        out += [r(0, rs2, 0, f3, 0, STORE) for f3 in (0, 1, 2)]
+        out += [r(0, rs2, 0, f3, 1, OP) for f3 in range(8)]
+        out += [r(0x20, rs2, 0, 0, 1, OP), r(0x20, rs2, 0, 5, 1, OP)]
+    # funct3 a class does not define
+    out += [i(0, 0, f3, 1, JALR) for f3 in range(1, 8)]
+    out += [r(0, 0, 0, f3, 0, BRANCH) | (4 << 8) for f3 in (2, 3)]
+    out += [i(0, 0, f3, 1, LOAD) for f3 in (3, 6, 7)]
+    out += [r(0, 0, 0, f3, 0, STORE) for f3 in range(3, 8)]
+    out += [i(0, 0, f3, 0, FENCE) for f3 in range(1, 8)]
+    out += [i(0xC00, 0, f3, 1, SYSTEM) for f3 in (1, 3, 4, 5, 6, 7)]
+    # funct7 OP and shift immediates do not define
+    for f7 in (0x01, 0x02, 0x10, 0x21, 0x40, 0x7F):
+        out += [r(f7, 2, 1, f3, 3, OP) for f3 in range(8)]
+        out += [r(f7, 3, 1, 1, 3, OPIMM), r(f7, 3, 1, 5, 3, OPIMM)]
+    out += [r(0x20, 2, 1, f3, 3, OP) for f3 in (1, 2, 3, 4, 6, 7)]
+    out += [r(0x20, 3, 1, 1, 3, OPIMM)]
+    # SYSTEM: unknown CSRs, CSR writes, other funct12
+    out += [i(csr, 0, 2, 1, SYSTEM) for csr in (0x000, 0x300, 0x301, 0xC02, 0xC80, 0xF11, 0xF15)]
+    out += [i(0xC00, 1, 2, 1, SYSTEM), i(0xF14, 2, 2, 1, SYSTEM)]   # csrrs with rs1 != x0
+    out += [i(f12, 0, 0, 0, SYSTEM) for f12 in (0x002, 0x102, 0x105, 0x302)]
+    out += [i(0x001, 0, 0, 1, SYSTEM), i(0x001, 1, 0, 0, SYSTEM)]  # ebreak with rd/rs1 != 0
+    # opcodes the core does not implement; compressed (low bits != 11)
+    out += [op for op in range(0x03, 0x80, 4) if op not in IMPLEMENTED]
+    out += [0x0000_0001, 0x0000_0002, 0x0000_4501, 0xFFFF_FFFF, 0x0000_0000]
+    return list(dict.fromkeys(out))                 # unique, order kept
+
+
+async def run_group(dut, words_list):
+    """One encoding per thread, each followed by EBREAK."""
+    words, starts = [], []
+    for w in words_list:
+        starts.append(4 * len(words))
+        words += [w, EBREAK]
+    mask = (1 << len(words_list)) - 1
+    starts += [0] * (4 - len(starts))
+    trace, m = await run_lockstep(dut, words, start_mask=mask, start_pc=starts,
+                                  max_cycles=4000)
+    return trace, m
+
+
+@cocotb.test()
+async def test_illegal_encodings(dut):
+    enc = illegal_encodings()
+    assert len(enc) > 300
+    bad = []
+    for k in range(0, len(enc), 4):
+        group = enc[k:k + 4]
+        trace, m = await run_group(dut, group)
+        for h, w in enumerate(group):
+            if m.status[h] != ERR_ILLEGAL:
+                bad.append((hex(w), m.status[h]))
+        assert not any(t.rd and not t.trap for t in trace if t.insn in group), group
+    assert not bad, f"encodings that did not trap as illegal: {bad}"
+
+
+@cocotb.test()
+async def test_random_encodings(dut):
+    rng = random.Random(int(os.environ.get("ILLEGAL_SEED", "1")))
+    ops = sorted(IMPLEMENTED)
+    words = []
+    for _ in range(int(os.environ.get("ILLEGAL_COUNT", "400"))):
+        w = rng.getrandbits(32)
+        words.append((w & ~0x7F) | rng.choice(ops))
+    for k in range(0, len(words), 4):
+        await run_group(dut, words[k:k + 4])
