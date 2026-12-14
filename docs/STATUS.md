@@ -3,6 +3,24 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Local full hardening (2026-12-14) — blocked on one tool download (owner decides)
+
+- Root cause of the local step-12 failure ("Failed STA ... invalid command name sta::scenes"):
+  NOT a config/path problem. tools/eda's OpenROAD is a 2022 build (f12e2f4, OpenSTA 2.3.1);
+  LibreLane 3.1.0rc1 pins lln-openroad 26.4.* (CI uses it inside ghcr.io/librelane/librelane:
+  3.1.0rc1). Shimming is not viable: after patching scenes, report_checks -group_path_count
+  failed, then Floorplan failed (no insert_tiecells); cut_rows, write_timing_model,
+  report_parasitic_annotation and utl metrics are missing too. No newer OpenROAD exists anywhere
+  on disk (checked caches); the rest of the stack is fine (pyosys 0.71, KLayout 0.30.14, Magic,
+  Netgen, Verilator, PDK). scripts/place-estimate.sh / route-estimate.sh use this same 2022
+  build with their own Tcl (hence "~2x more pessimistic than CI" in detailed routing).
+- scripts/harden-local.sh now works from a worktree (uses the main checkout's tools/ and env)
+  and fails fast with exit 3 and the fix if openroad/sta are too old.
+- **Fix needs network, so owner approval:** `tools/tt-venv/bin/pip install 'lln-openroad==26.4.*'`
+  (tt-venv/bin is first on PATH in harden-local.sh; unverified offline whether it ships a cp314
+  wheel and a standalone `sta`, the preflight checks both). Then
+  `scripts/detach.sh harden scripts/harden-local.sh` (~8 threads, watch RAM).
+
 ## Session 12b (2026-12-14, 11:10) — READ THIS FIRST
 
 - Agents (F, T2, Z) hit the usage limit (resets 15:30); resume them then. CI gds for ee69fc8
