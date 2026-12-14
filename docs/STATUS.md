@@ -43,7 +43,18 @@ step, so a fresh session (possibly on another account) can continue.
   (worktree agent-af28580cdbb7c3031) fixing presets + RC-aware test. Analog check: openvaf-r
   installed (tools/bin, from fides.fe.uni-lj.si, sha256 bd4854a6...), PDK models compiled;
   agent N2 (worktree agent-a68b2f7e28a2edafe) running ngspice I2C rise/fall/VOL.
-- Agent E2 (worktree agent-a09831d3bf8248f87): closing the 51 unproven EQY partitions.
+- Agent E2 (worktree agent-a09831d3bf8248f87): closing the unproven EQY partitions (49 on the
+  current netlist: 44 synthesized register copies, 2 output-port naming, 2+ SRAM enables); WIP
+  6b5107d, its eqy.sh is mid-change (main's is the working one).
+- ANALOG I2C (N2, ngspice + PDK models; results in its worktree verif/analog/results/summary.md,
+  rerun: scripts/detach.sh analog_i2c python3 verif/analog/run.py):
+  - VOL at 3 mA: 4 mA pad 0.94 V (FAILS 0.4 V), 16 mA pad 0.17 V, 30 mA pad 0.087 V. Which pad
+    TT-IHP uses for uio decides the recommended pull-up; with 2.2k the 4 mA pad gives ~0.31 V.
+  - 400 kHz preset ALSO fails tHIGH (high phase only 50 cycles = 0.83 us -> needs RC <~ 190 ns),
+    besides tVD;DAT. Agent I (fixing presets) must cover both.
+- FPGA (F, WIP 68bddc6, not yet rebuilt): pin maps split (pins_ac.xdc default verified; pins_ab_*
+  candidates); first Pmod carries uo_out[0..3]+uio[0..3] (covers most demos). Pending: pin-finder
+  bitstream, rebuilds, README. 50 MHz bitstream from the older map exists (rebuild needed).
 - Owner rules added: failed downloads -> report URL + folder to the owner.
 
 ## Session 12b (2026-12-14, 11:10) — READ THIS FIRST
