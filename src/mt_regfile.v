@@ -29,7 +29,9 @@
 `endif
 module mt_regfile #(
     parameter USE_SRAM = 0,
+    /* verilator lint_off UNUSEDPARAM */ // used only under SYNTHESIS (latch cells)
     parameter USE_LATCH = `MT_RF_LATCH_DEFAULT
+    /* verilator lint_on UNUSEDPARAM */
 ) (
     input  wire        clk,
     input  wire [1:0]  r_hart,
