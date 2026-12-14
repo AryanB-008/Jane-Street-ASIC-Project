@@ -59,6 +59,10 @@ test_core_pinmux in stage 1; test_debug_threads in stage 2) and round 2 re-teste
 those survivors (same mutants, same seed; UPGRADE_FROM: the new suites contain the old ones,
 so round-1 kills stand). Stage 2 of round 2 (and of round 1 for mt_port) ran on Verilator:
 a spot check gave the same PASS/FAIL as Icarus on the unmutated design and 5 mt_core mutants.
+Round 3 (mt_port only, 2026-12-14): test_core_ports_gaps (stage 1, suite lockstep3 =
+lockstep2 + test_core_ports_gaps, KILL_SET=3) re-tested the round-2 mt_port survivors and the
+mutants only the full-chip suites had killed (UPGRADE_FROM; stage 2 on Verilator,
+MUT_SIM_SYS=verilator; 33 min, 3 jobs). The mt_port row of "after" below is round 3.
 
 == before (round 1: original kill suites)
   module     mutants killed (lockstep +chip) equiv  gap unkn untested kill rate lockstep only excl. equiv
@@ -68,13 +72,14 @@ a spot check gave the same PASS/FAIL as Icarus on the unmutated design and 5 mt_
   mt_pinmux      199    177       177      0     9   13    0        0     88.9%         88.9%       93.2%
   mt_port        199    166       162      4    13   20    0        0     83.4%         81.4%       89.2%
 
-== after (round 2: + test_core_illegal, test_core_threads, test_core_pinmux, test_debug_threads)
+== after (round 2: + test_core_illegal, test_core_threads, test_core_pinmux, test_debug_threads;
+   mt_port: round 3, + test_core_ports_gaps)
   module     mutants killed (lockstep +chip) equiv  gap unkn untested kill rate lockstep only excl. equiv
   mt_alu         199    189       186      3     9    1    0        0     95.0%         93.5%       99.5%
   mt_core        199    183       147     36    12    4    0        0     92.0%         73.9%       97.9%
   mt_decode      199    190       190      0     5    4    0        0     95.5%         95.5%       97.9%
   mt_pinmux      199    186       186      0     9    4    0        0     93.5%         93.5%       97.9%
-  mt_port        199    166       162      4    13   20    0        0     83.4%         81.4%       89.2%
+  mt_port        199    184       184      0    13    2    0        0     92.5%         92.5%       98.9%
 
 "kill rate" = killed / all mutants; "excl. equiv" = killed / (all - proved equivalent).
 
@@ -95,15 +100,21 @@ inputs that expose a combinational survivor: mutation/cex.sh <module> <id>):
       address) -> minor gap. #108: reset value of dbg_rf_done, visible only if a debug
       register access is pending across reset -> equivalent in practice. #159 #195: a debug
       halt / single-step in one specific cycle relation to the thread's slot -> small gap.
-  mt_port (20 not proved, unchanged by the new tests, which do not target the port):
-      - values no test uses: start/OUT_AT/event times above bit ~18 (#6 #64 #86 #109),
-        PERIOD and WAIT counters above bit ~6..11 (#53 #131 #152 #160 #162 #189), shifter
-        masks for particular widths (#27 #125 #199), WIDTH/PERIOD write clamps (#65 #174), the
-        SPI clock-phase compare for particular PERIOD values (#155);
-        -> gap: a directed test with long times (NOW near 2^31 and the wrap) and PERIOD /
-        WAIT timeouts >= 1024 would kill most of these;
-      - #8: a CFG write in the same cycle as a transfer start (the shifter sees the new
-        CFG one cycle early or late) -> real timing-corner gap;
-      - #46 #68: WAIT timeout firing / LATE flag on exact cycle relations -> small gap;
-      - #56: EVENT_TIME bit 1 under a condition (a WAIT hit on a specific NOW) -> small gap.
+  mt_port: round 2 left 20 not proved (times above bit ~18, PERIOD/WAIT counters above bit
+      ~6..11, WIDTH/PERIOD clamps, the SPI clock-phase compare at PERIOD >= 8192, a CFG write in
+      a transfer's start cycle (#8), WAIT timeout / LATE on exact cycle relations, EVENT_TIME
+      bits). test/test_core_ports_gaps.py (NOW started near 2^31, the wrap, 0x5555../0xAAAA..;
+      PERIOD up to 0xFFFF, WAIT timeouts up to 65535 periods; every WIDTH 1..32 both bit orders;
+      CFG enable/disable/polarity/bit-order writes swept across the start cycle; SNIFF set in an
+      edge cycle; LATE for start delays 0..83; clamps and readback) kills 18 of them, and the
+      4 mutants only the full-chip suites killed before are now killed by lockstep too.
+      Left: #27 #125, both in keep_lo (the LSB-first receive mask) for widths <= 12: they only
+      let a bit above the word through when sh_rx has a bit set above width-1, which needs a
+      WIDTH write during a transfer (forbidden by the software contract; sh_rx is cleared at
+      every start) -> equivalent under the contract (Yosys equiv does not know the contract).
       13 proved equivalent.
+      Found on the way (not a mutant): changing LSB_FIRST with a CFG write in the middle of a
+      transfer makes RTL and ISS differ (RTL shifts the word, the ISS indexes it with the current
+      bit order); the docs only forbid PERIOD/WIDTH changes during a transfer. Reproducer:
+      PORT_GAPS_KNOWN_DIFF=1 make -C test TB=tb_core TESTS=test_core_ports_gaps
+      (test lsb_change_mid_transfer). Owner to decide: document as undefined, or change one side.

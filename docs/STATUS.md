@@ -356,6 +356,16 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
 
 ## Log
 
+### 2026-12-14 — mt_port mutation gaps closed (agent, branch worktree-agent-a71459270c0a5a207)
+- test/test_core_ports_gaps.py (tb_core lockstep, every pad every cycle; run-tests.sh suite
+  `ports_gaps`, ~50 s Icarus / ~12 s Verilator): NOW near 2^31 / the wrap / bit patterns, PERIOD
+  up to 0xFFFF, WAIT timeouts up to 65535 periods, every WIDTH both bit orders, CFG writes in
+  the start cycle, SNIFF in an edge cycle, LATE sweep, clamps/readback.
+- Mutation round 3 for mt_port (KILL_SET=3, UPGRADE_FROM round 2): kill rate 83.4% -> 92.5%,
+  excl. equivalent 89.2% -> 98.9%; 2 left (#27 #125, equivalent under the WIDTH contract).
+- OPEN for the owner: changing LSB_FIRST mid-transfer makes RTL and ISS differ (reproducer
+  in the test file, PORT_GAPS_KNOWN_DIFF=1). Document as undefined or change RTL/ISS.
+
 ### 2026-12-13 — gate-level simulation and RTL-vs-netlist equivalence (Plan 3, Task 5 prep)
 - `scripts/gl-test.sh [netlist.v] [suite ...]`: the full-chip cocotb suites (tt_top, system,
   proto_*, i2c_*, all_four) on a gate-level netlist, with the PDK's IHP cell and SRAM Verilog
