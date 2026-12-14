@@ -10,7 +10,7 @@
 //   uart_rxd/txd  USB-UART -> UART->SPI bridge -> chip SPI port (ui_in[2:0], uo_out[7])
 //   pmod_ja_o[6:0]  Pmod JA pins 1-4, 7-9 = uo_out[0..6]      (GPIO 0..6)
 //   pmod_ja7_i      Pmod JA pin 10       = ui_in[3]           (GPIO 15, input)
-//   pmod_jb[7:0]    Pmod JB pins 1-4, 7-10 = uio[0..7]         (GPIO 7..14, bidirectional)
+//   pmod_jc[7:0]    Pmod JC pins 1-4, 7-10 = uio[0..7]         (GPIO 7..14, bidirectional)
 //   sw[3:0]         slide switches SW0..SW3 = ui_in[4..7]      (GPIO 16..19, inputs)
 //   led[15:0]       status, see below
 //
@@ -34,7 +34,7 @@ module mt_fpga_top #(
     output wire        uart_txd,            // out of the FPGA (to the USB-UART's RXD)
     output wire [6:0]  pmod_ja_o,
     input  wire        pmod_ja7_i,
-    inout  wire [7:0]  pmod_jb
+    inout  wire [7:0]  pmod_jc
 );
     // ------------------------------------------------------------------ clock and reset
     wire clk, locked;
@@ -74,7 +74,7 @@ module mt_fpga_top #(
     genvar g;
     generate
         for (g = 0; g < 8; g = g + 1) begin : g_uio
-            IOBUF u_iob (.I(uio_out[g]), .T(~uio_oe[g]), .O(uio_in[g]), .IO(pmod_jb[g]));
+            IOBUF u_iob (.I(uio_out[g]), .T(~uio_oe[g]), .O(uio_in[g]), .IO(pmod_jc[g]));
         end
     endgenerate
 

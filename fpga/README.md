@@ -15,53 +15,42 @@ Only three things differ from the chip:
 
 plus tristate buffers for the `uio` pins, a reset button and status LEDs (`fpga/mt_fpga_top.v`).
 
-## 0. Pins: what is verified, what is still missing (read before building)
+## 0. Pins (verified)
 
-**Source used (2026-12-14):** Real Digital's official "Boolean constraints file", linked from
-the Resources tab of <https://www.realdigital.org/hardware/boolean>:
-<https://www.realdigital.org/downloads/8d5c167add28c014173edcf51db78bb9.txt>
-(116 lines, CRLF, SHA-256
-`4ad1c2f9a5f08219b03914ae65b44e4f0382c0aa8c0f35bd4a0513b8e1c2a6d3`). Local copy:
-`tools/boolean-board/Boolean.xdc` (git-ignored; re-download and compare the checksum).
+Board: the Boolean **Upgrade** version (the Pmod+ connectors J1/J2 are only fitted on it).
+Every pin in `fpga/boolean.xdc` was checked on 2026-12-14 against Real Digital's own documents,
+downloaded read-only to `tools/boolean-board/` (git-ignored; re-download and compare the
+SHA-256 to re-check):
 
-| Signal | Our pin | Official file | Result |
-|---|---|---|---|
-| `clk100` (100 MHz) | F14 | F14 `clk` | OK |
-| `btn_rst` (BTN0) | J2 | J2 `btn[0]` | OK (polarity not in the file: pressed = 1 assumed) |
-| `sw[0..3]` | V2 U2 U1 T2 | same, `sw[0..3]` | OK |
-| `led[0..15]` | G1 G2 F1 F2 E1 E2 E3 E5 E6 C3 B2 A2 B3 A3 B4 A4 | same, `led[0..15]` | OK |
-| `uart_rxd` / `uart_txd` | V12 / U11 | V12 `UART_rxd` / U11 `UART_txd` | OK, assuming the file names them from the FPGA side, as ours (check in the manual) |
-| I/O standard | LVCMOS33 | LVCMOS33 for all of the above | OK |
-| Pmod JA / JB (16 pins) | — | **not in the file at all** | **MISSING** |
+| Source | URL | SHA-256 |
+|---|---|---|
+| official constraints file (`Boolean.xdc`) | <https://www.realdigital.org/downloads/8d5c167add28c014173edcf51db78bb9.txt> | `4ad1c2f9a5f08219b03914ae65b44e4f0382c0aa8c0f35bd4a0513b8e1c2a6d3` |
+| schematic Rev V2.1 (`Boolean_schematic.pdf`) | <https://www.realdigital.org/downloads/63f9a8205ebd9c2e8c2d265ad25097dc.pdf> | `c4a874a781e60491897f2eaebf6fd5eb0c95cd983eb1cc92fc75d952b2381c4a` |
+| reference manual (`Boolean_reference_manual.html`) | <https://www.realdigital.org/doc/02013cd17602c8af749f00561f88ae21> | `e617027158f126ff6748fef85fe053e0dd1e9004d6ca10e666aacfe154669d08` |
+| manual Figure 7, expansion connectors (`Boolean_manual_fig7_expansion.svg`) | <https://www.realdigital.org/img/f12e7f625e1fb824f33b5953e8603bb6.svg> | `d442b85c76f2201ceb6f6aa5f999567d2f20db42056060c9b20e5722d318826e` |
 
-Our earlier Pmod guesses were wrong: 11 of them are the 7-segment display pins (F4 F3 E4 C4 D2
-C2 B1 A6 B7 A7 C7) and 5 (D4 D3 A1 B6 C6) are not even pins of this package. They are removed
-from `fpga/boolean.xdc` (each line says `PACKAGE_PIN TODO`), so `build.tcl` refuses to write a
-bitstream until they are filled in, and the `## PINS_NOT_VERIFIED` marker stays.
+| Signal | Pin(s) | Checked against |
+|---|---|---|
+| `clk100` (100 MHz) | F14 | constraints file; manual (Clock) |
+| `btn_rst` (BTN0) | J2 | constraints file; schematic sheet 12. Polarity: manual — a pushbutton outputs 1 only while pressed, as the wrapper assumes |
+| `sw[0..3]` | V2 U2 U1 T2 | constraints file |
+| `led[0..15]` | G1 G2 F1 F2 E1 E2 E3 E5 E6 C3 B2 A2 B3 A3 B4 A4 | constraints file |
+| `uart_rxd` (FPGA input) | V12 | constraints file `UART_rxd`; schematic sheet 9: the FT2232H's BDBUS0 (its TXD output) drives net UART_TXD_IN, which goes to V12 |
+| `uart_txd` (FPGA output) | U11 | constraints file `UART_txd`; schematic: net UART_RXD_OUT -> FT2232H BDBUS1 (its RXD input) |
+| `pmod_ja_o[0..6]`, `pmod_ja7_i` (Pmod A) | B13 A13 B14 A14 E12 D12 C13, C14 | schematic sheets 5 + 11 and manual Figure 7 agree pin by pin |
+| `pmod_jc[0..7]` (Pmod C) | T6 T5 R5 T4 R7 R6 P6 P5 | schematic sheets 5 + 12 and manual Figure 7 agree pin by pin |
+| I/O standard | LVCMOS33 | every bank's VCCO is on the 3.3 V rail (schematic sheet 13) |
 
-**Board version:** the Pmods are on the two "Pmod+" connectors, which only the **Upgrade**
-Boolean board has; the base version ships without them (Real Digital's product page). Without
-them, the wrapper would have to use other pins (the servo, audio or BLE-UART pins, for
-example) for the protocol signals.
+**Why Pmod A and Pmod C (not A and B):** for Pmod B the two documents disagree. The schematic
+puts B17/A17 on Pmod pins 3/4 and B16/A16 on pins 7/8; manual Figure 7 has them the other way
+round. Pmods A, C and D agree in both. Pmod A is the lower half of connector J1, Pmod C the
+upper half of J2. (Our very first guesses, written from memory, were wrong: 11 were
+7-segment display pins and 5 were not pins of this package.)
 
-Steps to finish (owner; needs the Boolean reference manual or schematic, from the same
-Resources tab, which were not downloaded yet):
-
-1. Find the FPGA pin of each Pmod+ signal (two 12-pin halves per connector). Pick two Pmod
-   ports and fill in the 16 `PACKAGE_PIN TODO` lines in `fpga/boolean.xdc` (JA pins 1-4, 7-10;
-   JB pins 1-4, 7-10, in that order), turning each into
-   `set_property -dict {PACKAGE_PIN <pin> IOSTANDARD LVCMOS33} [get_ports ...]`. Check that
-   their bank is 3.3 V (LVCMOS33); if it is not, change IOSTANDARD to match.
-2. In the manual, check the UART direction (`uart_rxd` must be the pin the FPGA receives on,
-   the FTDI chip's TXD) and the BTN0 polarity (if BTN0 reads 0 when pressed, change
-   `btn_s <= {btn_s[0], btn_rst}` to `~btn_rst` in `mt_fpga_top.v`).
-3. Delete the line `## PINS_NOT_VERIFIED` in `fpga/boolean.xdc` and update the pin map table
-   below with the real port names.
-
-The build also stops if any port has no pin or two ports share one. Until then,
-`vivado -mode batch -source fpga/build.tcl -tclargs 60 check` runs synthesis, place, route and
-all reports (timing, utilization, DRC) without a bitstream; the unplaced Pmod ports are placed
-by Vivado wherever it likes.
+`build.tcl` stops before the bitstream if any port has no pin, two ports share one, or the line
+`## PINS_NOT_VERIFIED` is put back into `boolean.xdc`.
+`vivado -mode batch -source fpga/build.tcl -tclargs 60 check` runs everything except the
+bitstream.
 
 ## 1. Build the bitstream
 
@@ -155,8 +144,7 @@ tt_top 1/1 PASS; the other suites were still running with no failures so far (re
 
 ## 2. Program the board (owner steps, when it arrives)
 
-1. Do section 0 first (Pmod pins, UART direction, BTN0 polarity) and delete the
-   `## PINS_NOT_VERIFIED` line. Check that the board is the **Upgrade** version (Pmod+
+1. Pins are verified (section 0). Check that the board is the **Upgrade** version (Pmod+
    connectors fitted).
 2. Build: `scripts/detach.sh vivado_60 vivado -mode batch -nojournal -source fpga/build.tcl`
    and wait for `runs/vivado_60.done` (`rc=0`). The log (`runs/vivado_60.log`) must show
@@ -221,12 +209,15 @@ GPIO numbers are the ones used in C (`MT_PIN_UO(n)`, `MT_PIN_UIO(n)`, `MT_PIN_UI
 | JA1, JA2, JA3, JA4 | `uo_out[0..3]` | 0..3 | out |
 | JA7, JA8, JA9 | `uo_out[4..6]` | 4..6 | out |
 | JA10 | `ui_in[3]` | 15 | in |
-| JB1, JB2, JB3, JB4 | `uio[0..3]` | 7..10 | in/out (per pin, `uio_oe`) |
-| JB7, JB8, JB9, JB10 | `uio[4..7]` | 11..14 | in/out (per pin, `uio_oe`) |
+| JC1, JC2, JC3, JC4 | `uio[0..3]` | 7..10 | in/out (per pin, `uio_oe`) |
+| JC7, JC8, JC9, JC10 | `uio[4..7]` | 11..14 | in/out (per pin, `uio_oe`) |
 | SW0..SW3 | `ui_in[4..7]` | 16..19 | in |
 | (internal: UART bridge) | `ui_in[0]` SCK, `ui_in[1]` CS_n, `ui_in[2]` MOSI, `uo_out[7]` MISO | — | SPI load port |
 | BTN0 | `rst_n` (pressed = reset) | — | in |
 
+JA = Pmod A, the lower half of expansion connector J1 (FPGA pins B13 A13 B14 A14 / E12 D12 C13
+C14 for JA1-4 / JA7-10); JC = Pmod C, the upper half of J2 (T6 T5 R5 T4 / R7 R6 P6 P5). The
+reference manual's Figure 7 shows where pin 1 of each Pmod is on the board.
 Pmod pins 5/11 are GND and 6/12 are 3.3 V. The FPGA pins are 3.3 V only: do not connect 5 V
 signals. Open-drain protocols (I2C, 1-Wire) on `uio` pins need external pull-up resistors
 (e.g. 4.7 kOhm to the Pmod's 3.3 V), as on the chip.

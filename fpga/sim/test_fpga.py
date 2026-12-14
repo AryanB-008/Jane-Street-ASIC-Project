@@ -44,8 +44,8 @@ async def setup(dut):
     dut.btn_rst.value = 1
     dut.sw.value = 0
     dut.pmod_ja7_i.value = 0
-    dut.jb_en.value = 0
-    dut.jb_drv.value = 0
+    dut.jc_en.value = 0
+    dut.jc_drv.value = 0
     host = UartHost(dut.clk100, dut.uart_rxd, dut.uart_txd, DIV)
     await ClockCycles(dut.clk100, 20)
     assert led(dut, 0) == 1, "MMCM locked LED"
@@ -143,24 +143,24 @@ async def test_smoke_over_uart(dut):
 
 @cocotb.test()
 async def test_pins_and_tristates(dut):
-    """fpga_pins.c: uo_out[6:0] reach Pmod JA, uio[3:0] drive Pmod JB through the IOBUFs,
-    uio[7:4] stay released (the testbench drives them), and GPIO_IN sees JB, JA pin 10
+    """fpga_pins.c: uo_out[6:0] reach Pmod JA, uio[3:0] drive Pmod JC through the IOBUFs,
+    uio[7:4] stay released (the testbench drives them), and GPIO_IN sees JC, JA pin 10
     (ui_in[3]) and SW3..0 (ui_in[7:4])."""
     host, ld = await setup(dut)
     elf = build("fpga_pins")
-    dut.jb_en.value = 0xF0
-    dut.jb_drv.value = 0x90                     # uio[7:4] = 1001
+    dut.jc_en.value = 0xF0
+    dut.jc_drv.value = 0x90                     # uio[7:4] = 1001
     dut.pmod_ja7_i.value = 1
     dut.sw.value = 0b0110
-    # before the program runs, every uio pin is released: undriven JB pins read the pull-down
+    # before the program runs, every uio pin is released: undriven JC pins read the pull-down
     await ClockCycles(dut.clk100, 5)
-    assert dut.pmod_jb.value.to_unsigned() == 0x90
+    assert dut.pmod_jc.value.to_unsigned() == 0x90
     await ld.load_elf(elf)
     await ld.run(1)
     s = await wait_status(ld, lambda s: s[0] != ST_RUNNING)
     assert s[0] == ST_EBREAK
     assert dut.pmod_ja_o.value.to_unsigned() == 0x55
-    assert dut.pmod_jb.value.to_unsigned() == 0x9A   # FPGA drives 1010, tb drives 1001
+    assert dut.pmod_jc.value.to_unsigned() == 0x9A   # FPGA drives 1010, tb drives 1001
     ins = 0x9 << 11 | 1 << 15 | 0b0110 << 16
     seen1 = await ld.read_word(0x40_0000 + symbol(elf, "seen1") - DMEM_BASE)
     seen2 = await ld.read_word(0x40_0000 + symbol(elf, "seen2") - DMEM_BASE)
@@ -179,7 +179,7 @@ async def test_reset_button(dut):
     assert len(await edges(dut, 2, 2000)) == 2
     await press_reset(dut)
     assert dut.pmod_ja_o.value.to_unsigned() == 0
-    assert dut.pmod_jb.value.to_unsigned() == 0
+    assert dut.pmod_jc.value.to_unsigned() == 0
     assert await edges(dut, 1, 1500) == []
     assert led(dut, 5) == 0, "LED 5 off: pin low and quiet for > 2**STRETCH cycles"
     assert await ld.status() == [ST_HALTED] * 4
