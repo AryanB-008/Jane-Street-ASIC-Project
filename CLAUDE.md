@@ -29,6 +29,11 @@ Tapeout, 8x4 tiles.
   `backup/before-removing-claude-coauthor`, local only, never push it.)
 - Remote `origin` must be git@github.com:AryanB-008/Jane-Street-ASIC-Project.git (SSH). Never
   push anywhere else (the clone came from TinyTapeout's template repo).
+- **Standing exception (owner, 2026-12-14):** pushes to the branch `explore-routing` (only that
+  branch, only to origin) are pre-approved, together with read-only reading of that branch's CI
+  results (public API). It carries `.github/workflows/explore.yml`, which builds chip-config
+  variants in parallel. The official TT workflows and `main` are untouched by it; every push to
+  `main` (or any other branch) still needs explicit permission. Same no-attribution rule.
 - This rule is specific to this project and does not carry over to anything else.
 
 ## Owner preferences (must follow)
@@ -41,6 +46,9 @@ Tapeout, 8x4 tiles.
 - Vivado runs on this machine (owner installs it under their home folder, decided 2026-12-13; no sudo). FPGA board: Real Digital Boolean
   Board (Spartan-7 XC7S50).
 - Plain language in explanations.
+- **Failed downloads go to the owner (2026-12-14).** If an approved download fails (blocked,
+  network error, missing asset), do not work around it: report the exact URL/file and the target
+  folder; the owner downloads it manually.
 - **Never cut a feature without asking (owner, 2026-12-13).** If an area/routing/timing fix fails,
   first do a wide-scope study of everything that can be changed or optimised while keeping the
   same feature set (synthesis/flow settings, floorplan and macro placement, power grid, cell

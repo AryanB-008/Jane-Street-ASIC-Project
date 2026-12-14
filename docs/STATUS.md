@@ -3,6 +3,41 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## EQY proves every partition (2026-12-15)
+
+- `scripts/eqy.sh` on a fresh AREA 2 netlist of main: all 927 partitions proved (PASS), 4.5 min
+  with JOBS=3 (main's script on the same netlist: 877 of 928 proved, 51 not: 40 start_pc, 4 sh_tx, 4 SRAM enables,
+  spi_miso, u_spi.tx, crc_value). No partition excluded; the three causes of the old failures and
+  their fixes are in the script header:
+  - 18 unnamed register copies made by synthesis (memory_dff: mmio_addr[3:2] for START_PC,
+    tx_rd/rx_rd of each port for the FIFO reads): new `scripts/eqy_copies.py` finds them; a sat
+    proof (in eqy.sh, every flop output free) shows each loads exactly what its original loads;
+    EQY then checks the netlist with each copy replaced by its original (fixed 40 start_pc,
+    4 sh_tx, and the partition named crc_value, which also holds the register file: its
+    write data includes RX FIFO reads).
+  - spi_miso/uo_out[7] (spi_miso, u_spi.tx): two names of one net, ordered differently by EQY on
+    the two sides; the gate side hides the non-port name.
+  - SRAM A_WEN/A_REN: the netlist derives them from the logic behind en and A_WEN, which are
+    compared cut points; `[partition] amend` adds that logic (`scripts/eqy_srampins.py` gives
+    the pin nets the same name on both sides).
+- Next: run it on the CI netlist (`final/nl/*.nl.v`) once gds is green.
+
+## I2C presets re-timed for slow (RC) rises (2026-12-14)
+
+- Analog review: at 400 kHz the old sda_delay (50 cycles = 0.83 us) left ~67 ns of tVD;DAT
+  (0.9 us) for SDA to rise (RC <= 58 ns; a 2.2k x 100 pF bus is 220 ns). Checking every timing
+  with a rise of 1.2*RC (to 70%) also showed tHIGH (0.47 us < 0.6) failing at 400 kHz, and at
+  100 kHz tVD (3.70 > 3.45 us), tHIGH (3.80 < 4.0) and tSU;STA/tBUF (3.80 < 4.7) failing with
+  RC = 1 us; i2c_stop() read the bus back only 8 cycles after releasing SDA.
+- New presets (sw/lib/i2c.c header has the rules and arithmetic), all SCL 50% low (sub=2):
+  400 kHz P=164 (366 kHz) d=28 tc=120 (budget RC 300 ns: tVD 0.827 us, tHIGH 1.007 us);
+  100 kHz P=640 (93.75 kHz) d=105 tc=372 (budget RC 1 us: tVD 2.95 us, tHIGH 4.13 us);
+  sim P=48 d=10 tc=32. Driver: STOP reads back at ts+3tc; repeated START gives SDA tc to rise
+  before SCL is released.
+- test_i2c.py: preset_rules()/check_preset_rules() assert the rules at RC 0 and at the budget
+  (incl. d + 1.2*RC <= tVD max); the EEPROM runs use I2cBus(rise_ns=...) (rising edges late
+  by 1.2*RC: 22 / 72 / 4 cycles) and the measured tVD;DAT/tHIGH etc. include the rise.
+
 ## Local full hardening (2026-12-14) — blocked on one tool download (owner decides)
 
 - Root cause of the local step-12 failure ("Failed STA ... invalid command name sta::scenes"):
@@ -20,6 +55,65 @@ step, so a fresh session (possibly on another account) can continue.
   (tt-venv/bin is first on PATH in harden-local.sh; unverified offline whether it ships a cp314
   wheel and a standalone `sta`, the preflight checks both). Then
   `scripts/detach.sh harden scripts/harden-local.sh` (~8 threads, watch RAM).
+
+## Session 14 (2026-12-14 evening) — READ THIS FIRST
+
+- CI gds #5 (ee69fc8, Metal1 routing + Metal4 obstruction over SRAMs) CANCELLED at 6 h in detailed
+  routing: placement passed; GRT Metal1 capacity only 17,697 (102.5%), M3 92.6%, total overflow
+  12,165 (worse than #4); DRT stuck ~14,450, dominated by ~13,900 METAL4 SHORTS (the obstruction).
+  Log: ci-logs/gds5_3_gds.txt. Lesson: V's estimator used the 2022 OpenROAD and mis-modelled
+  Metal1; OpenROAD 26.4 (= CI) is now local, so local checks should match CI from now on.
+- Owner pre-approved pushes to branch `explore-routing` (CLAUDE.md). Agent V2 (worktree
+  agent-ae14df9c9852d023e) builds an explore.yml matrix workflow there (variants in parallel on
+  GitHub runners, metrics as public check-run annotations) + local 26.4 reproduction; goal: config
+  that routes in CI under 6 h with all features. P2 still on the placement-margin fix.
+- Owner idea noted: GitHub Pro (student) + public repo -> many free parallel runners.
+
+## Session 13 end (2026-12-14, midday) — READ THIS FIRST
+
+- FIRST: read runs/INDEX.txt in main and every .claude/worktrees/agent-*/runs/INDEX.txt
+  (scripts/safe-to-restart.sh lists what is still running). CI gds #5 for ee69fc8: runs/ci_gds5.done.
+- LibreLane's pinned OpenROAD 26.4 installed (owner-approved) in tools/tt-venv: full local
+  hardening now works (harden-local.sh version check fixed). Local build of main FAILED at step 38
+  (DPL negotiation legalizer did not converge, 256 violations after ~3,600 hold buffers; the
+  PSM-0069 lines are expected before ExtendPowerStripes, CI #4 has them too). Z's branch passed
+  that step (luck-dependent). Owner wants the uncertainty REMOVED: agent P2 (worktree
+  agent-a2e21667a12ee504e) finds a robust same-feature fix (padding/density/legalizer/latch RF).
+  Z's branch full build: Z worktree runs/harden_ext.done.
+- P2 (WIP a54c9b3, worktree agent-a2e21667a12ee504e): failure reproduces exactly (step 38 only:
+  scripts/pe/dpl/run.sh). Cause: hold repair adds 3,574 dlygate4sd3_1 (58k um^2) into areas that
+  global placement already packed to 85.6% (auto density 60->68% + routability mode); 609 bins
+  >100% (worst 159%) above IMEM and right of DMEM. Legalizer is borderline on EVERY netlist (CI #4
+  passed only via fallback; ext branch after 110 rounds) -> CI #5 passing would be luck too.
+  Next (P2's list): placement-only tests on pre_dpl.odb (scratchpad; recreate with run.sh),
+  then flow runs with GPL_CELL_PADDING=2 (lead), routability off, MT_RF_LATCH; robustness on 3
+  perturbed netlists; one full hardening; commit config. Owner's 0.15/0.05 unchanged.
+- Merged this session: T2 port gap tests (06fb347; mt_port kill 83.4 -> 92.5%, 98.9% excl.
+  equivalent), F FPGA build (6ff4dda; 60/50 MHz timing met with build.tcl directives), L harden
+  script fixes, bit-order rule (b78705f, owner: CFG[15] must not change mid-transfer).
+- FPGA (agent F, worktree agent-a396a92baa7558e2a): all Boolean pins verified from the official
+  schematic/manual (tools/boolean-board/); chip on Pmod A + Pmod C (B pins disputed between docs);
+  50 MHz bitstream building; 60 MHz pending. Owner asked for an adjacent A+B option + a pin-finder
+  bitstream + one-Pmod grouping for the logic analyzer (in progress).
+- I2C: 400 kHz preset violates tVD;DAT with realistic pull-ups (sda_delay 50 cycles); agent I
+  (worktree agent-af28580cdbb7c3031) fixing presets + RC-aware test. Analog check: openvaf-r
+  installed (tools/bin, from fides.fe.uni-lj.si, sha256 bd4854a6...), PDK models compiled;
+  agent N2 (worktree agent-a68b2f7e28a2edafe) running ngspice I2C rise/fall/VOL.
+- I2C presets (agent I, WIP 3fbb6a3, NOT merged): with a modelled RC rise (RC 300 ns @400k, 1 us
+  @100k) the OLD presets violated tVD;DAT, tHIGH (both speeds), tSU;STA/tBUF (100k); STOP readback
+  too early. NEW presets: 400k -> P=164 (366 kHz), 100k -> P=640 (93.75 kHz), sda_delay 28/105;
+  repeated-START and STOP readback fixed; test_i2c.py checks all 8 rules at RC 0 and at budget.
+  Verilator i2c_sim/400k/100k + all_four pass. MERGED 5df4287: Icarus + Verilator I2C suites, all_four, 722 model tests all pass.
+- ANALOG I2C (N2, ngspice + PDK models; results in its worktree verif/analog/results/summary.md,
+  rerun: scripts/detach.sh analog_i2c python3 verif/analog/run.py):
+  - VOL at 3 mA: 4 mA pad 0.94 V (FAILS 0.4 V), 16 mA pad 0.17 V, 30 mA pad 0.087 V. Which pad
+    TT-IHP uses for uio decides the recommended pull-up; with 2.2k the 4 mA pad gives ~0.31 V.
+  - 400 kHz preset ALSO fails tHIGH (high phase only 50 cycles = 0.83 us -> needs RC <~ 190 ns),
+    besides tVD;DAT. Agent I (fixing presets) must cover both.
+- FPGA (F, WIP 68bddc6, not yet rebuilt): pin maps split (pins_ac.xdc default verified; pins_ab_*
+  candidates); first Pmod carries uo_out[0..3]+uio[0..3] (covers most demos). Pending: pin-finder
+  bitstream, rebuilds, README. 50 MHz bitstream from the older map exists (rebuild needed).
+- Owner rules added: failed downloads -> report URL + folder to the owner.
 
 ## Session 12b (2026-12-14, 11:10) — READ THIS FIRST
 

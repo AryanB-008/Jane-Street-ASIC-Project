@@ -92,7 +92,8 @@ if [ "$SIM" != icarus ]; then
   while IFS= read -r line; do
     name=${line%%|*}; cmd=${line#*|}
     if [[ "$cmd" != make* ]]; then ALL+="$line"$'\n'; continue; fi
-    [ "$SIM" = both ] && ALL+="$line"$'\n'
+    # SIM=both is exported to the environment: pin the Icarus copy to SIM=icarus explicitly
+    [ "$SIM" = both ] && ALL+="$line SIM=icarus"$'\n'
     # drop the per-suite SIM_BUILD: under Verilator the Makefiles default to sim_build/vl_<TB>
     vcmd="$(sed -E 's/ SIM_BUILD=[^ ]+//' <<<"$cmd") SIM=verilator"
     suffix=""; [ "$SIM" = both ] && suffix=_vl
