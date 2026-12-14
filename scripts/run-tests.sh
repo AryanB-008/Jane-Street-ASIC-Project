@@ -19,6 +19,7 @@ model|python -m pytest -q -n 4 model/tests
 tt_top|make -s -C test TB=tb TESTS=test
 sram|make -s -C test TB=tb_sram TESTS=test_sram
 crc|make -s -C test TB=tb_crc TESTS=test_crc
+regfile_latch|test/run_regfile_latch.sh
 core|make -s -C test TB=tb_core TESTS=test_core
 ports|make -s -C test TB=tb_core TESTS=test_core_ports SIM_BUILD=sim_build/rtl_ports
 system|make -s -C test TB=tb TESTS=test_system WAVES=0 SIM_BUILD=sim_build/rtl_system
@@ -39,6 +40,12 @@ swd|make -s -C test TB=tb TESTS=test_jtag_swd WAVES=0 SIM_BUILD=sim_build/rtl_sw
 sniff|make -s -C test TB=tb TESTS=test_sniff WAVES=0 SIM_BUILD=sim_build/rtl_sniff
 targets_spi|make -s -C test TB=tb TESTS=test_targets WAVES=0 SIM_BUILD=sim_build/rtl_targets_spi COCOTB_TEST_FILTER=test_spi_target
 targets_i2c|make -s -C test TB=tb TESTS=test_targets WAVES=0 SIM_BUILD=sim_build/rtl_targets_i2c COCOTB_TEST_FILTER=test_i2c_target
+ps2_12k5|make -s -C test TB=tb TESTS=test_ps2 WAVES=0 SIM_BUILD=sim_build/rtl_ps2a COCOTB_TEST_FILTER=test_ps2_keyboard_12k5
+ps2_limits|make -s -C test TB=tb TESTS=test_ps2 WAVES=0 SIM_BUILD=sim_build/rtl_ps2b COCOTB_TEST_FILTER=test_ps2_keyboard_limits
+nec_realtime|make -s -C test TB=tb TESTS=test_nec_ir WAVES=0 SIM_BUILD=sim_build/rtl_nec_rt COCOTB_TEST_FILTER=test_nec_realtime
+nec_loop_scaled|make -s -C test TB=tb TESTS=test_nec_ir WAVES=0 SIM_BUILD=sim_build/rtl_nec_s COCOTB_TEST_FILTER=test_nec_loopback_scaled
+nec_remote|make -s -C test TB=tb TESTS=test_nec_ir WAVES=0 SIM_BUILD=sim_build/rtl_nec_r COCOTB_TEST_FILTER=test_nec_remote_to_chip
+dmx512|make -s -C test TB=tb TESTS=test_dmx512 WAVES=0 SIM_BUILD=sim_build/rtl_dmx512
 mtload|python -m pytest -q tools/mtload/tests
 fpga_wrapper|make -s -C fpga/sim WAVES=0
 fpga_bridge|make -s -C fpga/sim TB=tb_bridge TESTS=test_bridge WAVES=0

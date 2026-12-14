@@ -10,9 +10,26 @@
 //   power-grid connectivity check with the 2P macros (see docs/STATUS.md), and flops also
 //   remove the macro's 5.1 ns read delay from the critical path. formal/regfile_equiv.sby
 //   proves both versions identical, so USE_SRAM=1 can come back if area gets tight.
+// USE_LATCH = 1 (chip build: VERILOG_DEFINES MT_RF_LATCH in src/config.json): latch storage
+//   with one integrated clock gate per register word, as lowRISC Ibex's
+//   ibex_register_file_latch. The write data is registered (wdata_q) at the clock edge that
+//   ends the write cycle; the word's clock gate (sg13cmos5l_lgcp_1, enable = write decode,
+//   captured while clk is low) then opens the word's sg13cmos5l_dlhq_1 latches for the high
+//   half of the next cycle. A read registered at the end of that next cycle sees the new
+//   value, a read at its start the old one: exactly the flop version's timing, without the
+//   per-bit write-enable muxes and with 31 um^2 latches instead of 49 um^2 flops.
+//   Hand-instantiated cells exist only in synthesis (SYNTHESIS defined, FORMAL not):
+//   simulation and formal use the flop model below, which is cycle-identical.
+//   test/test_regfile_latch.py checks the cell netlist against it with timed cell models.
 `default_nettype none
+`ifdef MT_RF_LATCH
+`define MT_RF_LATCH_DEFAULT 1
+`else
+`define MT_RF_LATCH_DEFAULT 0
+`endif
 module mt_regfile #(
-    parameter USE_SRAM = 0
+    parameter USE_SRAM = 0,
+    parameter USE_LATCH = `MT_RF_LATCH_DEFAULT
 ) (
     input  wire        clk,
     input  wire [1:0]  r_hart,
@@ -26,6 +43,15 @@ module mt_regfile #(
     input  wire [31:0] w_data
 );
     wire w_real = w_en && w_idx != 4'd0;
+`ifdef SYNTHESIS
+`ifdef FORMAL
+    localparam LATCH_CELLS = 0;
+`else
+    localparam LATCH_CELLS = USE_LATCH;
+`endif
+`else
+    localparam LATCH_CELLS = 0;      // simulation: the cycle-identical flop model
+`endif
 
     generate
         if (USE_SRAM) begin : g_sram
@@ -51,6 +77,30 @@ module mt_regfile #(
             /* verilator lint_on PINCONNECTEMPTY */
             assign r_data1 = zero1 ? 32'd0 : dout1;
             assign r_data2 = zero2 ? 32'd0 : dout2;
+        end else if (LATCH_CELLS) begin : g_latch
+            reg  [31:0] wdata_q;                 // stable while a word's latches are open
+            reg  [31:0] q1, q2;
+            wire [2047:0] words;                 // word e at [32*e +: 32]
+            always @(posedge clk) begin
+                wdata_q <= w_data;
+                q1 <= (r_idx1 == 4'd0) ? 32'd0 : words[{r_hart, r_idx1, 5'd0} +: 32];
+                q2 <= (r_idx2 == 4'd0) ? 32'd0 : words[{r_hart, r_idx2, 5'd0} +: 32];
+            end
+            genvar e, b;
+            for (e = 0; e < 64; e = e + 1) begin : g_word
+                if (e % 16 == 0) begin : g_x0
+                    assign words[32*e +: 32] = 32'd0;      // x0: never read (muxed to 0 above)
+                end else begin : g_reg
+                    wire gclk;
+                    sg13cmos5l_lgcp_1 u_cg (.CLK(clk), .GATE(w_real && {w_hart, w_idx} == e),
+                                            .GCLK(gclk));
+                    for (b = 0; b < 32; b = b + 1) begin : g_bit
+                        sg13cmos5l_dlhq_1 u_l (.GATE(gclk), .D(wdata_q[b]), .Q(words[32*e + b]));
+                    end
+                end
+            end
+            assign r_data1 = q1;
+            assign r_data2 = q2;
         end else begin : g_flops
             reg [31:0] rf [0:63];
             reg [31:0] q1, q2;
