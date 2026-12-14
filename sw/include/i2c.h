@@ -8,8 +8,9 @@
  *   stretching, or a stuck bus) is detected.
  * - Port "sda" shifts the 9 bits of a byte (8 data + ACK) with period P, started by START_AT
  *   exactly `sda_delay` cycles after the SCL port: every SDA change falls inside the SCL low
- *   phase (hold = sda_delay, setup = low time - sda_delay), and the bit is sampled in the
- *   middle of the SCL high phase. The 9th sampled bit is the ACK.
+ *   phase (hold = sda_delay, setup = low time - sda_delay), and the bit is sampled
+ *   sda_delay + period/2 after SCL fell, inside the SCL high phase. The 9th sampled bit is
+ *   the ACK. The presets leave room for slow (RC) rises of both lines: see sw/lib/i2c.c.
  * - START, repeated START and STOP are OUT_AT level changes on SDA and SCL at exact cycles.
  * Both ports are open-drain: a 0 pulls low, a 1 releases (the pull-up makes it high).
  */
