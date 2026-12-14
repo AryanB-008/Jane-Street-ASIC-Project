@@ -23,6 +23,11 @@ step, so a fresh session (possibly on another account) can continue.
 - `u_chip` has keep_hierarchy; build.tcl writes chip_funcsim.v; new fpga/sim/netlist-test.sh
   runs the wrapper bench + full-chip suites on the Vivado netlist with unisims.
 - timing.xdc: dropped the LOCKED false path (no valid startpoint, Vivado critical warning).
+- Netlist check (Vivado netlist + unisims, Icarus) at stop: 60 MHz tt_top 1/1, system 12/12,
+  proto_uart_rx 1/1 PASS; 50 MHz tt_top PASS; wrapper bench + other protocol/i2c/all_four
+  suites still running detached in the FPGA agent worktree (runs/INDEX.txt there:
+  net60_rest, net60_all (its fpga_wrapper), net50_quick2), 0 failures so far. NEXT: read those
+  .done/.log files; then merge this branch.
 
 ## Session 12 (2026-12-14 morning) — READ THIS FIRST
 

@@ -147,6 +147,12 @@ chip exactly as Vivado synthesized it, with Vivado's own primitive models. Logs:
 `fpga/sim/sim_build/logs/net<MHz>_<suite>.log`. (The chip instance has `keep_hierarchy`, so
 the netlist keeps the Tiny Tapeout ports.)
 
+Slow: netlist simulation is far slower than RTL (system suite ~18 min, wrapper bench and the
+protocol suites up to an hour or more); start it with `scripts/detach.sh`. First run
+(2026-12-14, 60 MHz build): tt_top 1/1, system 12/12, proto_uart_rx 1/1 PASS; 50 MHz build:
+tt_top 1/1 PASS; the other suites were still running with no failures so far (results in
+`runs/net60_rest.log`, `runs/net60_all.log`, `runs/net50_quick2.log` of the agent worktree).
+
 ## 2. Program the board (owner steps, when it arrives)
 
 1. Do section 0 first (Pmod pins, UART direction, BTN0 polarity) and delete the
