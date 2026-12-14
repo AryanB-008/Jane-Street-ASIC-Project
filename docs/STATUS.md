@@ -3,6 +3,14 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Write-up update (2026-12-15)
+
+- docs/writeup/WRITEUP.md: verification (EQY 927/927 and how the 51 were closed, ngspice I2C pad
+  check with the 4 mA-pad VOL finding, mutation incl. mt_port 92.5%, gate-level 9/10), I2C rates
+  366/93.75 kHz and why, FPGA (bitstreams, timing, verified pins, analyzer grouping), gds #4/#5
+  failures and the tool-version lesson, AI lessons; tightened to ~5.9k words incl. headings.
+  docs/info.md: new I2C rates and the 4.7k pull-up recommendation. TODOs in the appendix.
+
 ## EQY proves every partition (2026-12-15)
 
 - `scripts/eqy.sh` on a fresh AREA 2 netlist of main: all 927 partitions proved (PASS), 4.5 min
