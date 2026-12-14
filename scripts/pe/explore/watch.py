@@ -53,7 +53,7 @@ while True:
             for a in anns[seen_ann.get(name, 0):]:
                 out(f"ANN [{a['annotation_level']}] {a['title']}: {a['message']}")
             seen_ann[name] = n
-    if pending == 0:
+    if runs and pending == 0:
         out("ALL DONE")
         break
     time.sleep(interval)

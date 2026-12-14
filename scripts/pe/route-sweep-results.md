@@ -122,3 +122,39 @@ and automatic clock gating stay available (mt_regfile USE_LATCH via MT_RF_LATCH;
 as area options (-110k um^2), not needed for routing.
 Being checked (runs/drt_chain.sh, detached): the same detailed routing on CURRENT main's base
 placement (runs/psm/drt_mbase_m1) and on latch + clock gating at uniform density.
+
+## Update 2026-12-14/15: CI-exact exploration (explore-routing branch, OpenROAD 26.4)
+The 2022-OpenROAD estimates above were wrong about Metal1 (CI: only 17.7k Metal1 resources vs
+200k Metal3) and about the obstruction. All numbers below are from GitHub runners running the TT
+flow (tt_tool --harden, LibreLane 3.1.0rc1 container), one variant per job
+(.github/workflows/explore.yml on branch explore-routing, scripts/pe/explore/).
+
+Why routing never converged with the SRAMs at the left (x 3.36 / 430.48): global routing sends
+nets THROUGH the DMEM footprint (it has standard cells to its right, at low y, and above it),
+on layers the macro blocks completely (Metal1/2/3; local GRT: 58-122 nets, 1,300-2,400 guide
+boxes inside DMEM). Detailed routing can only use the gaps between the macro's Metal4 supply
+columns there, so these nets end as Metal4 shorts with the columns/stripes that never clear.
+The ROUTING_OBSTRUCTIONS Metal4 box does not change global-routing capacity at all (identical
+resources with/without it: GRT already counts nothing over the macro) and only adds shorts.
+GRT_ADJUSTMENT (global) had no effect in OpenROAD 26.4 (identical results at 0.15 and 0.3).
+
+Round 1 (12 variants, commit ef1035b; "drt" = violations per iteration; 325-min budget):
+| variant | std util | GRT overflow (M3 %) | DRT result |
+|---|---|---|---|
+| c_m1_obs (= main, gds #5) | 72.5% | 12,165 (92.6) | stuck, ~10k M4 shorts over DMEM |
+| m1 (no obstruction) | 72.5% | 12,165 (92.6) | stuck, 9.4k M4 shorts over DMEM |
+| m2 (no M1, no obs; = gds #4) | 72.5% | 19,202 (99.1) | stuck, M4 shorts over DMEM+IMEM |
+| m1_vhalo20 (macro halo 20) | 72.5% | 11,195 (91.5) | stuck |
+| m1_latch | 59.8% | 3,216 (82.0) | stalled ~2,400 (53 iters, 309 min), all M4 over DMEM |
+| m1_latch_cg (+ clock gating) | 56.9% | 5,298 (82.7) | stuck (4.1k M4 over DMEM) |
+| m2_latch / m2_latch_cg | 59.9 / 56.9% | 12,052 / 11,519 | stuck / DRT-0218 crash |
+| m1_split (IMEM left, DMEM right) | 72.4% | 4,553 (90.0) | stalled ~1,800, M4 over DMEM |
+| m1_latch_split | 59.7% | 2,415 (82.0) | stalled ~1,000 |
+| **m1_right** (both SRAMs at the right end) | 72.4% | **666 (79.3)** | **0 after 12 iterations** (185 min total) |
+| **m1_latch_right** | 60.2% | **149 (68.2)** | **0 after 6 iterations** (91 min total) |
+Both right-side runs then stopped in OpenROAD.IRDropReport (PSM-0069): the SRAM LEF has a Metal4
+OBS band (macro y 39.085-45.205) across every supply column; the extended stripes cross it, so
+PSM sees VPWR "shorts" to the macro (32 on a placed right-side design, nothing unconnected). The
+macro GDS has no Metal4 in that band (KLayout check), so the IR-drop report is switched off
+(RUN_IRDROP_REPORT false); the precheck's DRC/LVS checks the real layout. Positions with odd or
+even n give the same PSM result. Original left placement has the same 32 + obstruction shorts.

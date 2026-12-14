@@ -57,12 +57,13 @@
   "//": "2P_64x32 macros failed the CI power connectivity check on 2026-12-10, see docs/STATUS.md.)",
   "//": "All signal pins of these macros are on their bottom edge. The chip's I/O pins are on the top",
   "//": "edge at x = 30..191 um. Floorplan (die 1724.16 x 710.64 um):",
-  "//": "  bottom row at the RIGHT end, flipped (FS) so pins face up: IMEM x=857.6, DMEM x=1284.72.",
+  "//": "  bottom row at the RIGHT end, flipped (FS) so pins face up: IMEM x=868.84, DMEM x=1295.96.",
   "//": "  The logic sits in one block to their left and above, next to the I/O pins (x 30..191 on top).",
   "//": "  With the SRAMs at the left (x=3.36/430.48) global routing sent nets through the DMEM corner",
   "//": "  (cells right of it), which detailed routing never cleared (stuck Metal4 shorts over DMEM in",
   "//": "  CI gds #4/#5 and explore-routing round 1); with them at the right it converged to 0.",
-  "//": "x = 3.36 + n * 11.24 (here n = 76, 114) puts the 1P macros' power columns under the PDN stripes (FP_PDN_* below).",
+  "//": "x = 3.36 + n * 11.24 (here n = 77, 115) puts the 1P macros' power columns under the PDN stripes (FP_PDN_* below).",
+  "//": "DMEM ends at x 1712.6, so its 10 um halo reaches the core edge: no cells to its right.",
 
   "//": "Insert the Project.ExtendPowerStripes step (librelane_plugin_sram_pdn.py) after the PDN generator.",
   "meta": {
@@ -73,8 +74,8 @@
   "MACROS": {
     "RM_IHPSG13_1P_1024x32_c2_bm_bist": {
       "instances": {
-        "u_top.u_imem.g_1k.u_mem": { "location": [857.6, 3.78], "orientation": "FS" },
-        "u_top.u_dmem.g_1k.u_mem": { "location": [1284.72, 3.78], "orientation": "FS" }
+        "u_top.u_imem.g_1k.u_mem": { "location": [868.84, 3.78], "orientation": "FS" },
+        "u_top.u_dmem.g_1k.u_mem": { "location": [1295.96, 3.78], "orientation": "FS" }
       },
       "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x32_c2_bm_bist.gds"],
       "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x32_c2_bm_bist.lef"],
