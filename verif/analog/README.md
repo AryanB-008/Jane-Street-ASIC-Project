@@ -182,3 +182,13 @@ re-timed on main (5df4287).
   from fides.fe.uni-lj.si.
   - Tarball sha256: `bd4854a6e5b55f1c64a0b853d90216d1e3961d2f6d3ac572125597d28b867301`
   - Installed at `tools/bin/openvaf-r` (git-ignored, like all of `tools/`).
+
+## Which pad the uio pins use (checked 2026-12-14)
+
+Tiny Tapeout's public IHP chip top level (github.com/TinyTapeout/tinytapeout-ihp-0p1,
+`designs/src/tt-chip/tt_top.v`) instantiates the 8 bidirectional uio pins as
+**`sg13g2_IOPadInOut4mA`** (the 4 mA pad; the 8 outputs use `sg13g2_IOPadOut4mA`, the inputs
+`sg13g2_IOPadIn`). This is the earlier IHP shuttle; later shuttles are assumed to keep the same
+pad ring until shown otherwise. **Use the 4 mA rows of the tables: 4.7 k pull-ups; 100 kHz on a
+bus up to ~200 pF, 400 kHz only on a short bus (~50 pF).** 1 k pull-ups never reach a valid low
+on this pad, and the spec's VOL <= 0.4 V at 3 mA is not met by the 4 mA pad at any corner.
