@@ -74,8 +74,7 @@ step, so a fresh session (possibly on another account) can continue.
   @100k) the OLD presets violated tVD;DAT, tHIGH (both speeds), tSU;STA/tBUF (100k); STOP readback
   too early. NEW presets: 400k -> P=164 (366 kHz), 100k -> P=640 (93.75 kHz), sda_delay 28/105;
   repeated-START and STOP readback fixed; test_i2c.py checks all 8 rules at RC 0 and at budget.
-  Verilator i2c_sim/400k/100k + all_four pass. Pending (detached in I's worktree):
-  runs/ic_suite.done (Icarus), runs/iss_tests.done (model tests). Merge when both pass.
+  Verilator i2c_sim/400k/100k + all_four pass. MERGED 5df4287: Icarus + Verilator I2C suites, all_four, 722 model tests all pass.
 - ANALOG I2C (N2, ngspice + PDK models; results in its worktree verif/analog/results/summary.md,
   rerun: scripts/detach.sh analog_i2c python3 verif/analog/run.py):
   - VOL at 3 mA: 4 mA pad 0.94 V (FAILS 0.4 V), 16 mA pad 0.17 V, 30 mA pad 0.087 V. Which pad
