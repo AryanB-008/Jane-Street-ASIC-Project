@@ -23,7 +23,7 @@ four ports usable at once from four threads.
 
 | Offset | Name | Access | Meaning |
 |---|---|---|---|
-| 0x00 | CFG | RW | [4:0] out pin, [9:5] in pin, [14:10] clock-out pin (pin 31 = none); [15] LSB first; [16] idle level of out pin; [17] clock out enable; [18] CPOL; [19] CPHA; [20] open-drain out; [30] SNIFF edge capture (Plan 3 Task 2, see below); [31] port enable |
+| 0x00 | CFG | RW | [4:0] out pin, [9:5] in pin, [14:10] clock-out pin (pin 31 = none); [15] LSB first; [16] idle level of out pin; [17] clock out enable; [18] CPOL; [19] CPHA; [20] open-drain out; [30] SNIFF edge capture (Plan 3 Task 2, see below); [31] port enable . Do not change [15] (bit order) during a transfer: undefined (found by mutation testing; owner 2026-12-14) |
 | 0x04 | PERIOD | RW | bit period P in cycles, 2..65535. Must not change during a transfer or while a WAIT with a timeout or with start on event is armed and has not fired (undefined; found by the GPU cross-check and formal) |
 | 0x08 | WIDTH | RW | bits per word, 1..32 |
 | 0x0C | TX | W, blocking | push a word; blocks (replay) while the TX FIFO (depth 4) is full |

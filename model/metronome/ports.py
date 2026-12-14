@@ -32,7 +32,8 @@ Timing model (cycle c, NOW = n during that cycle):
   (nothing to receive); a START_AT write, or a WAIT write with bit 2 clear, ends the hold (and
   cancels the start on event). Not a field of its own; hold = the flag `soe` below.
 - CFG keeps only its defined bits ([20:0], [30] and [31]); PERIOD is clamped to 2..65535 and WIDTH
-  to 1..32. Do not change PERIOD/WIDTH while a transfer is running, and do not change PERIOD
+  to 1..32. Do not change PERIOD/WIDTH or the CFG bit order (LSB first) while a transfer is
+  running (the RTL fixes the bit order when the word starts; undefined, owner 2026-12-14), and do not change PERIOD
   while a WAIT with a timeout or with start on event is armed and has not fired (the RTL
   counts periods and adds PERIOD at the event; the result is undefined).
 - Blocking accesses (TX full, RX empty, OUT_AT pending, EVENT not yet) replay in the core and

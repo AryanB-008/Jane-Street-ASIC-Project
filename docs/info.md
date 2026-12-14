@@ -54,7 +54,7 @@ Port k (0..3) is at `0x2000_1000 + 0x100*k` in the processor's address space.
 | 0x44 | CRC_VALUE | RW | running CRC; a write sets the initial value |
 | 0x48 | CRC_CFG | RW | [4:0] width-1, [5] reflected, [8:7] feed: 0 off, 1 TX bits, 2 RX bits |
 
-Software rules: do not change PERIOD or WIDTH during a transfer, and do not change PERIOD
+Software rules: do not change PERIOD, WIDTH or the bit order (CFG[15] LSB first) during a transfer, and do not change PERIOD
 while a WAIT with a timeout or with start on event is armed.
 
 Start on event (WAIT[2]): a receiver queues the word that clocks the reception in advance and
