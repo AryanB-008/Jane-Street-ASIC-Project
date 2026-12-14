@@ -103,23 +103,28 @@ At 50 MHz every time a program sets in clock cycles runs 6/5 slower (the C libra
 `MT_F_CLK` = 60 MHz): blink becomes 41.7 kHz instead of 50 kHz, a 115200 baud UART becomes
 96000 baud. For protocol tests at 50 MHz, rebuild the C program with the right `MT_F_CLK`.
 
-### Measured results (Vivado 2026.2, 2026-12-14, `check` mode)
+### Measured results (Vivado 2026.2, default pin map A + C)
 
-| | 60 MHz | 50 MHz |
+| | 60 MHz (2026-12-15) | 50 MHz (2026-12-14) |
 |---|---|---|
-| Setup WNS / TNS | +0.003 ns / 0 | +0.371 ns / 0 |
-| Hold WHS / THS | +0.026 ns / 0 | +0.049 ns / 0 |
-| Slice LUTs (of 32,600) | 5,820 (17.9%), 188 as LUT RAM | 5,791 (17.8%), 188 as LUT RAM |
-| Flip-flops (of 65,200) | 3,588 (5.5%) | 3,582 (5.5%) |
+| Setup WNS / TNS | +0.038 ns / 0 | +0.717 ns / 0 |
+| Hold WHS / THS | +0.036 ns / 0 | +0.033 ns / 0 |
+| Placement strategy that met timing | ExtraNetDelay_high (2nd tried) | ExtraTimingOpt (1st) |
+| Slice LUTs (of 32,600) | 5,801 (17.8%), 188 as LUT RAM | 5,804 (17.8%), 188 as LUT RAM |
+| Flip-flops (of 65,200) | 3,589 (5.5%) | 3,582 (5.5%) |
 | Block RAM tiles (of 75) | 3 (4%) | 3 (4%) |
 | DSP48 | 0 | 0 |
-| Bitstream | not written: Pmod pins missing (section 0) | same |
+| Bitstream | `fpga/out/build_60/metronome_60mhz.bit` | `fpga/out/build_50/metronome_50mhz.bit` |
+
+A + B maps at 60 MHz (`check` mode, no bitstream until verified): WNS +0.007 ns, WHS +0.036 ns
+for both `pmodb=sch` and `pmodb=man`. Pin finder: WNS +5.97 ns, 36 LUTs, 83 flip-flops,
+`fpga/out/pinfind/pinfind.bit`.
 
 Utilization by part: `utilization_hier.rpt`. About 1,000 of the flip-flops are added by
-retiming (2,580 without it). DRC: UCIO-1 (the 16 Pmod ports have no pin yet; it disappears
-once section 0 is done) and, at 60 MHz, PLBUFGOPT-1 (a warning: `phys_opt_design` cascaded
-copies of the clock buffer to fix clock skew, legal and timed). Methodology: only SYNTH-6 (the register-file block RAM has
-no output register, which is how the chip's one-cycle register read works).
+retiming (2,580 without it). DRC: only PLBUFGOPT-1 at 60 MHz (a warning: `phys_opt_design`
+cascaded copies of the clock buffer to fix clock skew, legal and timed). Methodology: only
+SYNTH-6 (the register-file block RAM has no output register, which is how the chip's
+one-cycle register read works).
 
 **Timing.** The longest path in the chip is in the timed ports: a port's CFG register -> the
 pin-mux "claim" chain (lowest-numbered port wins a pin; 4 ports x 2 pins in series) -> the
@@ -134,9 +139,12 @@ AggressiveExplore` before and after routing, `route_design AggressiveExplore`. R
 flip-flops through the logic; the cycle-by-cycle behaviour stays the same, and
 `fpga/sim/netlist-test.sh` checks that on the synthesized netlist.
 
-The 60 MHz margin is tiny (+3 ps with `keep_hierarchy` on the chip; +22 ps without it): it
-meets timing, but any change can tip it. If a later change to the chip makes 60 MHz
-fail, in order of preference: (1) build at 50 MHz (+0.37 ns margin), or remove `keep_hierarchy` in `mt_fpga_top.v`
+The 60 MHz margin is small (tens of picoseconds) and depends on where the placer puts things,
+which changes with the pin map: with the A + C pins the first placement strategy missed by
+0.97 ns and the second met by +0.038 ns. So `build.tcl` tries up to five placement strategies
+(ExtraTimingOpt, ExtraNetDelay_high, Explore, AltSpreadLogic_high, EarlyBlockPlacement) from the
+same synthesis and stops at the first that meets timing; each extra try adds ~5-8 minutes. If a later change to the chip makes 60 MHz
+fail, in order of preference: (1) build at 50 MHz (+0.72 ns margin), or remove `keep_hierarchy` in `mt_fpga_top.v`
 (gives up the netlist check); (2) in the chip RTL
 (owner's decision, it changes the chip): compute the pin-mux claim result one cycle after a
 CFG write instead of in the same cycle, or let ports read `uo_out` pins after the output

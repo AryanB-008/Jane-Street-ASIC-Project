@@ -39,6 +39,28 @@ step, so a fresh session (possibly on another account) can continue.
   worktree runs/route_e2.done, route_e3.done. Next for Z: localise which part adds the wiring.
 - F: Vivado check-mode builds at 60/50 MHz exited 1 (pins-not-verified gate), exploratory exp_60/
   exp_50 exited 0; F to analyse in fpga/build/ of its worktree and finish the pin check.
+## FPGA agent (2026-12-15) — pins verified, pin maps, pin finder, bitstreams
+
+- All Boolean pins verified (owner-approved downloads of the schematic Rev V2.1, the reference
+  manual and its Figure 7; URLs + SHA-256 in fpga/boolean.xdc and fpga/README.md). UART: V12 =
+  FPGA input (FT2232H BDBUS0 = TXD), U11 = output. BTN0 reads 1 when pressed (manual).
+- Pin maps (fpga/pins_*.xdc, chosen by build.tcl): default A+C (verified, both documents
+  agree); A+B with Pmod B per schematic (`pmodb=sch`) or per manual (`pmodb=man`), NOT verified
+  (the documents disagree on Pmod B pins 3/4/7/8). Grouping: Pmod A = uo_out[0..3] + uio[0..3]
+  (all_four, UART, I2C, PS/2, SPI flash, DMX, sniff on one analyzer connector); 2nd Pmod =
+  uo_out[4..6], ui_in[3], uio[4..7]. Wrapper ports renamed uo_pin / ui3_pin / uio_pin.
+- Pin finder (fpga/pinfind/, 4-test cocotb bench in run-tests.sh): every Pmod B candidate ball
+  sends its name as 9600-baud UART; a jumper from a Pmod B pin to Pmod A pin 1 lights the LED of
+  its ball. Bitstream fpga/out/pinfind/pinfind.bit built (timing met).
+- Builds 2026-12-14/15, default A+C map, BOTH bitstreams written: 60 MHz WNS +0.038 ns, WHS
+  +0.036 ns (2nd placement strategy; the 1st missed by 0.97 ns, so build.tcl now tries up to 5
+  placement strategies), 5,801 LUTs / 3,589 FFs / 3 BRAM / 0 DSP; 50 MHz WNS +0.717 ns, WHS
+  +0.033 ns. 60 MHz A+B sch/man check builds met (+0.007 ns). Pin finder bitstream met.
+- Netlist check (Vivado netlist + unisims): ALL suites PASS on the 60 MHz netlist (system 12,
+  proto_spi 8, uart echo 10 / hello 8 / tx 2 / rx 1, i2c 2, all_four 5, tt_top, wrapper 5).
+- NEXT (owner, when the board arrives): fpga/README.md section 2 (program) and, for Pmods A+B,
+  section 4 (pin finder) first.
+
 ## FPGA agent (2026-12-14) — Vivado build + Boolean pin check
 
 - Pins checked against Real Digital's official Boolean constraints file (realdigital.org

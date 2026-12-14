@@ -103,11 +103,29 @@ foreach p [get_ports] {
 if {[llength [lsort -unique $locs]] != [llength $locs]} { error "two ports share a pin" }
 
 # ---------------------------------------------------------------- implementation
-opt_design -directive Explore
-place_design -directive ExtraTimingOpt
-phys_opt_design -directive AggressiveExplore
-route_design -directive AggressiveExplore
-phys_opt_design -directive AggressiveExplore
+# The 60 MHz margin is a few picoseconds and depends on placement (which moves with the pin
+# map), so implementation is tried with several placement strategies, from the same
+# synthesis, until one meets timing. Measured 2026-12-14: ExtraTimingOpt met 60 MHz for the
+# A+B maps (+0.007 ns) but missed it for A+C (-0.966 ns).
+set strategies {ExtraTimingOpt ExtraNetDelay_high Explore AltSpreadLogic_high EarlyBlockPlacement}
+set synth_dcp [file join $out post_synth.dcp]
+set attempt 0
+foreach pl $strategies {
+    incr attempt
+    if {$attempt > 1} {
+        close_design
+        open_checkpoint $synth_dcp
+    }
+    opt_design -directive Explore
+    place_design -directive $pl
+    phys_opt_design -directive AggressiveExplore
+    route_design -directive AggressiveExplore
+    phys_opt_design -directive AggressiveExplore
+    set wns [get_property SLACK [get_timing_paths -delay_type max -max_paths 1 -nworst 1]]
+    set whs [get_property SLACK [get_timing_paths -delay_type min -max_paths 1 -nworst 1]]
+    puts "Metronome @ ${mhz} MHz, placement $pl: setup WNS = $wns ns, hold WHS = $whs ns"
+    if {$wns >= 0 && $whs >= 0} break
+}
 write_checkpoint -force [file join $out post_route.dcp]
 
 report_timing_summary -max_paths 20 -file [file join $out timing_summary.rpt]
@@ -119,12 +137,10 @@ report_drc -file [file join $out drc.rpt]
 report_methodology -file [file join $out methodology.rpt]
 
 # ---------------------------------------------------------------- timing check
-set wns [get_property SLACK [get_timing_paths -delay_type max -max_paths 1 -nworst 1]]
-set whs [get_property SLACK [get_timing_paths -delay_type min -max_paths 1 -nworst 1]]
-puts "Metronome @ ${mhz} MHz: setup WNS = $wns ns, hold WHS = $whs ns"
+puts "Metronome @ ${mhz} MHz: setup WNS = $wns ns, hold WHS = $whs ns (placement $pl)"
 if {$wns < 0 || $whs < 0} {
-    error "timing NOT met at ${mhz} MHz (WNS $wns, WHS $whs). See [file join $out timing_summary.rpt].\
-           Try the 50 MHz build (-tclargs 50)."
+    error "timing NOT met at ${mhz} MHz with any placement strategy (best tried last: WNS $wns,\
+           WHS $whs). See [file join $out timing_summary.rpt]. Try the 50 MHz build (-tclargs 50)."
 }
 
 # ---------------------------------------------------------------- bitstream
