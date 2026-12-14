@@ -344,6 +344,12 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
   test/test_core_ports.py (a stretch-release mutant is caught), formal (port.sby: spec model
   of the edges/sampled flag/flags/abort, stretch rise/hold/fall properties, covers), full chip
   test/test_targets.py (controller models + sigrok spi/i2c + open-drain + I2C timing).
+- Routing (2026-12-14, after merging main's routing fix; scripts/route-estimate.sh with
+  PE_RT_MIN=Metal1 PE_OBS_M4=1, logs in this worktree's runs/route_{main,branch}/summary.txt):
+  main: GRT overflow 0, M1 61.6% M2 50.2% M3 56.7% M4 13.5%, WL 3.07 M, final movable 646,768,
+  setup slow -0.032; branch: GRT overflow 0, M1 69.0% M2 57.4% M3 71.8% M4 23.3%, WL 3.68 M
+  (+19.7%), final movable 647,563 (+795), setup slow -0.094. Routes, but noticeably more wire
+  for +766 um^2 of logic (placement differs run to run; worth a second seed / CI check).
 - Next: selected_port_seeds.txt must be reselected (rgen_ports changed: GPU fuzz
   `python model/gpu_port_fuzz.py`), then merge after the routing decision.
 
