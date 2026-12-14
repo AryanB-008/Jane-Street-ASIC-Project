@@ -2,7 +2,7 @@
 # Run a long job so it survives Claude Code exiting or hitting its usage limit, and saves its
 # own result. Owner rule (2026-12-14): every long run goes through this.
 #   scripts/detach.sh <name> <command...>      (run from the repo or a worktree root)
-# - runs fully detached (setsid nohup, stdin closed) at nice ${NICE_LEVEL:-10}
+# - runs fully detached (setsid nohup, stdin closed) at normal priority (NICE_LEVEL=n to lower it)
 # - log:     runs/<name>.log            (stdout+stderr)
 # - result:  runs/<name>.done           ("rc=<exit code> start=<time> end=<time> dir=<cwd>")
 # - index:   one line appended to runs/INDEX.txt when it starts and when it ends, so a new
@@ -19,7 +19,7 @@ echo "$(date '+%F %T') START $name dir=$PWD log=runs/$name.log cmd=$cmd" >> "$in
 setsid nohup bash -c "
   start=\$(date '+%F %T')
   [ -f scripts/env.sh ] && source scripts/env.sh >/dev/null 2>&1 || true
-  nice -n ${NICE_LEVEL:-10} $cmd
+  nice -n ${NICE_LEVEL:-0} $cmd
   rc=\$?
   end=\$(date '+%F %T')
   echo \"rc=\$rc start=\$start end=\$end dir=$PWD\" > '$done_f'

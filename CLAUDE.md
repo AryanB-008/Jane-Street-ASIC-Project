@@ -61,8 +61,8 @@ Tapeout, 8x4 tiles.
   what's next.
 
 - **Long runs must survive limits and exits (owner, 2026-12-14).** Start every run longer than a
-  few minutes with `scripts/detach.sh <name> <command...>`: it runs detached (setsid nohup,
-  nice), logs to `runs/<name>.log`, writes `runs/<name>.done` (rc + times) when it ends, and
+  few minutes with `scripts/detach.sh <name> <command...>`: it runs detached (setsid nohup) at
+  normal priority, logs to `runs/<name>.log`, writes `runs/<name>.done` (rc + times) when it ends, and
   appends START/END lines to `runs/INDEX.txt`. New sessions read `runs/INDEX.txt` (main repo and
   each agent worktree) first. A reboot still kills running jobs; relaunch those.
 
