@@ -1,11 +1,8 @@
 {
  "//": "Chip-config variants for .github/workflows/explore.yml (branch explore-routing). 'active' = the matrix. Each variant patches src/config.json (set/del) on top of the branch's config; 'monitor' tunes the early stop (see monitor.py).",
  "active": [
-  "r_m1",
-  "r_m2",
-  "r_m1_latch",
-  "r_m2_latch",
-  "r_m1_swap"
+  "ext_r_m1",
+  "ext_r_m1_latch"
  ],
  "variants": {
   "c_m1_obs": {
@@ -461,6 +458,56 @@
      "FS"
     ]
    }
+  },
+  "ext_r_m1": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     857.6,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1284.72,
+     3.78,
+     "FS"
+    ]
+   },
+   "src_overlay": "scripts/pe/explore/src_ext"
+  },
+  "ext_r_m1_latch": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "VERILOG_DEFINES": [
+     "MT_RF_LATCH"
+    ],
+    "RUN_IRDROP_REPORT": false
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     857.6,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1284.72,
+     3.78,
+     "FS"
+    ]
+   },
+   "src_overlay": "scripts/pe/explore/src_ext"
   }
- }
+ },
+ "//ext": "src_ext = mt_port.v/mt_ports.v of the external-clock branch worktree-agent-a33f4ade4c908f1b0 (b2003f9), the only files that differ from main"
 }

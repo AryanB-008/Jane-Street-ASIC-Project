@@ -31,6 +31,12 @@ for k, val in v.get("set", {}).items():
     cfg[k] = val
 place(cfg, v)
 json.dump(cfg, open("src/config.json", "w"), indent=2)
+if v.get("src_overlay"):  # another design version's RTL files, copied over src/
+    import glob
+    import shutil
+    for f in glob.glob(v["src_overlay"] + "/*.v"):
+        shutil.copy(f, "src/")
+        print("overlay", f)
 if v.get("patch"):
     subprocess.run(["git", "apply", v["patch"]], check=True)
 print(json.dumps({k: cfg[k] for k in sorted(cfg) if k not in ("MACROS",)}, indent=1))
