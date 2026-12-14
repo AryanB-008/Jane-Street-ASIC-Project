@@ -4,7 +4,7 @@
     python3 verif/analog/run.py            # full sweep -> verif/analog/results/
     python3 verif/analog/run.py --quick    # tt corner, 4 mA pad, 2.2k/100p only (smoke test)
 
-Model: the PDK's own IO cell netlist (sg13cmos5l_IOPadInOut4mA / 30mA, transistor level,
+Model: the PDK's own IO cell netlist (sg13cmos5l_IOPadInOut4mA / 16mA / 30mA, transistor level,
 PSP103 models via OSDI) used open-drain the way our ports use it: c2p tied 0, c2p_en toggled.
 Bus: pull-up R to IOVDD (the bus VDD), lumped bus capacitance C on the pad. The uio pins reach
 the pad through Tiny Tapeout's digital mux (logic gates, no series resistor), so no series R.
@@ -40,7 +40,7 @@ def pdk_dir():
              " build it with libs.tech/verilog-a/openvaf-compile-va.sh)")
 
 
-PADS = ["4mA", "30mA"]
+PADS = ["4mA", "16mA", "30mA"]
 # corner: (model corner, temp C, core VDD, IOVDD = bus VDD)
 CORNERS = {"tt": ("mos_tt", 25, 1.20, 3.3), "ss": ("mos_ss", 125, 1.08, 3.0),
            "ff": ("mos_ff", -40, 1.32, 3.6)}
@@ -49,13 +49,13 @@ CAPS = [50e-12, 100e-12, 200e-12, 400e-12]
 
 CLK = 1 / 60e6        # core clock
 SYNC = 3 * CLK        # assumed input synchroniser + sampling slack for the SCL readback
-# Presets from sw/lib/i2c.c (cycles): period, sub, q, low, sda_delay, t_cond
-PRESETS = {"100k": (600, 2, 300, 1, 150, 300), "400k": (150, 3, 50, 2, 50, 100)}
+# Presets from sw/lib/i2c.c (merged 5df4287) (cycles): period, sub, q, low, sda_delay, t_cond
+PRESETS = {"100k": (640, 2, 320, 1, 105, 372), "400k": (164, 2, 82, 1, 28, 120)}
 # UM10204 Table 10: tLOW, tHIGH, tSU;DAT, tVD;DAT max, tSU;STO, tr max, tf max
 SPEC = {"100k": dict(tlow=4.7e-6, thigh=4.0e-6, tsudat=250e-9, tvd=3.45e-6, tsusto=4.0e-6,
-                     tr=1000e-9, tf=300e-9),
+                     tbuf=4.7e-6, tr=1000e-9, tf=300e-9),
         "400k": dict(tlow=1.3e-6, thigh=0.6e-6, tsudat=100e-9, tvd=0.9e-6, tsusto=0.6e-6,
-                     tr=300e-9, tf=300e-9)}
+                     tbuf=1.3e-6, tr=300e-9, tf=300e-9)}
 VOL_MAX = 0.4
 
 
@@ -164,6 +164,15 @@ def driver_checks(row, mode):
         "tVD;DAT": s["tvd"] - (tdel - f30 + r70),
         # STOP: SCL rising 70 % -> SDA rising 30 %
         "tSU;STO": tcond - r70 + r30 - s["tsusto"],
+        # tBUF and tSU;STA (spec 4.7 / 1.3 and 4.7 / 0.6 us): tc from a rise (70 %) to a fall
+        "tBUF/tSU;STA": tcond - r70 + f30 - s["tbuf"],
+        # our SDA sample (at d + P/2 - S after SCL falls) must come after SCL has risen to
+        # 70 %, after a target's data is valid (tVD;DAT max), and before SCL falls again
+        "SDA sample": min(tdel + period * CLK / 2 - SYNC - (tlow + r70),
+                          tdel + period * CLK / 2 - SYNC - s["tvd"],
+                          period * CLK - (tdel + period * CLK / 2)),
+        # i2c_stop() reads the bus back tc after releasing SDA: the core must see it high
+        "STOP readback": tcond - SYNC - row["tin"],
         # our own SCL readback samples mid sub-bit: the core input must see SCL high by then
         "readback": q * CLK / 2 - SYNC - row["tin"],
     }
@@ -249,7 +258,8 @@ def main():
           "|---|" + "---|" * len(corners)]
     for pad in pads:
         md.append(f"| {pad} | " + " | ".join(
-            f"{vol3[(pad, c)]:.3f} V" + ("" if vol3[(pad, c)] <= VOL_MAX else " FAIL")
+            ("cannot sink 3 mA FAIL" if vol3[(pad, c)] > CORNERS[c][3] else
+             f"{vol3[(pad, c)]:.3f} V" + ("" if vol3[(pad, c)] <= VOL_MAX else " FAIL"))
             for c in corners) + " |")
 
     def cell(sel, mode):
@@ -276,18 +286,22 @@ def main():
                     cell(lambda r: r["pad"] == pad and r["R"] == rr and r["C"] == cc, mode)
                     for cc in caps) + " |")
     md.append("\nFAIL codes: tr/tf/tf<min/VOL = bus electrical spec (VOL at the bus's own "
-              "pull-up current); tLOW/tHIGH/tSU;DAT/tVD;DAT/tSU;STO = timing our presets "
-              "produce with these edges; readback = SCL not yet seen high by the core when our "
+              "pull-up current); VOL>VIL = the low level stays above 0.3 VDD; "
+              "tLOW/tHIGH/tSU;DAT/tVD;DAT/tSU;STO/tBUF/tSU;STA = timing our presets "
+              "produce with these edges; SDA sample = our SDA sample point not after SCL "
+              "70 % and tVD;DAT max; STOP readback = i2c_stop() reads the bus before it "
+              "rose; readback = SCL not yet seen high by the core when our "
               "SCL port samples it (falsely reported as clock stretching).")
     # RC budget of each driver check: largest R*C (over all pads/corners) at which it still
     # passes, and smallest at which it fails.
-    md.append("\n## Driver RC budget (R*C, all pads and corners)\n")
+    md.append("\n## Driver RC budget (R*C, all pads and corners whose bus VOL <= 0.4 V)\n")
     md.append("| mode | check | largest R*C passing | smallest R*C failing |")
     md.append("|---|---|---|---|")
     for mode in PRESETS:
         for k in driver_checks(rows[0], mode):
-            ok = [r["R"] * r["C"] for r in rows if driver_checks(r, mode)[k] >= 0]
-            bad = [r["R"] * r["C"] for r in rows if driver_checks(r, mode)[k] < 0]
+            valid = [r for r in rows if r["vol"] <= VOL_MAX]
+            ok = [r["R"] * r["C"] for r in valid if driver_checks(r, mode)[k] >= 0]
+            bad = [r["R"] * r["C"] for r in valid if driver_checks(r, mode)[k] < 0]
             f = lambda xs, fn: f"{fn(xs) * 1e9:.0f} ns" if xs else "-"
             md.append(f"| {mode} | {k} | {f(ok, max)} | {f(bad, min)} |")
     md.append("\nfall time tf (70-30 %), ns, range over corners:\n")
