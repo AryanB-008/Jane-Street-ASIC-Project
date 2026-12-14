@@ -41,6 +41,9 @@ Tapeout, 8x4 tiles.
 - Vivado runs on this machine (owner installs it under their home folder, decided 2026-12-13; no sudo). FPGA board: Real Digital Boolean
   Board (Spartan-7 XC7S50).
 - Plain language in explanations.
+- **Failed downloads go to the owner (2026-12-14).** If an approved download fails (blocked,
+  network error, missing asset), do not work around it: report the exact URL/file and the target
+  folder; the owner downloads it manually.
 - **Never cut a feature without asking (owner, 2026-12-13).** If an area/routing/timing fix fails,
   first do a wide-scope study of everything that can be changed or optimised while keeping the
   same feature set (synthesis/flow settings, floorplan and macro placement, power grid, cell
