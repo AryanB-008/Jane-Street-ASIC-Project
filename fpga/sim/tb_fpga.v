@@ -15,19 +15,19 @@ module tb_fpga ();
     reg        btn_rst;
     reg  [3:0] sw;
     reg        uart_rxd;
-    reg        pmod_ja7_i;
-    reg  [7:0] jc_drv;                      // what the "outside world" drives on Pmod JC
-    reg  [7:0] jc_en;                       // per pin: 1 = the testbench drives it
+    reg        ui3_pin;
+    reg  [7:0] uio_drv;                      // what the "outside world" drives on the uio pins
+    reg  [7:0] uio_en;                       // per pin: 1 = the testbench drives it
     wire [15:0] led;
     wire        uart_txd;
-    wire [6:0]  pmod_ja_o;
-    wire [7:0]  pmod_jc;
+    wire [6:0]  uo_pin;
+    wire [7:0]  uio_pin;
 
     genvar g;
     generate
-        for (g = 0; g < 8; g = g + 1) begin : g_jc
-            assign pmod_jc[g] = jc_en[g] ? jc_drv[g] : 1'bz;
-            pulldown (pmod_jc[g]);          // weak pull-down: an undriven pin reads 0
+        for (g = 0; g < 8; g = g + 1) begin : g_uio
+            assign uio_pin[g] = uio_en[g] ? uio_drv[g] : 1'bz;
+            pulldown (uio_pin[g]);          // weak pull-down: an undriven pin reads 0
         end
     endgenerate
 
@@ -35,6 +35,6 @@ module tb_fpga ();
     // checks short; BAUD as on the board.
     mt_fpga_top #(.CLK_MHZ(60), .BAUD(1_000_000), .STRETCH(10)) dut (
         .clk100(clk100), .btn_rst(btn_rst), .sw(sw), .led(led), .uart_rxd(uart_rxd),
-        .uart_txd(uart_txd), .pmod_ja_o(pmod_ja_o), .pmod_ja7_i(pmod_ja7_i), .pmod_jc(pmod_jc)
+        .uart_txd(uart_txd), .uo_pin(uo_pin), .ui3_pin(ui3_pin), .uio_pin(uio_pin)
     );
 endmodule

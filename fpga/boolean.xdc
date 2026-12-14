@@ -15,9 +15,9 @@
 ##        SHA-256 d442b85c76f2201ceb6f6aa5f999567d2f20db42056060c9b20e5722d318826e (Boolean_manual_fig7_expansion.svg)
 ## I/O standard: all banks' VCCO are on the 3.3 V rail [SCH sheet 13] -> LVCMOS33 everywhere.
 ##
-## Pmod choice: Pmod A (J1 bottom) and Pmod C (J2 top). Both sources agree pin by pin for Pmods
-## A, C and D. They DISAGREE for Pmod B (J1 top): [SCH] puts B16/A16 on Pmod pins 7/8 and
-## B17/A17 on pins 3/4, [RM] Figure 7 the other way round; so Pmod B is not used.
+## Pmod pins: in fpga/pins_*.xdc (see there). [SCH] and [RM] agree pin by pin for Pmods A, C
+## and D; they DISAGREE for Pmod B (J1 top): [SCH] puts B17/A17 on Pmod pins 3/4 and B16/A16
+## on pins 7/8, [RM] Figure 7 the other way round.
 
 ## ---------------------------------------------------------------- 100 MHz oscillator
 set_property -dict {PACKAGE_PIN F14 IOSTANDARD LVCMOS33} [get_ports clk100]   ;# [XDC] clk F14; [RM] MRCC pin F14
@@ -57,34 +57,9 @@ set_property -dict {PACKAGE_PIN A4 IOSTANDARD LVCMOS33} [get_ports {led[15]}]   
 set_property -dict {PACKAGE_PIN V12 IOSTANDARD LVCMOS33} [get_ports uart_rxd]   ;# [XDC] UART_rxd V12; [SCH] UART_TXD_IN (FTDI TXD) -> FPGA in
 set_property -dict {PACKAGE_PIN U11 IOSTANDARD LVCMOS33} [get_ports uart_txd]   ;# [XDC] UART_txd U11; [SCH] UART_RXD_OUT (FTDI RXD) <- FPGA out
 
-## ---------------------------------------------------------------- Pmod A ("JA", J1 lower half)
-## Pmod pins 1-4 one row, 7-10 the other (5/11 GND, 6/12 3.3 V). JA1-4, JA7-9 = uo_out[0..6]
-## (outputs, GPIO 0..6), JA10 = ui_in[3] (input, GPIO 15). [SCH] sheet 5 J1 pins 1-4 = JA1_P,
-## JA1_N, JA2_P, JA2_N, pins 30-27 (opposite) = JA3_P, JA3_N, JA4_P, JA4_N; sheet 11 balls.
-set_property -dict {PACKAGE_PIN B13 IOSTANDARD LVCMOS33} [get_ports {pmod_ja_o[0]}]   ;# JA1  [SCH] JA1_P B13  [RM] B13
-set_property -dict {PACKAGE_PIN A13 IOSTANDARD LVCMOS33} [get_ports {pmod_ja_o[1]}]   ;# JA2  [SCH] JA1_N A13  [RM] A13
-set_property -dict {PACKAGE_PIN B14 IOSTANDARD LVCMOS33} [get_ports {pmod_ja_o[2]}]   ;# JA3  [SCH] JA2_P B14  [RM] B14
-set_property -dict {PACKAGE_PIN A14 IOSTANDARD LVCMOS33} [get_ports {pmod_ja_o[3]}]   ;# JA4  [SCH] JA2_N A14  [RM] A14
-set_property -dict {PACKAGE_PIN E12 IOSTANDARD LVCMOS33} [get_ports {pmod_ja_o[4]}]   ;# JA7  [SCH] JA3_P E12  [RM] E12
-set_property -dict {PACKAGE_PIN D12 IOSTANDARD LVCMOS33} [get_ports {pmod_ja_o[5]}]   ;# JA8  [SCH] JA3_N D12  [RM] D12
-set_property -dict {PACKAGE_PIN C13 IOSTANDARD LVCMOS33} [get_ports {pmod_ja_o[6]}]   ;# JA9  [SCH] JA4_P C13  [RM] C13
-set_property -dict {PACKAGE_PIN C14 IOSTANDARD LVCMOS33} [get_ports pmod_ja7_i]       ;# JA10 [SCH] JA4_N C14  [RM] C14
-
-## ---------------------------------------------------------------- Pmod C ("JC", J2 upper half)
-## JC1-4 = uio[0..3], JC7-10 = uio[4..7] (bidirectional through IOBUFs driven by uio_oe; GPIO
-## 7..14). [SCH] sheet 5 J2 pins 1-4 = JC1_P, JC1_N, JC2_P, JC2_N, pins 30-27 = JC3_P, JC3_N,
-## JC4_P, JC4_N; sheet 12 balls.
-set_property -dict {PACKAGE_PIN T6 IOSTANDARD LVCMOS33} [get_ports {pmod_jc[0]}]   ;# JC1  [SCH] JC1_P T6  [RM] T6
-set_property -dict {PACKAGE_PIN T5 IOSTANDARD LVCMOS33} [get_ports {pmod_jc[1]}]   ;# JC2  [SCH] JC1_N T5  [RM] T5
-set_property -dict {PACKAGE_PIN R5 IOSTANDARD LVCMOS33} [get_ports {pmod_jc[2]}]   ;# JC3  [SCH] JC2_P R5  [RM] R5
-set_property -dict {PACKAGE_PIN T4 IOSTANDARD LVCMOS33} [get_ports {pmod_jc[3]}]   ;# JC4  [SCH] JC2_N T4  [RM] T4
-set_property -dict {PACKAGE_PIN R7 IOSTANDARD LVCMOS33} [get_ports {pmod_jc[4]}]   ;# JC7  [SCH] JC3_P R7  [RM] R7
-set_property -dict {PACKAGE_PIN R6 IOSTANDARD LVCMOS33} [get_ports {pmod_jc[5]}]   ;# JC8  [SCH] JC3_N R6  [RM] R6
-set_property -dict {PACKAGE_PIN P6 IOSTANDARD LVCMOS33} [get_ports {pmod_jc[6]}]   ;# JC9  [SCH] JC4_P P6  [RM] P6
-set_property -dict {PACKAGE_PIN P5 IOSTANDARD LVCMOS33} [get_ports {pmod_jc[7]}]   ;# JC10 [SCH] JC4_N P5  [RM] P5
-
-## Pmod outputs: modest drive, slow edges (protocol pins run at most a few MHz).
-set_property -dict {DRIVE 8 SLEW SLOW} [get_ports {pmod_ja_o[*] pmod_jc[*]}]
+## ---------------------------------------------------------------- Pmod pins
+## In a separate pin-map file, chosen by build.tcl: pins_ac.xdc (default, verified),
+## pins_ab_sch.xdc / pins_ab_man.xdc (Pmods A+B, two candidates, NOT verified).
 
 ## ---------------------------------------------------------------- configuration
 set_property CFGBVS VCCO [current_design]
