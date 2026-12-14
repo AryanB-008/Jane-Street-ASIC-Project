@@ -46,6 +46,12 @@ step, so a fresh session (possibly on another account) can continue.
 - Agent E2 (worktree agent-a09831d3bf8248f87): closing the unproven EQY partitions (49 on the
   current netlist: 44 synthesized register copies, 2 output-port naming, 2+ SRAM enables); WIP
   6b5107d, its eqy.sh is mid-change (main's is the working one).
+- I2C presets (agent I, WIP 3fbb6a3, NOT merged): with a modelled RC rise (RC 300 ns @400k, 1 us
+  @100k) the OLD presets violated tVD;DAT, tHIGH (both speeds), tSU;STA/tBUF (100k); STOP readback
+  too early. NEW presets: 400k -> P=164 (366 kHz), 100k -> P=640 (93.75 kHz), sda_delay 28/105;
+  repeated-START and STOP readback fixed; test_i2c.py checks all 8 rules at RC 0 and at budget.
+  Verilator i2c_sim/400k/100k + all_four pass. Pending (detached in I's worktree):
+  runs/ic_suite.done (Icarus), runs/iss_tests.done (model tests). Merge when both pass.
 - ANALOG I2C (N2, ngspice + PDK models; results in its worktree verif/analog/results/summary.md,
   rerun: scripts/detach.sh analog_i2c python3 verif/analog/run.py):
   - VOL at 3 mA: 4 mA pad 0.94 V (FAILS 0.4 V), 16 mA pad 0.17 V, 30 mA pad 0.087 V. Which pad
