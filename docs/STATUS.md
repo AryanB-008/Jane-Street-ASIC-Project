@@ -21,6 +21,31 @@ step, so a fresh session (possibly on another account) can continue.
   wheel and a standalone `sta`, the preflight checks both). Then
   `scripts/detach.sh harden scripts/harden-local.sh` (~8 threads, watch RAM).
 
+## Session 13 end (2026-12-14, midday) — READ THIS FIRST
+
+- FIRST: read runs/INDEX.txt in main and every .claude/worktrees/agent-*/runs/INDEX.txt
+  (scripts/safe-to-restart.sh lists what is still running). CI gds #5 for ee69fc8: runs/ci_gds5.done.
+- LibreLane's pinned OpenROAD 26.4 installed (owner-approved) in tools/tt-venv: full local
+  hardening now works (harden-local.sh version check fixed). Local build of main FAILED at step 38
+  (DPL negotiation legalizer did not converge, 256 violations after ~3,600 hold buffers; the
+  PSM-0069 lines are expected before ExtendPowerStripes, CI #4 has them too). Z's branch passed
+  that step (luck-dependent). Owner wants the uncertainty REMOVED: agent P2 (worktree
+  agent-a2e21667a12ee504e) finds a robust same-feature fix (padding/density/legalizer/latch RF).
+  Z's branch full build: Z worktree runs/harden_ext.done.
+- Merged this session: T2 port gap tests (06fb347; mt_port kill 83.4 -> 92.5%, 98.9% excl.
+  equivalent), F FPGA build (6ff4dda; 60/50 MHz timing met with build.tcl directives), L harden
+  script fixes, bit-order rule (b78705f, owner: CFG[15] must not change mid-transfer).
+- FPGA (agent F, worktree agent-a396a92baa7558e2a): all Boolean pins verified from the official
+  schematic/manual (tools/boolean-board/); chip on Pmod A + Pmod C (B pins disputed between docs);
+  50 MHz bitstream building; 60 MHz pending. Owner asked for an adjacent A+B option + a pin-finder
+  bitstream + one-Pmod grouping for the logic analyzer (in progress).
+- I2C: 400 kHz preset violates tVD;DAT with realistic pull-ups (sda_delay 50 cycles); agent I
+  (worktree agent-af28580cdbb7c3031) fixing presets + RC-aware test. Analog check: openvaf-r
+  installed (tools/bin, from fides.fe.uni-lj.si, sha256 bd4854a6...), PDK models compiled;
+  agent N2 (worktree agent-a68b2f7e28a2edafe) running ngspice I2C rise/fall/VOL.
+- Agent E2 (worktree agent-a09831d3bf8248f87): closing the 51 unproven EQY partitions.
+- Owner rules added: failed downloads -> report URL + folder to the owner.
+
 ## Session 12b (2026-12-14, 11:10) — READ THIS FIRST
 
 - Agents (F, T2, Z) hit the usage limit (resets 15:30); resume them then. CI gds for ee69fc8
