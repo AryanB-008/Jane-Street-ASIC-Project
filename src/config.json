@@ -28,6 +28,23 @@
   "SYNTH_STRATEGY": "AREA 2",
   "CLOCK_UNCERTAINTY_CONSTRAINT": 0.15,
 
+  "//": "Routing fix (2026-12-14; gds #4 timed out in detailed routing, see scripts/pe/route-sweep-results.md).",
+  "//": "Metal3 was the only horizontal signal layer (Metal1 unused, TopMetal1 is TT power): it",
+  "//": "overflowed, and global routing then sent wires across the SRAMs, which have no horizontal",
+  "//": "layer at all, giving the thousands of Metal4 shorts detailed routing never fixed.",
+  "//": "Route signals on Metal1 too (the PDK default starts at Metal2); clocks stay on Metal2-4.",
+  "//": "Local check (scripts/route-estimate.sh, runs/psm/drt.tcl): global-routing overflow 0 (was",
+  "//": "12,494 locally), detailed routing converging (gds #4 netlist: 168k -> 548 in 13 iterations).",
+  "RT_MIN_LAYER": "Metal1",
+  "RT_CLOCK_MIN_LAYER": "Metal2",
+  "//": "No signal wires on Metal4 over the SRAMs (the macro LEF leaves gaps in its Metal4 blockage",
+  "//": "between its power columns, which global routing counts as capacity); LibreLane removes the",
+  "//": "obstructions again after detailed routing.",
+  "ROUTING_OBSTRUCTIONS": [
+    ["Metal4", 3.36, 3.78, 420.0, 340.24],
+    ["Metal4", 430.48, 3.78, 847.12, 340.24]
+  ],
+
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.05,
   "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.05,
