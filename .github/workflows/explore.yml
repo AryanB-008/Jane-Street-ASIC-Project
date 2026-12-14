@@ -1,0 +1,77 @@
+# Parallel chip-config exploration (branch explore-routing only; owner-approved 2026-12-14).
+# Each matrix job = one variant from scripts/pe/explore/variants.json ("active" list), applied to
+# src/config.json, then the same hardening as TinyTapeout/tt-gds-action@ttihp27a (tt_tool
+# --harden in the LibreLane 3.1.0rc1 container). Progress and results are reported as check-run
+# annotations (readable without login through the public API).
+name: explore
+
+on:
+  push:
+    branches: [explore-routing]
+
+jobs:
+  setup:
+    runs-on: ubuntu-26.04
+    outputs:
+      variants: ${{ steps.m.outputs.variants }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: m
+        run: echo "variants=$(python3 -c 'import json;print(json.dumps(json.load(open("scripts/pe/explore/variants.json"))["active"]))')" >> $GITHUB_OUTPUT
+
+  build:
+    needs: setup
+    runs-on: ubuntu-26.04
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(needs.setup.outputs.variants) }}
+    env:
+      PDK: ihp-sg13cmos5l
+      TT_ARGS: --pdk ihp-sg13cmos5l
+      LIBRELANE_VERSION: 3.1.0rc1
+      VARIANT: ${{ matrix.variant }}
+      BUDGET_MIN: 325
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Checkout tt-support-tools (as tt-gds-action)
+        uses: actions/checkout@v7
+        with:
+          repository: TinyTapeout/tt-support-tools
+          ref: main
+          path: tt
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: pip install -r tt/requirements.txt
+      - name: Apply variant
+        run: python3 scripts/pe/explore/apply_variant.py "$VARIANT"
+      - run: ./tt/tt_tool.py --create-user-config $TT_ARGS
+      - run: pip install librelane==$LIBRELANE_VERSION
+      - name: Harden (monitored)
+        timeout-minutes: 335
+        run: python3 scripts/pe/explore/monitor.py
+      - name: Summary
+        if: always()
+        run: python3 scripts/pe/explore/summary.py
+      - name: Keep logs and DRC reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: explore-${{ matrix.variant }}
+          retention-days: 10
+          if-no-files-found: ignore
+          path: |
+            harden.log
+            explore_state.json
+            runs/wokwi/resolved.json
+            runs/wokwi/final/metrics.json
+            runs/wokwi/*/*.log
+            runs/wokwi/*/*.rpt
+            runs/wokwi/*/*.drc
+            runs/wokwi/*/drt-run-*/*.drc*
+            runs/wokwi/*/or_metrics_out.json

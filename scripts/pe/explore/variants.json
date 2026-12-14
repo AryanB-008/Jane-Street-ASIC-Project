@@ -1,0 +1,29 @@
+{
+  "//": "Chip-config variants for .github/workflows/explore.yml (branch explore-routing). 'active' = the matrix. Each variant patches src/config.json (set/del) on top of the branch's config; 'monitor' tunes the early stop (see monitor.py).",
+  "active": [
+    "c_m1_obs", "m1", "m2", "m1_latch", "m2_latch", "m1_latch_cg", "m2_latch_cg",
+    "m1_right", "m1_latch_right", "m1_split", "m1_latch_split", "m1_vhalo20"
+  ],
+  "variants": {
+    "c_m1_obs": {"set": {"RT_MIN_LAYER": "Metal1", "ROUTING_OBSTRUCTIONS": [["Metal4", 3.36, 3.78, 420.0, 340.24], ["Metal4", 430.48, 3.78, 847.12, 340.24]], "DRT_SAVE_DRC_REPORT_ITERS": 1}},
+    "m1": {"set": {"RT_MIN_LAYER": "Metal1", "DRT_SAVE_DRC_REPORT_ITERS": 1}, "del": ["ROUTING_OBSTRUCTIONS"]},
+    "m2": {"set": {"RT_MIN_LAYER": "Metal2", "DRT_SAVE_DRC_REPORT_ITERS": 1}, "del": ["ROUTING_OBSTRUCTIONS"]},
+    "m1_latch": {"set": {"RT_MIN_LAYER": "Metal1", "VERILOG_DEFINES": ["MT_RF_LATCH"], "DRT_SAVE_DRC_REPORT_ITERS": 1}, "del": ["ROUTING_OBSTRUCTIONS"]},
+    "m2_latch": {"set": {"RT_MIN_LAYER": "Metal2", "VERILOG_DEFINES": ["MT_RF_LATCH"], "DRT_SAVE_DRC_REPORT_ITERS": 1}, "del": ["ROUTING_OBSTRUCTIONS"]},
+    "m1_latch_cg": {"set": {"RT_MIN_LAYER": "Metal1", "VERILOG_DEFINES": ["MT_RF_LATCH"], "SYNTH_CLOCKGATE_MIN_WIDTH": 8, "SYNTH_CLOCKGATE_POSEDGE_ICG": "sg13cmos5l_lgcp_1/GATE/CLK/GCLK", "DRT_SAVE_DRC_REPORT_ITERS": 1}, "del": ["ROUTING_OBSTRUCTIONS"]},
+    "m2_latch_cg": {"set": {"RT_MIN_LAYER": "Metal2", "VERILOG_DEFINES": ["MT_RF_LATCH"], "SYNTH_CLOCKGATE_MIN_WIDTH": 8, "SYNTH_CLOCKGATE_POSEDGE_ICG": "sg13cmos5l_lgcp_1/GATE/CLK/GCLK", "DRT_SAVE_DRC_REPORT_ITERS": 1}, "del": ["ROUTING_OBSTRUCTIONS"]},
+    "m1_right": {"set": {"RT_MIN_LAYER": "Metal1", "DRT_SAVE_DRC_REPORT_ITERS": 1,
+      "MACROS": {"RM_IHPSG13_1P_1024x32_c2_bm_bist": {"instances": {"u_top.u_imem.g_1k.u_mem": {"location": [868.84, 3.78], "orientation": "FS"}, "u_top.u_dmem.g_1k.u_mem": {"location": [1295.96, 3.78], "orientation": "FS"}}, "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x32_c2_bm_bist.gds"], "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x32_c2_bm_bist.lef"], "lib": {"*_typ_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_typ_1p20V_25C.lib"], "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_fast_1p32V_m55C.lib"], "*_slow_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_slow_1p08V_125C.lib"]}}}},
+      "del": ["ROUTING_OBSTRUCTIONS"]},
+    "m1_latch_right": {"set": {"RT_MIN_LAYER": "Metal1", "VERILOG_DEFINES": ["MT_RF_LATCH"], "DRT_SAVE_DRC_REPORT_ITERS": 1,
+      "MACROS": {"RM_IHPSG13_1P_1024x32_c2_bm_bist": {"instances": {"u_top.u_imem.g_1k.u_mem": {"location": [868.84, 3.78], "orientation": "FS"}, "u_top.u_dmem.g_1k.u_mem": {"location": [1295.96, 3.78], "orientation": "FS"}}, "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x32_c2_bm_bist.gds"], "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x32_c2_bm_bist.lef"], "lib": {"*_typ_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_typ_1p20V_25C.lib"], "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_fast_1p32V_m55C.lib"], "*_slow_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_slow_1p08V_125C.lib"]}}}},
+      "del": ["ROUTING_OBSTRUCTIONS"]},
+    "m1_split": {"set": {"RT_MIN_LAYER": "Metal1", "DRT_SAVE_DRC_REPORT_ITERS": 1,
+      "MACROS": {"RM_IHPSG13_1P_1024x32_c2_bm_bist": {"instances": {"u_top.u_imem.g_1k.u_mem": {"location": [3.36, 3.78], "orientation": "FS"}, "u_top.u_dmem.g_1k.u_mem": {"location": [1295.96, 3.78], "orientation": "FS"}}, "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x32_c2_bm_bist.gds"], "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x32_c2_bm_bist.lef"], "lib": {"*_typ_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_typ_1p20V_25C.lib"], "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_fast_1p32V_m55C.lib"], "*_slow_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_slow_1p08V_125C.lib"]}}}},
+      "del": ["ROUTING_OBSTRUCTIONS"]},
+    "m1_latch_split": {"set": {"RT_MIN_LAYER": "Metal1", "VERILOG_DEFINES": ["MT_RF_LATCH"], "DRT_SAVE_DRC_REPORT_ITERS": 1,
+      "MACROS": {"RM_IHPSG13_1P_1024x32_c2_bm_bist": {"instances": {"u_top.u_imem.g_1k.u_mem": {"location": [3.36, 3.78], "orientation": "FS"}, "u_top.u_dmem.g_1k.u_mem": {"location": [1295.96, 3.78], "orientation": "FS"}}, "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x32_c2_bm_bist.gds"], "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x32_c2_bm_bist.lef"], "lib": {"*_typ_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_typ_1p20V_25C.lib"], "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_fast_1p32V_m55C.lib"], "*_slow_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_slow_1p08V_125C.lib"]}}}},
+      "del": ["ROUTING_OBSTRUCTIONS"]},
+    "m1_vhalo20": {"set": {"RT_MIN_LAYER": "Metal1", "FP_MACRO_VERTICAL_HALO": 20, "FP_MACRO_HORIZONTAL_HALO": 20, "DRT_SAVE_DRC_REPORT_ITERS": 1}, "del": ["ROUTING_OBSTRUCTIONS"]}
+  }
+}
