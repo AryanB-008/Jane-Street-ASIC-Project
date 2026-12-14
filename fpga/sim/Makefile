@@ -32,9 +32,20 @@ IHP_1P = $(TEST_DIR)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v \
          $(TEST_DIR)/sram_model/RM_IHPSG13_1P_1024x32_c2_bm_bist.v
 
 ifeq ($(TB),tb_fpga)
+ifdef CHIP_NETLIST
+# Netlist check: the chip as Vivado synthesized it (fpga/build.tcl writes chip_funcsim.v), with
+# Vivado's own primitive models; the wrapper stays RTL. Icarus only. Example:
+#   make -C fpga/sim CHIP_NETLIST=$PWD/fpga/out/build_60/chip_funcsim.v SIM_BUILD=sim_build/net60
+XILINX_VIVADO ?= $(abspath $(dir $(shell which vivado))/..)
+UNISIMS = $(XILINX_VIVADO)/data/verilog/src/unisims
+VERILOG_SOURCES = $(CHIP_NETLIST) $(BRIDGE) $(FPGA_DIR)/mt_clkgen.v $(FPGA_DIR)/mt_fpga_top.v \
+                  $(CURDIR)/xilinx_stubs.v $(CURDIR)/tb_fpga.v $(XILINX_VIVADO)/data/verilog/src/glbl.v
+COMPILE_ARGS += -y $(UNISIMS) -s glbl
+else
 VERILOG_SOURCES = $(addprefix $(SRC_DIR)/,$(CHIP_SOURCES)) $(FPGA_DIR)/mt_sram.v $(BRIDGE) \
                   $(FPGA_DIR)/mt_clkgen.v $(FPGA_DIR)/mt_fpga_top.v $(CURDIR)/xilinx_stubs.v \
                   $(CURDIR)/tb_fpga.v
+endif
 else ifeq ($(TB),tb_bridge)
 VERILOG_SOURCES = $(BRIDGE) $(CURDIR)/tb_bridge.v
 else ifeq ($(TB),tb_sram_eq)

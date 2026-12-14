@@ -39,6 +39,31 @@ step, so a fresh session (possibly on another account) can continue.
   worktree runs/route_e2.done, route_e3.done. Next for Z: localise which part adds the wiring.
 - F: Vivado check-mode builds at 60/50 MHz exited 1 (pins-not-verified gate), exploratory exp_60/
   exp_50 exited 0; F to analyse in fpga/build/ of its worktree and finish the pin check.
+## FPGA agent (2026-12-14) — Vivado build + Boolean pin check
+
+- Pins checked against Real Digital's official Boolean constraints file (realdigital.org
+  downloads/8d5c167add28c014173edcf51db78bb9.txt, SHA-256 4ad1c2f9...a6d3; copy in
+  tools/boolean-board/Boolean.xdc, git-ignored). Clock F14, BTN0 J2, SW0-3, LD0-15 and UART
+  (V12 rxd, U11 txd) match, all LVCMOS33. The file has NO Pmod pins: our 16 Pmod guesses were
+  7-segment pins (11) or not package pins at all (5) and are removed (`PACKAGE_PIN TODO`).
+  `## PINS_NOT_VERIFIED` stays, so no bitstream yet. Only the Upgrade board has the Pmod+
+  connectors. NEXT (owner): approve downloading the Boolean reference manual/schematic (or
+  read it yourself) to fill the 16 Pmod pins, UART direction and BTN0 polarity
+  (fpga/README.md section 0).
+- Vivado 2026.2 runs (build.tcl `check` mode = no bitstream): default flow failed timing
+  (60 MHz WNS -4.768 ns, 50 MHz -1.839 ns; all failing paths start at timed-port CFG registers:
+  pin-mux claim chain -> uo_out read-back -> port input select -> start/event time, 41 levels).
+  Fixed FPGA-side only: synthesis -retiming + PerformanceOptimized, Explore/ExtraTimingOpt/
+  AggressiveExplore directives. Now 60 MHz WNS +0.003 ns / WHS +0.026 ns, 50 MHz +0.371 /
+  +0.049 ns, TNS 0. Utilization 60 MHz: 5,820 LUTs (17.9%), 3,588 FFs, 3 BRAM tiles, 0 DSP.
+- `u_chip` has keep_hierarchy; build.tcl writes chip_funcsim.v; new fpga/sim/netlist-test.sh
+  runs the wrapper bench + full-chip suites on the Vivado netlist with unisims.
+- timing.xdc: dropped the LOCKED false path (no valid startpoint, Vivado critical warning).
+- Netlist check (Vivado netlist + unisims, Icarus) at stop: 60 MHz tt_top 1/1, system 12/12,
+  proto_uart_rx 1/1 PASS; 50 MHz tt_top PASS; wrapper bench + other protocol/i2c/all_four
+  suites still running detached in the FPGA agent worktree (runs/INDEX.txt there:
+  net60_rest, net60_all (its fpga_wrapper), net50_quick2), 0 failures so far. NEXT: read those
+  .done/.log files; then merge this branch.
 
 ## Session 12 (2026-12-14 morning) — READ THIS FIRST
 

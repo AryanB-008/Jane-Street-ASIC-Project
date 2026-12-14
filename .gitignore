@@ -41,6 +41,7 @@ mutation/work3/
 fpga/sim/sim_build/
 fpga/sim/results.xml
 fpga/out/
+fpga/build/
 .Xil/
 vivado*.jou
 vivado*.log
