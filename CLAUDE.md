@@ -83,6 +83,8 @@ scripts/gl-test.sh <netlist.v>  # full-chip cocotb suites on a gate-level netlis
 scripts/eqy.sh <netlist.v>      # formal equivalence RTL vs synthesized netlist (EQY)
 scripts/detach.sh <name> <cmd>  # long run that survives limits/exits; results in runs/ (INDEX.txt)
 scripts/arch-test.sh           # riscv-arch-test RV32E on ISS + RTL (setup: verif/arch-test/README.md)
+scripts/coverage.sh            # Verilator line/toggle/expression coverage of the regression (report: test/sim_build/coverage/)
+scripts/mutation.sh [module]   # mcy mutation testing: kill rate + surviving mutants (results: mutation/RESULTS.txt)
 # Vivado (this machine; installed by the owner): vivado -mode batch -source fpga/build.tcl [-tclargs 50]
 ```
 (Extend this list as new flows are added.)
