@@ -36,6 +36,7 @@ formal/core_rvfi/checks/
 # mutation testing work folders (scripts/mutation.sh)
 mutation/work/
 mutation/work2/
+mutation/work3/
 # FPGA: simulation builds, Yosys estimate and Vivado outputs
 fpga/sim/sim_build/
 fpga/sim/results.xml

@@ -5,10 +5,12 @@
 #   SIZE=<n> mutants per module (default 200), SEED (default 1), JOBS (default scripts/jobs.sh)
 #   MUT_RANDOM_SEEDS, MUT_PORT_SEEDS: extra random seeds in the kill suite (mutation/test_sim.sh)
 #   KILL_SET=2 (default): kill suites lockstep2/system2, i.e. including the tests written for
-#   the gaps the first campaign found; KILL_SET=1: the original suites lockstep/system.
+#   the gaps the first campaign found; KILL_SET=1: the original suites lockstep/system;
+#   KILL_SET=3: lockstep3/system2 (lockstep2 + test_core_ports_gaps, the mt_port corners).
 #   MUT_WORK=<dir> work folder (default mutation/work), e.g. to keep both campaigns.
-#   UPGRADE_FROM=<work dir of a KILL_SET=1 campaign>: re-test only that campaign's survivors
-#   with the KILL_SET=2 suites (its kills stand, because the bigger suites contain the old ones).
+#   UPGRADE_FROM=<work dir of a campaign with a smaller KILL_SET>: re-test only that campaign's
+#   survivors with the current suites (its kills stand, because the bigger suites contain the
+#   old ones).
 #   RESUME=1 keeps existing mcy databases (cached results) and only runs what is missing, e.g.
 #   after a test was added to mutation/config.mcy.in
 # Each module gets an mcy project in mutation/work/<module>/ (git-ignored) made from
@@ -34,7 +36,11 @@ mkdir -p "$WORK"
 
 # module | kill suite | sources (module first; the others are its submodules) | eq seq
 KILL_SET=${KILL_SET:-2}
-if [ "$KILL_SET" = 1 ]; then LS=lockstep; SYS=system; else LS=lockstep2; SYS=system2; fi
+case "$KILL_SET" in
+  1) LS=lockstep; SYS=system ;;
+  3) LS=lockstep3; SYS=system2 ;;
+  *) LS=lockstep2; SYS=system2 ;;
+esac
 TABLE="mt_core|lockstep|mt_core.v mt_regfile.v mt_decode.v mt_alu.v|$SEQ
 mt_decode|lockstep|mt_decode.v|1
 mt_alu|lockstep|mt_alu.v|1

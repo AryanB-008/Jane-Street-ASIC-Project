@@ -53,6 +53,7 @@ arch_test|JOBS=2 ACT_OPTIONAL=1 scripts/arch-test.sh
 core_illegal|make -s -C test TB=tb_core TESTS=test_core_illegal SIM_BUILD=sim_build/rtl_core_illegal
 core_threads|make -s -C test TB=tb_core TESTS=test_core_threads SIM_BUILD=sim_build/rtl_core_threads
 core_pinmux|make -s -C test TB=tb_core TESTS=test_core_pinmux SIM_BUILD=sim_build/rtl_core_pinmux
+ports_gaps|make -s -C test TB=tb_core TESTS=test_core_ports_gaps SIM_BUILD=sim_build/rtl_ports_gaps PORT_GAPS_LONG=1
 debug_threads|make -s -C test TB=tb TESTS=test_debug_threads WAVES=0 SIM_BUILD=sim_build/rtl_debug_threads
 S
 )
