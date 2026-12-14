@@ -74,6 +74,17 @@ step, so a fresh session (possibly on another account) can continue.
 - Merged this session: EQY 927/927 (c7e053b), FPGA final (bitstreams 60/50 MHz, pins verified,
   pin finder; d9fbc95), analog I2C check + 4 mA pad finding (228b909, a24ef5d), write-up refresh
   (8bc7595), run-tests SIM=both fix (acd9e3c). Full regression SIM=both on main: 128/128 PASS.
+- V2 BREAKTHROUGH (WIP b4a02d8; details scripts/pe/route-sweep-results.md on its branch): in CI,
+  only "SRAMs at the RIGHT end" routes: m1_right (flop RF, all features) DRT 0 after 12 iters, 185
+  min; m1_latch_right DRT 0 after 6 iters, 91 min. Left-side variants stall on Metal4 shorts over
+  DMEM (GRT routes through it). Metal4 obstruction only adds shorts. Right-side runs then failed
+  only in the IR-drop report (PSM-0069 from the SRAM LEF's Metal4 band; KLayout shows no real metal)
+  -> candidate sets RUN_IRDROP_REPORT false: OWNER MUST APPROVE (turns off a report; DRC/LVS
+  precheck still check real layout). Best candidate config (branch 7bb6a36): SRAMs x 868.84 /
+  1295.96 FS, no obstruction, RT_MIN_LAYER Metal1, GRT_LAYER_ADJUSTMENTS 0.15 x5, irdrop off.
+  Round-3/4 CI runs (68b6ab6, 7bb6a36 incl. external-clock + latch variants) pending: read with
+  scripts/pe/explore/poll.sh <sha> (V2's worktree). Pushing explore-routing also uploaded main's
+  41 unpushed commits on that branch only (main on GitHub unchanged).
 - Critical path unchanged: routing (V2) + placement margin (P2). No push to main pending; any
   push to main needs owner permission (explore-routing pushes are pre-approved).
 
