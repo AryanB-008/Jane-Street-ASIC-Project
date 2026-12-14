@@ -37,20 +37,39 @@ SHA-256 to re-check):
 | `led[0..15]` | G1 G2 F1 F2 E1 E2 E3 E5 E6 C3 B2 A2 B3 A3 B4 A4 | constraints file |
 | `uart_rxd` (FPGA input) | V12 | constraints file `UART_rxd`; schematic sheet 9: the FT2232H's BDBUS0 (its TXD output) drives net UART_TXD_IN, which goes to V12 |
 | `uart_txd` (FPGA output) | U11 | constraints file `UART_txd`; schematic: net UART_RXD_OUT -> FT2232H BDBUS1 (its RXD input) |
-| `pmod_ja_o[0..6]`, `pmod_ja7_i` (Pmod A) | B13 A13 B14 A14 E12 D12 C13, C14 | schematic sheets 5 + 11 and manual Figure 7 agree pin by pin |
-| `pmod_jc[0..7]` (Pmod C) | T6 T5 R5 T4 R7 R6 P6 P5 | schematic sheets 5 + 12 and manual Figure 7 agree pin by pin |
+| Pmod A (J1 lower half), pins 1-4 / 7-10 | B13 A13 B14 A14 / E12 D12 C13 C14 | schematic sheets 5 + 11 and manual Figure 7 agree pin by pin |
+| Pmod C (J2 upper half), pins 1-4 / 7-10 | T6 T5 R5 T4 / R7 R6 P6 P5 | schematic sheets 5 + 12 and manual Figure 7 agree pin by pin |
+| Pmod B (J1 upper half), pins 1-4 / 7-10 | B15 A15 ? ? / ? ? C17 B18 | **disagree**: pins 3, 4, 7, 8 are B17 A17 B16 A16 in the schematic, B16 A16 B17 A17 in the manual |
 | I/O standard | LVCMOS33 | every bank's VCCO is on the 3.3 V rail (schematic sheet 13) |
 
-**Why Pmod A and Pmod C (not A and B):** for Pmod B the two documents disagree. The schematic
-puts B17/A17 on Pmod pins 3/4 and B16/A16 on pins 7/8; manual Figure 7 has them the other way
-round. Pmods A, C and D agree in both. Pmod A is the lower half of connector J1, Pmod C the
-upper half of J2. (Our very first guesses, written from memory, were wrong: 11 were
-7-segment display pins and 5 were not pins of this package.)
+### Pin maps
 
-`build.tcl` stops before the bitstream if any port has no pin, two ports share one, or the line
-`## PINS_NOT_VERIFIED` is put back into `boolean.xdc`.
-`vivado -mode batch -source fpga/build.tcl -tclargs 60 check` runs everything except the
-bitstream.
+The chip's 16 Pmod signals (`uo_out[0..6]`, `ui_in[3]`, `uio[0..7]`) go to two Pmods. Which
+ones is chosen at build time; the board pins above are always the same (`fpga/boolean.xdc`).
+
+| Map | File | Build argument | Status |
+|---|---|---|---|
+| **A + C** (default) | `fpga/pins_ac.xdc` | (none) | **verified** (both documents agree) |
+| A + B, Pmod B as in the schematic | `fpga/pins_ab_sch.xdc` | `pmodb=sch` | not verified: check with the pin finder |
+| A + B, Pmod B as in the manual | `fpga/pins_ab_man.xdc` | `pmodb=man` | not verified: check with the pin finder |
+
+Pmods A and C are on opposite sides of the board; A and B are next to each other (both on
+J1), which is handier for a logic analyzer, but Pmod B's pinout is uncertain (table above). The
+pin finder (section 4) tells which of the two Pmod B variants is right in two minutes on the
+real board. Then delete the `## PINS_NOT_VERIFIED` line in the matching `pins_ab_*.xdc`
+(only that one); `build.tcl` refuses to write a bitstream from a file that still has it.
+
+Grouping, the same in every map: the first Pmod (A) carries `uo_out[0..3]` and `uio[0..3]`,
+which are all the pins that `all_four.c`, `uart_echo.c`, `uart_hello.c`, `i2c_eeprom.c`,
+`ps2_keyboard.c`, `spi_flash.c`, `dmx_frames.c` and `sniff.c` use, so one 8-channel logic
+analyzer connector on Pmod A covers those demos. The second Pmod (C, or B) carries `uo_out[4..6]`,
+`ui_in[3]` and `uio[4..7]` (`ws2812_chain.c`, `onewire_ds18b20.c`); `jtag_idcode.c`,
+`nec_remote.c` and `swd_mem.c` use pins on both. Full table: "Pin map" below.
+
+`build.tcl` stops before the bitstream if any port has no pin, two ports share one, or a pin
+file has the `## PINS_NOT_VERIFIED` line. `-tclargs 60 check` runs everything except the
+bitstream. (Our very first pin guesses, written from memory, were wrong: 11 were 7-segment
+display pins and 5 were not pins of this package.)
 
 ## 1. Build the bitstream
 
@@ -59,17 +78,19 @@ edition supports the XC7S50). Long runs: start them with `scripts/detach.sh` so 
 the terminal closing.
 
 ```bash
-scripts/detach.sh vivado_60 vivado -mode batch -nojournal -source fpga/build.tcl              # 60 MHz (target)
+scripts/detach.sh vivado_60 vivado -mode batch -nojournal -source fpga/build.tcl              # 60 MHz (target), Pmods A + C
 scripts/detach.sh vivado_50 vivado -mode batch -nojournal -source fpga/build.tcl -tclargs 50  # 50 MHz
-# timing/utilization only, no bitstream (works while the pins are not verified):
+scripts/detach.sh vivado_ab vivado -mode batch -nojournal -source fpga/build.tcl -tclargs 60 pmodb=sch  # Pmods A + B (after the pin finder)
+# timing/utilization only, no bitstream (works while pins are not verified):
 vivado -mode batch -source fpga/build.tcl -tclargs 60 check
 ```
 
 About 6-13 minutes per build on this machine (4 threads; `MT_VIVADO_THREADS=<n>` sets the
 thread count). The script prints `Metronome @ 60 MHz: setup WNS = ... ns, hold WHS = ... ns`.
-Results in `fpga/out/build_<MHz>/`:
+Results in `fpga/out/build_<MHz>/` (A + B maps: `build_<MHz>_ab_sch/`, `build_<MHz>_ab_man/`):
 
-- `metronome_<MHz>mhz.bit` — the bitstream (only when pins are verified and timing is met)
+- `metronome_<MHz>mhz.bit` (`..._ab_sch.bit`, `..._ab_man.bit`) — the bitstream, only when the
+  pins are verified and timing is met (an older one in the folder is deleted first)
 - `timing_summary.rpt` (WNS/TNS/WHS, worst paths), `utilization.rpt`,
   `utilization_hier.rpt`, `clocks.rpt` (the MMCM clock), `io.rpt` (pins and directions),
   `drc.rpt`, `methodology.rpt`
@@ -136,16 +157,17 @@ chip exactly as Vivado synthesized it, with Vivado's own primitive models. Logs:
 `fpga/sim/sim_build/logs/net<MHz>_<suite>.log`. (The chip instance has `keep_hierarchy`, so
 the netlist keeps the Tiny Tapeout ports.)
 
-Slow: netlist simulation is far slower than RTL (system suite ~18 min, wrapper bench and the
-protocol suites up to an hour or more); start it with `scripts/detach.sh`. First run
-(2026-12-14, 60 MHz build): tt_top 1/1, system 12/12, proto_uart_rx 1/1 PASS; 50 MHz build:
-tt_top 1/1 PASS; the other suites were still running with no failures so far (results in
-`runs/net60_rest.log`, `runs/net60_all.log`, `runs/net50_quick2.log` of the agent worktree).
+Slow: netlist simulation is far slower than RTL (system suite ~18 min, the wrapper bench and
+the protocol suites 1-2.5 hours each); start it with `scripts/detach.sh`. Results 2026-12-14 on
+the 60 MHz netlist: **all PASS** — tt_top 1/1, system 12/12, proto_spi 8/8, proto_uart_echo
+10/10, proto_uart_hello 8/8, proto_uart_tx 2/2, proto_uart_rx 1/1, i2c_sim 2/2, all_four 5/5,
+FPGA wrapper bench 5/5. On the 50 MHz netlist: tt_top 1/1 and the wrapper bench 5/5 PASS.
+(The chip logic is the same in every pin map; only the pin placement differs.)
 
 ## 2. Program the board (owner steps, when it arrives)
 
-1. Pins are verified (section 0). Check that the board is the **Upgrade** version (Pmod+
-   connectors fitted).
+1. Check that the board is the **Upgrade** version (Pmod+ connectors J1 and J2 fitted). The
+   default pin map (Pmods A + C) is verified; for the adjacent Pmods A + B, do section 4 first.
 2. Build: `scripts/detach.sh vivado_60 vivado -mode batch -nojournal -source fpga/build.tcl`
    and wait for `runs/vivado_60.done` (`rc=0`). The log (`runs/vivado_60.log`) must show
    `setup WNS` and `hold WHS` >= 0 and `Bitstream: .../metronome_60mhz.bit`. If 60 MHz misses
@@ -156,7 +178,8 @@ tt_top 1/1 PASS; the other suites were still running with no failures so far (re
    `<Vivado>/data/xicom/cable_drivers/lin64/install_script/install_drivers/install_drivers`,
    then replug the board.
 5. Plug the board's USB port into the PC and switch it on (power switch; the power LED lights).
-6. `vivado -mode batch -source fpga/program.tcl` (or `-tclargs 50`). It prints
+6. `vivado -mode batch -source fpga/program.tcl` (or `-tclargs 50`, or `-tclargs <path to a
+   .bit>` for an A + B build or the pin finder). It prints
    `Programmed xc7s50_0 with .../metronome_60mhz.bit`. GUI alternative: Vivado -> Open
    Hardware Manager -> Open Target -> Auto Connect -> Program Device.
 7. Check: **LD0** on (clock locked), **LD4** blinks about once a second (heartbeat), **LD1**
@@ -178,7 +201,7 @@ PYTHONPATH=tools/mtload python -m mtload --backend fpga-uart --port /dev/ttyUSB1
 ```
 
 It prints the thread status (`RUNNING` for thread 0). blink toggles `uo_out[0]` every 600
-cycles: Pmod **JA pin 1** carries a 50 kHz square wave (scope or logic analyzer), and **LD5**
+cycles: Pmod **A pin 1** carries a 50 kHz square wave (scope or logic analyzer), and **LD5**
 is lit (activity on `uo_out[0]`).
 
 Press **BTN0** to reset the chip: all threads halt, all pins go low/released, and you can
@@ -200,24 +223,63 @@ async def main():
 asyncio.run(main())
 ```
 
+## 4. Pin finder: which Pmod B pinout is right (2 minutes, optional)
+
+Only needed to use the adjacent Pmods A + B. The schematic and the manual disagree on Pmod B
+pins 3, 4, 7 and 8. The pin finder is a separate tiny bitstream (`fpga/pinfind/`) that makes
+every candidate pin say its own FPGA pin name:
+
+- each of the 8 candidate balls (B15 A15 B16 A16 B17 A17 C17 B18) sends its name over and over
+  as 9600-baud UART text (8N1): `B16` CR LF `B16` CR LF ...
+- a jumper wire from a Pmod B pin to **Pmod A pin 1** (verified, ball B13) lights the LED of
+  the ball that pin is on.
+
+Steps:
+
+1. Build it once: `vivado -mode batch -source fpga/pinfind/build.tcl` (2-3 minutes) ->
+   `fpga/out/pinfind/pinfind.bit`.
+2. Program it: `vivado -mode batch -source fpga/program.tcl -tclargs fpga/out/pinfind/pinfind.bit`.
+   LD15 blinks (heartbeat).
+3. **With a jumper wire (no instrument):** connect Pmod B **pin 3** to Pmod A **pin 1**. Exactly
+   one of LD0..LD7 lights:
+
+   | LED | LD0 | LD1 | LD2 | LD3 | LD4 | LD5 | LD6 | LD7 |
+   |---|---|---|---|---|---|---|---|---|
+   | ball | B15 | A15 | B16 | A16 | B17 | A17 | C17 | B18 |
+
+   **LD2 (B16) -> the manual is right (`pmodb=man`); LD4 (B17) -> the schematic is right
+   (`pmodb=sch`).** Repeat for pins 4, 7, 8 to be sure (manual: A16, B17, A17 = LD3, LD4, LD5;
+   schematic: A17, B16, A16 = LD5, LD2, LD3), and pins 1, 2, 9, 10 should give LD0, LD1, LD6,
+   LD7 in both. LD13 lit and no LD0..7: the wire carries something that is no candidate (wrong
+   pin); nothing lit: nothing connected.
+   **Or with the logic analyzer:** channels on Pmod B pins 1-4 and 7-10, UART decoder 9600 8N1
+   on each: every channel prints its ball name.
+4. In the matching `fpga/pins_ab_sch.xdc` or `fpga/pins_ab_man.xdc`, delete the line
+   `## PINS_NOT_VERIFIED` (not in the other one), note the date in that file's header, and build
+   with `-tclargs 60 pmodb=sch` (or `man`). Program that bitstream (`fpga/out/build_60_ab_sch/
+   metronome_60mhz_ab_sch.bit`) as in section 2.
+
+The pin finder has its own simulation test (`make -C fpga/sim TB=tb_pinfind TESTS=test_pinfind`):
+names on every pin, the jumper lights exactly the right LED, no LED for an open or foreign
+signal.
+
 ## Pin map
 
 GPIO numbers are the ones used in C (`MT_PIN_UO(n)`, `MT_PIN_UIO(n)`, `MT_PIN_UI(n)`).
 
-| Board pin | Chip pin | GPIO | Direction |
-|---|---|---|---|
-| JA1, JA2, JA3, JA4 | `uo_out[0..3]` | 0..3 | out |
-| JA7, JA8, JA9 | `uo_out[4..6]` | 4..6 | out |
-| JA10 | `ui_in[3]` | 15 | in |
-| JC1, JC2, JC3, JC4 | `uio[0..3]` | 7..10 | in/out (per pin, `uio_oe`) |
-| JC7, JC8, JC9, JC10 | `uio[4..7]` | 11..14 | in/out (per pin, `uio_oe`) |
-| SW0..SW3 | `ui_in[4..7]` | 16..19 | in |
-| (internal: UART bridge) | `ui_in[0]` SCK, `ui_in[1]` CS_n, `ui_in[2]` MOSI, `uo_out[7]` MISO | — | SPI load port |
-| BTN0 | `rst_n` (pressed = reset) | — | in |
+| Pmod pin (default A + C) | A + B maps | FPGA pin (A + C) | Chip pin | GPIO | Direction |
+|---|---|---|---|---|---|
+| A1, A2, A3, A4 | same | B13 A13 B14 A14 | `uo_out[0..3]` | 0..3 | out |
+| A7, A8, A9, A10 | same | E12 D12 C13 C14 | `uio[0..3]` | 7..10 | in/out (per pin, `uio_oe`) |
+| C1, C2, C3 | B1, B2, B3 | T6 T5 R5 | `uo_out[4..6]` | 4..6 | out |
+| C4 | B4 | T4 | `ui_in[3]` | 15 | in |
+| C7, C8, C9, C10 | B7, B8, B9, B10 | R7 R6 P6 P5 | `uio[4..7]` | 11..14 | in/out (per pin, `uio_oe`) |
+| SW0..SW3 | | V2 U2 U1 T2 | `ui_in[4..7]` | 16..19 | in |
+| (internal: UART bridge) | | | `ui_in[0]` SCK, `ui_in[1]` CS_n, `ui_in[2]` MOSI, `uo_out[7]` MISO | — | SPI load port |
+| BTN0 | | J2 | `rst_n` (pressed = reset) | — | in |
 
-JA = Pmod A, the lower half of expansion connector J1 (FPGA pins B13 A13 B14 A14 / E12 D12 C13
-C14 for JA1-4 / JA7-10); JC = Pmod C, the upper half of J2 (T6 T5 R5 T4 / R7 R6 P6 P5). The
-reference manual's Figure 7 shows where pin 1 of each Pmod is on the board.
+Pmod A is the lower half of expansion connector J1, Pmod B its upper half, Pmod C the upper
+half of J2. The reference manual's Figure 7 shows where pin 1 of each Pmod is on the board.
 Pmod pins 5/11 are GND and 6/12 are 3.3 V. The FPGA pins are 3.3 V only: do not connect 5 V
 signals. Open-drain protocols (I2C, 1-Wire) on `uio` pins need external pull-up resistors
 (e.g. 4.7 kOhm to the Pmod's 3.3 V), as on the chip.

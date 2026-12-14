@@ -49,6 +49,7 @@ fpga_wrapper|make -s -C fpga/sim WAVES=0
 fpga_bridge|make -s -C fpga/sim TB=tb_bridge TESTS=test_bridge WAVES=0
 fpga_sram_eq|make -s -C fpga/sim TB=tb_sram_eq TESTS=test_sram_eq
 fpga_sram|make -s -C fpga/sim TB=tb_sram TESTS=test_sram
+fpga_pinfind|make -s -C fpga/sim TB=tb_pinfind TESTS=test_pinfind WAVES=0
 arch_test|JOBS=2 ACT_OPTIONAL=1 scripts/arch-test.sh
 core_illegal|make -s -C test TB=tb_core TESTS=test_core_illegal SIM_BUILD=sim_build/rtl_core_illegal
 core_threads|make -s -C test TB=tb_core TESTS=test_core_threads SIM_BUILD=sim_build/rtl_core_threads

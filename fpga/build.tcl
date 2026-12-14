@@ -44,6 +44,8 @@ set out  [file join $fpga out build_${mhz}${tag}]
 set pinfile [file join $fpga pins_${pinmap}.xdc]
 set part xc7s50csga324-1
 file mkdir $out
+# never leave an older bitstream behind that a failed build could be mistaken for
+file delete -force [file join $out metronome_${mhz}mhz${tag}.bit]
 cd $out   ;# Vivado drops side files (clockInfo.txt, ...) in the working directory
 
 # ---------------------------------------------------------------- pins verified?
