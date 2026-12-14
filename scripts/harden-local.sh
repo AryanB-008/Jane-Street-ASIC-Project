@@ -26,8 +26,11 @@ export PDK_ROOT="$T/pdk" PDK=ihp-sg13cmos5l
 # insert_tiecells (Floorplan), cut_rows, write_timing_model, report_parasitic_annotation, ...
 # so the flow cannot get past step 12 with it. Fail fast here instead of after synthesis.
 chk=$(mktemp); trap 'rm -f "$chk"' EXIT
-echo 'foreach c {sta::scenes insert_tiecells cut_rows} { if {[llength [info commands $c]] == 0} { puts "MISSING $c" } }' > "$chk"
-bad=$( { openroad -no_splash -exit "$chk"; sta -no_splash -exit "$chk"; } 2>&1 | grep MISSING | sort -u | tr '\n' ' ' || true)
+# OpenROAD must have the layout + timing commands; standalone sta only the timing ones
+echo 'foreach c {sta::scenes insert_tiecells cut_rows} { if {[llength [info commands $c]] == 0} { puts "MISSING openroad:$c" } }' > "$chk"
+echo 'foreach c {sta::scenes} { if {[llength [info commands $c]] == 0} { puts "MISSING sta:$c" } }' > "$chk.sta"
+bad=$( { openroad -no_splash -exit "$chk"; sta -no_splash -exit "$chk.sta"; } 2>&1 | grep MISSING | sort -u | tr '\n' ' ' || true)
+rm -f "$chk.sta"
 if [ -n "$bad" ]; then
   echo "harden-local: openroad=$(command -v openroad) / sta=$(command -v sta) too old for LibreLane 3.1: $bad"
   echo "Fix (needs network, so owner approval): $T/tt-venv/bin/pip install 'lln-openroad==26.4.*'"
