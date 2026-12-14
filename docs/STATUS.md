@@ -37,6 +37,19 @@ step, so a fresh session (possibly on another account) can continue.
   wheel and a standalone `sta`, the preflight checks both). Then
   `scripts/detach.sh harden scripts/harden-local.sh` (~8 threads, watch RAM).
 
+## Session 14 (2026-12-14 evening) — READ THIS FIRST
+
+- CI gds #5 (ee69fc8, Metal1 routing + Metal4 obstruction over SRAMs) CANCELLED at 6 h in detailed
+  routing: placement passed; GRT Metal1 capacity only 17,697 (102.5%), M3 92.6%, total overflow
+  12,165 (worse than #4); DRT stuck ~14,450, dominated by ~13,900 METAL4 SHORTS (the obstruction).
+  Log: ci-logs/gds5_3_gds.txt. Lesson: V's estimator used the 2022 OpenROAD and mis-modelled
+  Metal1; OpenROAD 26.4 (= CI) is now local, so local checks should match CI from now on.
+- Owner pre-approved pushes to branch `explore-routing` (CLAUDE.md). Agent V2 (worktree
+  agent-ae14df9c9852d023e) builds an explore.yml matrix workflow there (variants in parallel on
+  GitHub runners, metrics as public check-run annotations) + local 26.4 reproduction; goal: config
+  that routes in CI under 6 h with all features. P2 still on the placement-margin fix.
+- Owner idea noted: GitHub Pro (student) + public repo -> many free parallel runners.
+
 ## Session 13 end (2026-12-14, midday) — READ THIS FIRST
 
 - FIRST: read runs/INDEX.txt in main and every .claude/worktrees/agent-*/runs/INDEX.txt
