@@ -85,6 +85,14 @@ step, so a fresh session (possibly on another account) can continue.
   Round-3/4 CI runs (68b6ab6, 7bb6a36 incl. external-clock + latch variants) pending: read with
   scripts/pe/explore/poll.sh <sha> (V2's worktree). Pushing explore-routing also uploaded main's
   41 unpushed commits on that branch only (main on GitHub unchanged).
+- P2 (WIP 793d232, config commit 4538afe): the LATCH register file (VERILOG_DEFINES MT_RF_LATCH)
+  makes step-38 placement converge robustly on main + 3 perturbed netlists (hold buffers 3,600 ->
+  1,600, util 78.8 -> 69.1%); padding/displacement/routability/diamond options rejected. Also cuts
+  GRT overflow 13.4k -> 3.2k. Cost: slow-corner setup estimate worse (538 vs 65 failing endpoints
+  mid-flow; final STA pending). Full local build full_lat (latch, OLD left-side floorplan) running
+  detached in P2's worktree (runs/full_lat.done). NEXT: combine with V2's right-side floorplan
+  (V2's CI m1_latch_right already routed to 0 in 91 min) -> likely final config; owner decides on
+  latch (timing) + IR-drop report.
 - Critical path unchanged: routing (V2) + placement margin (P2). No push to main pending; any
   push to main needs owner permission (explore-routing pushes are pre-approved).
 
