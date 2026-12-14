@@ -158,3 +158,15 @@ PSM sees VPWR "shorts" to the macro (32 on a placed right-side design, nothing u
 macro GDS has no Metal4 in that band (KLayout check), so the IR-drop report is switched off
 (RUN_IRDROP_REPORT false); the precheck's DRC/LVS checks the real layout. Positions with odd or
 even n give the same PSM result. Original left placement has the same 32 + obstruction shorts.
+
+### State at handoff (2026-12-15 ~01:50 IST, WIP)
+- Local OpenROAD 26.4, round-3 placement (SRAMs right, x 868.84/1295.96, flop RF): GRT at the
+  effective 30% derate: overflow 3,494, 27 nets inside the SRAMs (CI round-1 m1_right had 666 and
+  converged: placement luck). Same odb with GRT_LAYER_ADJUSTMENTS 0.15: overflow 0, M3 66.5%,
+  0 nets inside the SRAMs (runs/loc/o15). Its detailed routing (64 iterations) runs as drt_o15.
+- Pending CI (branch explore-routing): round 2 ac536e0 (even x 857.6/1284.72: has a cell strip
+  right of DMEM -> superseded), ext-clock 0fa89a1, round 3 68b6ab6 (odd positions, density 56/66,
+  latch, ext-clock, Metal2), round 4 7bb6a36 (adjustment 0.15 on flop/latch/ext-clock/Metal2 and
+  on the ORIGINAL left floorplan). Each push also runs the official gds+precheck+gl_test on the
+  branch config (round 4 = SRAMs right + adjustment 0.15 + no obstruction + no IR-drop report).
+- Read results: scripts/pe/explore/poll.sh <sha> (public API, 60 req/h) or runs/watch*.log.

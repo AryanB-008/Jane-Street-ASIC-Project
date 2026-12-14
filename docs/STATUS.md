@@ -3,6 +3,24 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Routing exploration V2 (2026-12-15 night, WIP) — branch explore-routing, worktree agent-ae14df9c9852d023e
+
+- Root cause (CI-exact, OpenROAD 26.4): with the SRAMs at the left, global routing detours nets
+  THROUGH DMEM (cells to its right); only Metal4 gaps exist there -> Metal4 shorts that never clear
+  (gds #4/#5). The Metal4 ROUTING_OBSTRUCTIONS change no GRT capacity and only add shorts.
+- CI round 1 (ef1035b, 12 variants): only SRAMs-at-the-right converged: m1_right (flop RF, all
+  features) DRT 0 after 12 iterations, 185 min; m1_latch_right 0 after 6, 91 min. Both then
+  failed only in IRDropReport (PSM-0069 = SRAM LEF Metal4 OBS band crossed by the extended
+  stripes; GDS has no metal there) -> RUN_IRDROP_REPORT false.
+- Candidate (branch config at 7bb6a36): SRAMs x 868.84 / 1295.96 (FS), no obstruction,
+  RT_MIN_LAYER Metal1, GRT_LAYER_ADJUSTMENTS 0.15 (local: overflow 0, no nets in SRAMs),
+  RUN_IRDROP_REPORT false. NOT yet proven end-to-end in CI: rounds 2-4 running (see
+  scripts/pe/route-sweep-results.md "State at handoff"); local detached: full_odd, full_lodd,
+  drt_o15 (runs/INDEX.txt in this worktree).
+- Next: read round 3/4 results (scripts/pe/explore/poll.sh 7bb6a36 / 68b6ab6), pick the variant
+  with DRT 0 + timing + precheck/LVS from the official gds run, apply src/config.json to main
+  (owner approves push), latch RF only if the flop RF is not robust (RTL option, owner decides).
+
 ## I2C presets re-timed for slow (RC) rises (2026-12-14)
 
 - Analog review: at 400 kHz the old sda_delay (50 cycles = 0.83 us) left ~67 ns of tVD;DAT
