@@ -3,6 +3,25 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## EQY proves every partition (2026-12-15)
+
+- `scripts/eqy.sh` on a fresh AREA 2 netlist of main: all 927 partitions proved (PASS), 4.5 min
+  with JOBS=3 (main's script on the same netlist: 877 of 928 proved, 51 not: 40 start_pc, 4 sh_tx, 4 SRAM enables,
+  spi_miso, u_spi.tx, crc_value). No partition excluded; the three causes of the old failures and
+  their fixes are in the script header:
+  - 18 unnamed register copies made by synthesis (memory_dff: mmio_addr[3:2] for START_PC,
+    tx_rd/rx_rd of each port for the FIFO reads): new `scripts/eqy_copies.py` finds them; a sat
+    proof (in eqy.sh, every flop output free) shows each loads exactly what its original loads;
+    EQY then checks the netlist with each copy replaced by its original (fixed 40 start_pc,
+    4 sh_tx, and the partition named crc_value, which also holds the register file: its
+    write data includes RX FIFO reads).
+  - spi_miso/uo_out[7] (spi_miso, u_spi.tx): two names of one net, ordered differently by EQY on
+    the two sides; the gate side hides the non-port name.
+  - SRAM A_WEN/A_REN: the netlist derives them from the logic behind en and A_WEN, which are
+    compared cut points; `[partition] amend` adds that logic (`scripts/eqy_srampins.py` gives
+    the pin nets the same name on both sides).
+- Next: run it on the CI netlist (`final/nl/*.nl.v`) once gds is green.
+
 ## I2C presets re-timed for slow (RC) rises (2026-12-14)
 
 - Analog review: at 400 kHz the old sda_delay (50 cycles = 0.83 us) left ~67 ns of tVD;DAT
@@ -80,9 +99,6 @@ step, so a fresh session (possibly on another account) can continue.
   (worktree agent-af28580cdbb7c3031) fixing presets + RC-aware test. Analog check: openvaf-r
   installed (tools/bin, from fides.fe.uni-lj.si, sha256 bd4854a6...), PDK models compiled;
   agent N2 (worktree agent-a68b2f7e28a2edafe) running ngspice I2C rise/fall/VOL.
-- Agent E2 (worktree agent-a09831d3bf8248f87): closing the unproven EQY partitions (49 on the
-  current netlist: 44 synthesized register copies, 2 output-port naming, 2+ SRAM enables); WIP
-  6b5107d, its eqy.sh is mid-change (main's is the working one).
 - I2C presets (agent I, WIP 3fbb6a3, NOT merged): with a modelled RC rise (RC 300 ns @400k, 1 us
   @100k) the OLD presets violated tVD;DAT, tHIGH (both speeds), tSU;STA/tBUF (100k); STOP readback
   too early. NEW presets: 400k -> P=164 (366 kHz), 100k -> P=640 (93.75 kHz), sda_delay 28/105;
