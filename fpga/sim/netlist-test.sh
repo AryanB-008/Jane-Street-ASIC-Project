@@ -50,13 +50,13 @@ net_suite() {
     ( cd "$REPO" && MT_CHIP_NETLIST=1 make -s -C fpga/sim WAVES=0 CHIP_NETLIST="$NL" \
         SIM_BUILD=sim_build/net${MHZ}_$name RESULTS="$LOG/net${MHZ}_$name.results.xml" ) >"$log" 2>&1 || rc=1
   else
-    # test/Makefile's RTL branch with the chip sources replaced by the Vivado netlist: no
-    # PROJECT_SOURCES, the netlist + glbl in place of the SRAM models, COMPILE_ARGS restated
-    # (a command-line value replaces the Makefile's). GATES=yes in the environment only (the
-    # tests then avoid hierarchical peeking, as for the ASIC netlist).
-    ( cd "$REPO" && GATES=yes make -s -C test SIM=icarus TB=tb WAVES=0 GATES=no $args \
-        PROJECT_SOURCES= SRAM_MODELS="$NL $XILINX_VIVADO/data/verilog/src/glbl.v" \
-        COMPILE_ARGS="-DSIM -DFUNCTIONAL -DNO_WAVES -I$REPO/src -y $XILINX_VIVADO/data/verilog/src/unisims -s glbl" \
+    # test/Makefile in gate-level mode (GATES=yes: the tests do not peek into the design and
+    # zero the register file through the chip, as for the ASIC netlist), with VERILOG_SOURCES
+    # and COMPILE_ARGS given on the command line, which replaces the Makefile's lists (IHP
+    # cell and SRAM models): the Vivado netlist, glbl, unisims and the testbench only.
+    ( cd "$REPO" && GATES=yes make -s -C test SIM=icarus TB=tb WAVES=0 GATES=yes $args \
+        VERILOG_SOURCES="$NL $XILINX_VIVADO/data/verilog/src/glbl.v $REPO/test/tb.v" \
+        COMPILE_ARGS="-DSIM -DFUNCTIONAL -DNO_WAVES -DGL_TEST -I$REPO/src -y $XILINX_VIVADO/data/verilog/src/unisims -s glbl" \
         SIM_BUILD=sim_build/net${MHZ}_$name RESULTS="$LOG/net${MHZ}_$name.results.xml" ) >"$log" 2>&1 || rc=1
   fi
   grep -qE 'FAIL=[1-9]|[0-9]+ failed' "$log" && rc=1
