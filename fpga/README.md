@@ -65,44 +65,109 @@ by Vivado wherever it likes.
 
 ## 1. Build the bitstream
 
-From the repository root, with Vivado (2023.x or newer; the free Standard edition supports
-the XC7S50) on the PATH:
+From the repository root, with Vivado on the PATH (tested with Vivado 2026.2; the free
+edition supports the XC7S50). Long runs: start them with `scripts/detach.sh` so they survive
+the terminal closing.
 
 ```bash
-vivado -mode batch -source fpga/build.tcl                 # 60 MHz chip clock (target)
+scripts/detach.sh vivado_60 vivado -mode batch -nojournal -source fpga/build.tcl              # 60 MHz (target)
+scripts/detach.sh vivado_50 vivado -mode batch -nojournal -source fpga/build.tcl -tclargs 50  # 50 MHz
+# timing/utilization only, no bitstream (works while the pins are not verified):
+vivado -mode batch -source fpga/build.tcl -tclargs 60 check
 ```
 
-Takes a few minutes. Results in `fpga/out/build_60/`:
+About 6-13 minutes per build on this machine (4 threads; `MT_VIVADO_THREADS=<n>` sets the
+thread count). The script prints `Metronome @ 60 MHz: setup WNS = ... ns, hold WHS = ... ns`.
+Results in `fpga/out/build_<MHz>/`:
 
-- `metronome_60mhz.bit` — the bitstream
-- `timing_summary.rpt` — the script prints `setup WNS` / `hold WHS`; both must be >= 0
-- `utilization.rpt`, `utilization_hier.rpt`, `clocks.rpt` (should show a 60 MHz clock from
-  the MMCM), `io.rpt` (check pins and directions), `drc.rpt`, `methodology.rpt`
+- `metronome_<MHz>mhz.bit` — the bitstream (only when pins are verified and timing is met)
+- `timing_summary.rpt` (WNS/TNS/WHS, worst paths), `utilization.rpt`,
+  `utilization_hier.rpt`, `clocks.rpt` (the MMCM clock), `io.rpt` (pins and directions),
+  `drc.rpt`, `methodology.rpt`
+- `chip_funcsim.v` — the synthesized chip netlist, for `fpga/sim/netlist-test.sh` (below)
 
-If timing is not met at 60 MHz the script stops before writing a bitstream. Then build at
-the chip's guaranteed worst-case clock instead:
-
-```bash
-vivado -mode batch -source fpga/build.tcl -tclargs 50     # -> fpga/out/build_50/
-```
+The script stops before the bitstream if the pins are not verified (section 0), if a port has
+no pin or two share one, or if timing is not met.
 
 At 50 MHz every time a program sets in clock cycles runs 6/5 slower (the C library assumes
 `MT_F_CLK` = 60 MHz): blink becomes 41.7 kHz instead of 50 kHz, a 115200 baud UART becomes
 96000 baud. For protocol tests at 50 MHz, rebuild the C program with the right `MT_F_CLK`.
 
-## 2. Program the board
+### Measured results (Vivado 2026.2, 2026-12-14, `check` mode)
 
-Connect the board's USB programming port, switch it on, then:
+| | 60 MHz | 50 MHz |
+|---|---|---|
+| Setup WNS / TNS | +0.003 ns / 0 | +0.371 ns / 0 |
+| Hold WHS / THS | +0.026 ns / 0 | +0.049 ns / 0 |
+| Slice LUTs (of 32,600) | 5,820 (17.9%), 188 as LUT RAM | 5,791 (17.8%), 188 as LUT RAM |
+| Flip-flops (of 65,200) | 3,588 (5.5%) | 3,582 (5.5%) |
+| Block RAM tiles (of 75) | 3 (4%) | 3 (4%) |
+| DSP48 | 0 | 0 |
+| Bitstream | not written: Pmod pins missing (section 0) | same |
+
+Utilization by part: `utilization_hier.rpt`. About 1,000 of the flip-flops are added by
+retiming (2,580 without it). DRC: UCIO-1 (the 16 Pmod ports have no pin yet; it disappears
+once section 0 is done) and, at 60 MHz, PLBUFGOPT-1 (a warning: `phys_opt_design` cascaded
+copies of the clock buffer to fix clock skew, legal and timed). Methodology: only SYNTH-6 (the register-file block RAM has
+no output register, which is how the chip's one-cycle register read works).
+
+**Timing.** The longest path in the chip is in the timed ports: a port's CFG register -> the
+pin-mux "claim" chain (lowest-numbered port wins a pin; 4 ports x 2 pins in series) -> the
+pin level a port reads back from a `uo_out` pin (taken before the output register, by design)
+-> the port's input-pin select -> the wait/sniff/start-on-event decision -> `start_time`,
+`event_time`, the RX FIFO write. With Vivado's default flow that path is 21.3 ns (41 logic
+levels), so 60 MHz failed by 4.8 ns (1,281 failing endpoints, all starting at port CFG
+registers; the worst path not starting at CFG was -0.66 ns) and 50 MHz by 1.8 ns. Fixed in
+`build.tcl` only, without touching the chip: synthesis with `-retiming -directive
+PerformanceOptimized`, `opt_design Explore`, `place_design ExtraTimingOpt`, `phys_opt_design
+AggressiveExplore` before and after routing, `route_design AggressiveExplore`. Retiming moves
+flip-flops through the logic; the cycle-by-cycle behaviour stays the same, and
+`fpga/sim/netlist-test.sh` checks that on the synthesized netlist.
+
+The 60 MHz margin is tiny (+3 ps with `keep_hierarchy` on the chip; +22 ps without it): it
+meets timing, but any change can tip it. If a later change to the chip makes 60 MHz
+fail, in order of preference: (1) build at 50 MHz (+0.37 ns margin), or remove `keep_hierarchy` in `mt_fpga_top.v`
+(gives up the netlist check); (2) in the chip RTL
+(owner's decision, it changes the chip): compute the pin-mux claim result one cycle after a
+CFG write instead of in the same cycle, or let ports read `uo_out` pins after the output
+register instead of before it — either cuts the path roughly in half; (3) FPGA-only: a
+multicycle constraint on the port CFG registers would close timing but is not exact (a pin
+could misbehave for one cycle right after a CFG write), so it is not used.
+
+### Netlist check
 
 ```bash
-vivado -mode batch -source fpga/program.tcl               # or: -tclargs 50
+source scripts/env.sh
+fpga/sim/netlist-test.sh 60          # or 50; after a build of that clock
 ```
 
-(Or use Vivado's Hardware Manager GUI: Open Target -> Auto Connect -> Program Device.) This
-is volatile: after a power cycle, program again.
+Runs the FPGA wrapper bench and the chip's full-chip suites (system, protocols, I2C, all four
+ports; the same list as `scripts/gl-test.sh`) on `fpga/out/build_<MHz>/chip_funcsim.v`, the
+chip exactly as Vivado synthesized it, with Vivado's own primitive models. Logs:
+`fpga/sim/sim_build/logs/net<MHz>_<suite>.log`. (The chip instance has `keep_hierarchy`, so
+the netlist keeps the Tiny Tapeout ports.)
 
-After programming: **LD0** (MMCM locked) on, **LD4** blinks about once a second (heartbeat),
-LD1 off (reset released).
+## 2. Program the board (owner steps, when it arrives)
+
+1. Do section 0 first (Pmod pins, UART direction, BTN0 polarity) and delete the
+   `## PINS_NOT_VERIFIED` line. Check that the board is the **Upgrade** version (Pmod+
+   connectors fitted).
+2. Build: `scripts/detach.sh vivado_60 vivado -mode batch -nojournal -source fpga/build.tcl`
+   and wait for `runs/vivado_60.done` (`rc=0`). The log (`runs/vivado_60.log`) must show
+   `setup WNS` and `hold WHS` >= 0 and `Bitstream: .../metronome_60mhz.bit`. If 60 MHz misses
+   timing, build with `-tclargs 50` and use `50` below.
+3. Optional but recommended: `fpga/sim/netlist-test.sh 60` (all PASS).
+4. USB cable drivers: already installed on this PC (`/etc/udev/rules.d/52-xilinx-*.rules`
+   exist, checked 2026-12-14). On another Linux PC, run once as root
+   `<Vivado>/data/xicom/cable_drivers/lin64/install_script/install_drivers/install_drivers`,
+   then replug the board.
+5. Plug the board's USB port into the PC and switch it on (power switch; the power LED lights).
+6. `vivado -mode batch -source fpga/program.tcl` (or `-tclargs 50`). It prints
+   `Programmed xc7s50_0 with .../metronome_60mhz.bit`. GUI alternative: Vivado -> Open
+   Hardware Manager -> Open Target -> Auto Connect -> Program Device.
+7. Check: **LD0** on (clock locked), **LD4** blinks about once a second (heartbeat), **LD1**
+   off (reset released). Press BTN0: LD1 lights while held.
+8. Go on with section 3. Programming is volatile: after a power cycle, run step 6 again.
 
 ## 3. Load and run a C program
 

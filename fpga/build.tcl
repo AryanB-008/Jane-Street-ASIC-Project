@@ -28,6 +28,7 @@ set repo [file dirname $fpga]
 set out  [file join $fpga out build_${mhz}]
 set part xc7s50csga324-1
 file mkdir $out
+cd $out   ;# Vivado drops side files (clockInfo.txt, ...) in the working directory
 
 # ---------------------------------------------------------------- pins verified?
 set fh [open [file join $fpga boolean.xdc] r]
@@ -56,9 +57,16 @@ read_xdc [file join $fpga boolean.xdc]
 read_xdc [file join $fpga timing.xdc]
 
 # ---------------------------------------------------------------- synthesis
-synth_design -top mt_fpga_top -part $part -generic CLK_MHZ=$mhz
+# -retiming + PerformanceOptimized: the longest chip path (port CFG -> pin-mux claim chain ->
+# port input -> start/event time, ~40 logic levels) misses 60 MHz by 4.8 ns and 50 MHz by
+# 1.8 ns with the default flow; with these settings both close (fpga/README.md, "Timing").
+# Retiming moves flops across logic without changing the cycle-level behaviour.
+synth_design -top mt_fpga_top -part $part -generic CLK_MHZ=$mhz -retiming -directive PerformanceOptimized
 write_checkpoint -force [file join $out post_synth.dcp]
 report_utilization -file [file join $out utilization_synth.rpt]
+# post-synthesis netlist of the chip alone (module tt_um_metronome_protocol_emu), for a
+# netlist simulation that checks synthesis + retiming against the RTL (fpga/README.md)
+write_verilog -force -mode funcsim -cell u_chip [file join $out chip_funcsim.v]
 
 # every port must have a pin and an I/O standard (catches typos in boolean.xdc)
 # (check mode: only a warning, Vivado then places those ports itself)
@@ -74,10 +82,11 @@ foreach p [get_ports] {
 if {[llength [lsort -unique $locs]] != [llength $locs]} { error "two ports share a pin" }
 
 # ---------------------------------------------------------------- implementation
-opt_design
-place_design
-phys_opt_design
-route_design
+opt_design -directive Explore
+place_design -directive ExtraTimingOpt
+phys_opt_design -directive AggressiveExplore
+route_design -directive AggressiveExplore
+phys_opt_design -directive AggressiveExplore
 write_checkpoint -force [file join $out post_route.dcp]
 
 report_timing_summary -max_paths 20 -file [file join $out timing_summary.rpt]

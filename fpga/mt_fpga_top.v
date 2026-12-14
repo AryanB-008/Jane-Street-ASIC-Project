@@ -59,6 +59,10 @@ module mt_fpga_top #(
     wire [7:0] ui_in, uo_out, uio_in, uio_out, uio_oe;
     wire       spi_sck, spi_cs_n, spi_mosi;
 
+    // keep_hierarchy: the chip stays one netlist module with the Tiny Tapeout ports, so
+    // fpga/sim/netlist-test.sh can run the chip's own test suites on exactly the logic that
+    // goes into the bitstream (Vivado writes it as fpga/out/build_<MHz>/chip_funcsim.v).
+    (* keep_hierarchy = "yes" *)
     tt_um_metronome_protocol_emu u_chip (
         .ui_in(ui_in), .uo_out(uo_out), .uio_in(uio_in), .uio_out(uio_out), .uio_oe(uio_oe),
         .ena(1'b1), .clk(clk), .rst_n(rst_n)

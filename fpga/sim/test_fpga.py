@@ -54,10 +54,13 @@ async def setup(dut):
     await ClockCycles(dut.clk100, 30)
     assert led(dut, 1) == 0
     # Undefined register contents are 0 on the FPGA but X in simulation: zero them, as the
-    # chip's system tests do.
-    rf = dut.dut.u_chip.u_top.u_core.u_rf.g_flops.rf
-    for i in range(64):
-        rf[i].value = 0
+    # chip's system tests do. (Vivado netlist runs, fpga/sim/netlist-test.sh: the register
+    # file is block/LUT RAM whose simulation models start at their INIT value 0, as on the
+    # board, and there is no RTL array to write.)
+    if os.environ.get("MT_CHIP_NETLIST") != "1":
+        rf = dut.dut.u_chip.u_top.u_core.u_rf.g_flops.rf
+        for i in range(64):
+            rf[i].value = 0
     return host, Loader(SimUartBackend(host))
 
 
