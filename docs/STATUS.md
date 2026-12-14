@@ -3,6 +3,22 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## I2C presets re-timed for slow (RC) rises (2026-12-14)
+
+- Analog review: at 400 kHz the old sda_delay (50 cycles = 0.83 us) left ~67 ns of tVD;DAT
+  (0.9 us) for SDA to rise (RC <= 58 ns; a 2.2k x 100 pF bus is 220 ns). Checking every timing
+  with a rise of 1.2*RC (to 70%) also showed tHIGH (0.47 us < 0.6) failing at 400 kHz, and at
+  100 kHz tVD (3.70 > 3.45 us), tHIGH (3.80 < 4.0) and tSU;STA/tBUF (3.80 < 4.7) failing with
+  RC = 1 us; i2c_stop() read the bus back only 8 cycles after releasing SDA.
+- New presets (sw/lib/i2c.c header has the rules and arithmetic), all SCL 50% low (sub=2):
+  400 kHz P=164 (366 kHz) d=28 tc=120 (budget RC 300 ns: tVD 0.827 us, tHIGH 1.007 us);
+  100 kHz P=640 (93.75 kHz) d=105 tc=372 (budget RC 1 us: tVD 2.95 us, tHIGH 4.13 us);
+  sim P=48 d=10 tc=32. Driver: STOP reads back at ts+3tc; repeated START gives SDA tc to rise
+  before SCL is released.
+- test_i2c.py: preset_rules()/check_preset_rules() assert the rules at RC 0 and at the budget
+  (incl. d + 1.2*RC <= tVD max); the EEPROM runs use I2cBus(rise_ns=...) (rising edges late
+  by 1.2*RC: 22 / 72 / 4 cycles) and the measured tVD;DAT/tHIGH etc. include the rise.
+
 ## Local full hardening (2026-12-14) — blocked on one tool download (owner decides)
 
 - Root cause of the local step-12 failure ("Failed STA ... invalid command name sta::scenes"):
