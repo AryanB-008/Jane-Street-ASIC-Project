@@ -64,6 +64,19 @@ step, so a fresh session (possibly on another account) can continue.
   wheel and a standalone `sta`, the preflight checks both). Then
   `scripts/detach.sh harden scripts/harden-local.sh` (~8 threads, watch RAM).
 
+## Session 15 end (2026-12-15, ~01:20) — READ THIS FIRST
+
+- FIRST: read runs/INDEX.txt in main and every agent worktree (scripts/safe-to-restart.sh lists
+  what still runs). Detached at stop: main runs/formal_all + formal_rvfi (full formal on main);
+  gate-level in .claude/worktrees/agent-accbaa78ad17f9f2b/runs/gl_uart_echo + gl_i2c_new (I2C
+  suites + all_four with the NEW presets on main's netlist); V2 + P2 runs in their worktrees;
+  V2's GitHub matrix on branch explore-routing (read annotations via public API).
+- Merged this session: EQY 927/927 (c7e053b), FPGA final (bitstreams 60/50 MHz, pins verified,
+  pin finder; d9fbc95), analog I2C check + 4 mA pad finding (228b909, a24ef5d), write-up refresh
+  (8bc7595), run-tests SIM=both fix (acd9e3c). Full regression SIM=both on main: 128/128 PASS.
+- Critical path unchanged: routing (V2) + placement margin (P2). No push to main pending; any
+  push to main needs owner permission (explore-routing pushes are pre-approved).
+
 ## Session 14 (2026-12-14 evening) — READ THIS FIRST
 
 - CI gds #5 (ee69fc8, Metal1 routing + Metal4 obstruction over SRAMs) CANCELLED at 6 h in detailed
