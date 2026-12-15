@@ -12,6 +12,9 @@
 # About 18 s per mutant that survives (killed ones are often faster).
 # Suite "lockstep2" = "lockstep" + test_core_illegal, test_core_threads, test_core_pinmux (the
 # tests added for the gaps the first campaign found); "system2" = "system" + test_debug_threads.
+# Suite "lockstep3" = "lockstep2" + test_core_ports_gaps (the mt_port corners the second campaign
+# left: times near 2^31 and the wrap, long PERIOD/WAIT counts, every WIDTH, CFG writes in the
+# start cycle, LATE sweep), with its 131k-cycle test (PORT_GAPS_LONG=1); about 50 s more.
 # Suite "system" (run by mcy only for mutants "lockstep" did not kill), on the full chip (tb):
 #   test_system (SPI load/debug port, 12 tests), test_i2c (test_i2c_fast), test_protocols (UART
 #   and SPI C drivers vs device models + sigrok, 26 tests), test_sniff (edge capture).
@@ -49,11 +52,12 @@ run() {   # one cocotb run; 0 if every test passed
 }
 ok=1
 case "$SUITE" in
-  lockstep|lockstep2)
+  lockstep|lockstep2|lockstep3)
     T=test_core,test_core_ports,test_core_random
     # lockstep2 = lockstep + the tests written for the gaps mutation testing found
-    [ "$SUITE" = lockstep2 ] && T=$T,test_core_illegal,test_core_threads,test_core_pinmux
-    run lockstep TB=tb_core TESTS=$T RANDOM_PORTS=1 \
+    [ "$SUITE" != lockstep ] && T=$T,test_core_illegal,test_core_threads,test_core_pinmux
+    [ "$SUITE" = lockstep3 ] && T=$T,test_core_ports_gaps
+    run lockstep TB=tb_core TESTS=$T RANDOM_PORTS=1 PORT_GAPS_LONG=1 \
         "RANDOM_SEEDS=$(paste -sd, "$REPO/test/selected_seeds.txt"),${MUT_RANDOM_SEEDS:-0-4}" \
         "PORT_SEEDS=$(grep -v '^#' "$REPO/test/selected_port_seeds.txt" | paste -sd,),${MUT_PORT_SEEDS:-0-2}" \
       || ok=0 ;;

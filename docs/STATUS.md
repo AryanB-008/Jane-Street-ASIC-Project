@@ -3,6 +3,331 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## LVS blocker: root cause found and fixed (2026-12-15, worktree agent-abfcac342e4c314fc)
+
+- Cause (real shorts, not a netgen setup issue): OpenROAD.FillInsertion runs AFTER detailed
+  routing and fills empty sites with sg13cmos5l_decap_4/_8, whose Metal1 VDD/VSS fingers span
+  most of the cell height. With RT_MIN_LAYER Metal1 the router runs Metal1 wires through empty
+  sites, so ~4.5k decaps landed on signal wires: VPWR, VGND and ~2.6k signal nets merged
+  (layout 42,718 nets vs 45,338; devices equal). check_power_grid on the final ODB shows the same
+  as >10k PSM-0043 Metal1 "Shorted shape" items; every sampled site was a decap_8 filler.
+  The "fill_1/fill_2 disconnected node VDD/VSS" lines are noise (rail-only cells).
+- Fix (no feature change, decaps kept wherever they fit): new plugin step Project.ClearFillers
+  (odb_fill_clear.py, librelane_plugin_sram_pdn.py) after OpenROAD.FillInsertion: each filler with
+  Metal1 beyond its rails is checked against all signal Metal1 shapes grown by the Metal1 spacing
+  (0.18 um); clashing ones are refilled with the widest clear decap, else fill_2/fill_1. Then
+  Project.WriteViews (a registered copy of OpenROAD.WriteViews) rewrites the netlists LVS uses.
+  src/config.json meta: "+OpenROAD.FillInsertion": "Project.ClearFillers",
+  "+Project.ClearFillers": "Project.WriteViews".
+- Evidence (local, P2's full_right_ff = flop RF + SRAMs right, resumed from FillInsertion):
+  4,497 of 16,608 decaps refilled (493 decap_4 kept inside them); Netgen "Circuits match
+  uniquely" (45,596 devices / 45,338 nets both sides). runs/lvs_ff3 in this worktree; the
+  unfixed resume runs/lvs_ff reproduces the CI failure. Remaining flow error there: slow-corner
+  setup (WNS -8.09 ns, 3,514 endpoints at 16.667 ns; typ +1.21, fast +6.66) -- timing, not LVS.
+- PSM-0069: at GeneratePDN it is expected (SRAM VDD!/VDDARRAY!/VSS! get power only in
+  Project.ExtendPowerStripes). After that step and on the final ODB: VGND "all shapes connected";
+  VPWR reports no unconnected shape/instance, only 33 "shorts" to the SRAM LEF's Metal4 OBS band
+  (macro y 39.085-45.205). KLayout on the SRAM GDS: in that band the VDD!/VDDARRAY! columns have a
+  gap (38.825-45.465) and no Metal4; the stripe bridges VDD! and VDDARRAY! (both VPWR, intended).
+  So no real power disconnect; LVS (VPWR/VGND pin counts equal incl. SRAM supply pins) agrees.
+- Local tools: tools/magic + tools/netgen were non-Tcl builds ("Unknown option -noconsole").
+  scripts/build-magic-netgen-tcl.sh rebuilt both from the existing sources against tools/eda's
+  Tcl 8.6 into tools/magic-tcl, tools/netgen-tcl (no download); scripts/harden-local.sh and
+  scripts/pe/lvs/flow.sh use them. Resume a run: copy it, delete the failed step dirs, flow.sh
+  <rundir> <cfg> --from <Step.Id> (scripts/pe/lvs/resume_after_fill.sh does it for FillInsertion).
+- CI: explore-routing round 6 pushed (0da0a07): L_a20 + F_a20 + the official gds/precheck on the
+  branch config (latch + right + adj 0.20), all with the fix. Read: scripts/pe/explore/poll.sh
+  0da0a07 (in a checkout of explore-routing). Local latch check queued: runs/lvs_lat (waits for
+  P2's full_right to finish routing, then resumes from FillInsertion with the fix).
+- NEXT: confirm round 6 (LVS + precheck DRC, incl. Metal1 density with fewer decaps) -> apply this
+  worktree's fix to main (commits fa85426, 599bf71, 4d0c565) together with the final floorplan ->
+  timing decision (slow-corner setup) -> owner pushes main.
+
+## Write-up update (2026-12-15)
+
+- docs/writeup/WRITEUP.md: verification (EQY 927/927 and how the 51 were closed, ngspice I2C pad
+  check with the 4 mA-pad VOL finding, mutation incl. mt_port 92.5%, gate-level 9/10), I2C rates
+  366/93.75 kHz and why, FPGA (bitstreams, timing, verified pins, analyzer grouping), gds #4/#5
+  failures and the tool-version lesson, AI lessons; tightened to ~5.9k words incl. headings.
+  docs/info.md: new I2C rates and the 4.7k pull-up recommendation. TODOs in the appendix.
+
+## EQY proves every partition (2026-12-15)
+
+- `scripts/eqy.sh` on a fresh AREA 2 netlist of main: all 927 partitions proved (PASS), 4.5 min
+  with JOBS=3 (main's script on the same netlist: 877 of 928 proved, 51 not: 40 start_pc, 4 sh_tx, 4 SRAM enables,
+  spi_miso, u_spi.tx, crc_value). No partition excluded; the three causes of the old failures and
+  their fixes are in the script header:
+  - 18 unnamed register copies made by synthesis (memory_dff: mmio_addr[3:2] for START_PC,
+    tx_rd/rx_rd of each port for the FIFO reads): new `scripts/eqy_copies.py` finds them; a sat
+    proof (in eqy.sh, every flop output free) shows each loads exactly what its original loads;
+    EQY then checks the netlist with each copy replaced by its original (fixed 40 start_pc,
+    4 sh_tx, and the partition named crc_value, which also holds the register file: its
+    write data includes RX FIFO reads).
+  - spi_miso/uo_out[7] (spi_miso, u_spi.tx): two names of one net, ordered differently by EQY on
+    the two sides; the gate side hides the non-port name.
+  - SRAM A_WEN/A_REN: the netlist derives them from the logic behind en and A_WEN, which are
+    compared cut points; `[partition] amend` adds that logic (`scripts/eqy_srampins.py` gives
+    the pin nets the same name on both sides).
+- Next: run it on the CI netlist (`final/nl/*.nl.v`) once gds is green.
+
+## I2C presets re-timed for slow (RC) rises (2026-12-14)
+
+- Analog review: at 400 kHz the old sda_delay (50 cycles = 0.83 us) left ~67 ns of tVD;DAT
+  (0.9 us) for SDA to rise (RC <= 58 ns; a 2.2k x 100 pF bus is 220 ns). Checking every timing
+  with a rise of 1.2*RC (to 70%) also showed tHIGH (0.47 us < 0.6) failing at 400 kHz, and at
+  100 kHz tVD (3.70 > 3.45 us), tHIGH (3.80 < 4.0) and tSU;STA/tBUF (3.80 < 4.7) failing with
+  RC = 1 us; i2c_stop() read the bus back only 8 cycles after releasing SDA.
+- New presets (sw/lib/i2c.c header has the rules and arithmetic), all SCL 50% low (sub=2):
+  400 kHz P=164 (366 kHz) d=28 tc=120 (budget RC 300 ns: tVD 0.827 us, tHIGH 1.007 us);
+  100 kHz P=640 (93.75 kHz) d=105 tc=372 (budget RC 1 us: tVD 2.95 us, tHIGH 4.13 us);
+  sim P=48 d=10 tc=32. Driver: STOP reads back at ts+3tc; repeated START gives SDA tc to rise
+  before SCL is released.
+- test_i2c.py: preset_rules()/check_preset_rules() assert the rules at RC 0 and at the budget
+  (incl. d + 1.2*RC <= tVD max); the EEPROM runs use I2cBus(rise_ns=...) (rising edges late
+  by 1.2*RC: 22 / 72 / 4 cycles) and the measured tVD;DAT/tHIGH etc. include the rise.
+
+## Local full hardening (2026-12-14) — blocked on one tool download (owner decides)
+
+- Root cause of the local step-12 failure ("Failed STA ... invalid command name sta::scenes"):
+  NOT a config/path problem. tools/eda's OpenROAD is a 2022 build (f12e2f4, OpenSTA 2.3.1);
+  LibreLane 3.1.0rc1 pins lln-openroad 26.4.* (CI uses it inside ghcr.io/librelane/librelane:
+  3.1.0rc1). Shimming is not viable: after patching scenes, report_checks -group_path_count
+  failed, then Floorplan failed (no insert_tiecells); cut_rows, write_timing_model,
+  report_parasitic_annotation and utl metrics are missing too. No newer OpenROAD exists anywhere
+  on disk (checked caches); the rest of the stack is fine (pyosys 0.71, KLayout 0.30.14, Magic,
+  Netgen, Verilator, PDK). scripts/place-estimate.sh / route-estimate.sh use this same 2022
+  build with their own Tcl (hence "~2x more pessimistic than CI" in detailed routing).
+- scripts/harden-local.sh now works from a worktree (uses the main checkout's tools/ and env)
+  and fails fast with exit 3 and the fix if openroad/sta are too old.
+- **Fix needs network, so owner approval:** `tools/tt-venv/bin/pip install 'lln-openroad==26.4.*'`
+  (tt-venv/bin is first on PATH in harden-local.sh; unverified offline whether it ships a cp314
+  wheel and a standalone `sta`, the preflight checks both). Then
+  `scripts/detach.sh harden scripts/harden-local.sh` (~8 threads, watch RAM).
+
+## Session 17 end (2026-12-15, PC SHUTDOWN) — READ THIS FIRST
+
+- The owner shut the PC down: every local run died. Relaunch what's needed (scripts/detach.sh):
+  P2's latch full build (worktree agent-a2e21667a12ee504e, full_right) + LV's queued lvs_lat
+  (worktree agent-abfcac342e4c314fc, waits on full_right), and agent TM's timing study runs
+  (worktree agent-a63ed25bbf38d9f2d). GitHub runs are unaffected: explore-routing round 6
+  (0da0a07: LVS fix on L_a20/F_a20 + official gds/precheck) — read with
+  scripts/pe/explore/poll.sh 0da0a07 (in V2's or LV's worktree).
+- TM timing findings (WIP 86f0ddc, worktree agent-a63ed25bbf38d9f2d): the -8 ns is mostly a
+  PARASITIC-ESTIMATE ERROR: pre-route wire load from the tech LEF 0.07-0.09 fF/um vs routed SPEF
+  0.19 fF/um (R ~2.5x), so the resizer thought timing was met (+0.055 post-CTS). Fix candidates
+  (same-feature): calibrated LAYERS_RC + MAX_TRANSITION_CONSTRAINT 1.0 + post-GRT repair (local
+  estimate -0.10/-0.135 ns). Failing groups: now->RF write-enable (WAIT_UNTIL subtract), port
+  CFG->claim chain->in-pin (55 levels), X-stage ALU->mmio_wdata/DMEM (SLT bit 0 in address path),
+  IMEM->RF read (SRAM 7.25 ns slow). Cycle-exact RTL fixes: registered one-hot in-pin select (done
+  in TM's worktree, regression SIM=both pass, formal partial), maddr own adder, WAIT_UNTIL sign
+  precompute (not done). GitHub rounds 7 (63514dd) + 8 (125d4c9) running: bash runs/ex/poll.sh
+  <sha> in TM's worktree. Also: Verilator waiver for fpga/pinfind (SIM=both build) in TM's branch.
+- State: verification complete on main (regression SIM=both, formal, rvfi, gate-level 10/10, EQY
+  927/927). Routing solved (SRAMs right). LVS fixed (merged). Remaining blocker: slow-corner
+  setup -8.09 ns post-route (agent TM). Owner decisions pending: latch RF; clock if needed.
+  IR-drop report: LV proved its PSM-0069 items are harmless SRAM-LEF artifacts, but the step still
+  fails the flow -> owner decision needed again: RUN_IRDROP_REPORT false, or fix the LEF band.
+
+## Session 16 end (2026-12-15, ~11:00) — READ THIS FIRST
+
+- FIRST: read runs/INDEX.txt in main + every agent worktree (scripts/safe-to-restart.sh).
+  Detached at stop: P2 (worktree agent-a2e21667a12ee504e): full_right (latch + right floorplan),
+  full_right_ff (flops + right floorplan), step-38 checks f_old_right_ff / f_flops_right_ff /
+  f_ext_right_ff; V2 (worktree agent-ae14df9c9852d023e): full_L_a20 + watchers, and its GitHub
+  round on explore-routing (read with scripts/pe/explore/poll.sh <sha> there); main: formal_rvfi;
+  gate-level worktree agent-accbaa78ad17f9f2b: gl_i2c_clean (i2c_400k/100k + uart_echo, new presets).
+- Done this session: formal suite on main PASS (formal_all), port_mutants recorded (1eac584,
+  10/10 applied killed), gate-level I2C "failures" explained (two runs mixed in one log; gates
+  show the new 164/640-cycle timings).
+- V2 at stop (WIP 8a12aa0): ROUTING SOLVED with SRAMs at x 868.84/1295.96 FS (DRT 0 in every CI
+  run: flop, latch, ext-clock, Metal2-4; also at the default 0.30 adj; 0.20 fastest). NEW BLOCKER:
+  LVS fails on every run that finishes routing (flop 2,785 errors, latch ~3,830), cause unknown
+  (suspects: SRAM blackbox/power pins VDD!/VDDARRAY!/VSS! in netgen, extended stripes). Round 5
+  (commit 2682948 on explore-routing, 15 variants + official gds on branch config) adds LVS detail
+  + timing to annotations: poll.sh 2682948 in V2's worktree. Only watcher watch6 runs locally.
+  IR-drop step fails PSM-0069 on every floorplan (LEF band, no real metal).
+- Session 17 (2026-12-15 15:15): formal_rvfi PASS on main; gate-level clean re-run PASS (i2c_400k,
+  i2c_100k, uart_echo with new presets) -> all 10 gate-level suites pass. Round 5: all right-side
+  variants route; LVS fails everywhere (fill-cell VDD/VSS "disconnected" lines + ~2.8-4.2k errors).
+  IR-drop-off recommendation WITHDRAWN until PSM-0069 is shown not to be a real disconnect.
+  Local Magic too old for LibreLane 3.1 ("-noconsole") -> local LVS impossible until fixed.
+  Agent LV (worktree agent-abfcac342e4c314fc) fixes local Magic/Netgen + diagnoses LVS; owner asked
+  to download GDS_logs artifact of run 49466494268.
+- LVS FIXED (merged 5efcc56): real shorts — FillInsertion placed decap fillers over Metal1 signal
+  wires (RT_MIN_LAYER Metal1). Project.ClearFillers (odb_fill_clear.py) swaps clashing fillers;
+  Project.WriteViews rewrites netlists. Local LVS: "Circuits match uniquely". PSM-0069 = no real
+  disconnect (33 stripe crossings of the SRAM LEF band, VDD!/VDDARRAY! both VPWR). Local Magic/
+  Netgen rebuilt with Tcl (tools/magic-tcl, netgen-tcl; scripts/build-magic-netgen-tcl.sh).
+  CI round 6 on explore-routing (0da0a07) checks the fix + official precheck.
+- NEW BLOCKER: slow-corner SETUP after real routing with SRAMs on the right: WNS -8.09 ns, 3,514
+  endpoints (typ +1.21, fast +6.66). Agent TM (worktree agent-a63ed25bbf38d9f2d) does the wide
+  same-feature timing study; owner decides any clock change.
+- NEXT: diagnose LVS (round-5 annotations or P2's local builds' *-netgen-lvs/reports/lvs.netgen.rpt);
+  compare latch vs flop right-side builds -> owner decides latch + IR-drop report ->
+  apply final config to main -> ask owner to push main -> CI gds/precheck/gl_test -> sign-off
+  (gl-test + eqy on CI netlist) -> Z decision -> final write-up -> resume R3.
+
+## Session 15 end (2026-12-15, ~01:20) — READ THIS FIRST
+
+- FIRST: read runs/INDEX.txt in main and every agent worktree (scripts/safe-to-restart.sh lists
+  what still runs). Detached at stop: main runs/formal_all + formal_rvfi (full formal on main);
+  gate-level in .claude/worktrees/agent-accbaa78ad17f9f2b/runs/gl_uart_echo + gl_i2c_new (I2C
+  suites + all_four with the NEW presets on main's netlist); V2 + P2 runs in their worktrees;
+  V2's GitHub matrix on branch explore-routing (read annotations via public API).
+- Merged this session: EQY 927/927 (c7e053b), FPGA final (bitstreams 60/50 MHz, pins verified,
+  pin finder; d9fbc95), analog I2C check + 4 mA pad finding (228b909, a24ef5d), write-up refresh
+  (8bc7595), run-tests SIM=both fix (acd9e3c). Full regression SIM=both on main: 128/128 PASS.
+- V2 BREAKTHROUGH (WIP b4a02d8; details scripts/pe/route-sweep-results.md on its branch): in CI,
+  only "SRAMs at the RIGHT end" routes: m1_right (flop RF, all features) DRT 0 after 12 iters, 185
+  min; m1_latch_right DRT 0 after 6 iters, 91 min. Left-side variants stall on Metal4 shorts over
+  DMEM (GRT routes through it). Metal4 obstruction only adds shorts. Right-side runs then failed
+  only in the IR-drop report (PSM-0069 from the SRAM LEF's Metal4 band; KLayout shows no real metal)
+  -> candidate sets RUN_IRDROP_REPORT false: OWNER MUST APPROVE (turns off a report; DRC/LVS
+  precheck still check real layout). Best candidate config (branch 7bb6a36): SRAMs x 868.84 /
+  1295.96 FS, no obstruction, RT_MIN_LAYER Metal1, GRT_LAYER_ADJUSTMENTS 0.15 x5, irdrop off.
+  Round-3/4 CI runs (68b6ab6, 7bb6a36 incl. external-clock + latch variants) pending: read with
+  scripts/pe/explore/poll.sh <sha> (V2's worktree). Pushing explore-routing also uploaded main's
+  41 unpushed commits on that branch only (main on GitHub unchanged).
+- P2 (WIP 793d232, config commit 4538afe): the LATCH register file (VERILOG_DEFINES MT_RF_LATCH)
+  makes step-38 placement converge robustly on main + 3 perturbed netlists (hold buffers 3,600 ->
+  1,600, util 78.8 -> 69.1%); padding/displacement/routability/diamond options rejected. Also cuts
+  GRT overflow 13.4k -> 3.2k. Cost: slow-corner setup estimate worse (538 vs 65 failing endpoints
+  mid-flow; final STA pending). Full local build full_lat (latch, OLD left-side floorplan) running
+  detached in P2's worktree (runs/full_lat.done). NEXT: combine with V2's right-side floorplan
+  (V2's CI m1_latch_right already routed to 0 in 91 min) -> likely final config; owner decides on
+  latch (timing) + IR-drop report.
+- R3 submission readiness PAUSED by owner (WIP f6277eb, worktree agent-a762e7f2d11e07a26, NOT
+  merged): info.yaml order + OWNER placeholders, TT docs check passes offline, README front page,
+  docs/demo/VIDEO_SCRIPT.md (7 shots) + scripts/render-waves.py + docs/demo/img/,
+  docs/SUBMISSION_CHECKLIST.md. Resume near submission (update numbers after the final build).
+- Critical path unchanged: routing (V2) + placement margin (P2). No push to main pending; any
+  push to main needs owner permission (explore-routing pushes are pre-approved).
+
+## Session 14 (2026-12-14 evening) — READ THIS FIRST
+
+- CI gds #5 (ee69fc8, Metal1 routing + Metal4 obstruction over SRAMs) CANCELLED at 6 h in detailed
+  routing: placement passed; GRT Metal1 capacity only 17,697 (102.5%), M3 92.6%, total overflow
+  12,165 (worse than #4); DRT stuck ~14,450, dominated by ~13,900 METAL4 SHORTS (the obstruction).
+  Log: ci-logs/gds5_3_gds.txt. Lesson: V's estimator used the 2022 OpenROAD and mis-modelled
+  Metal1; OpenROAD 26.4 (= CI) is now local, so local checks should match CI from now on.
+- Owner pre-approved pushes to branch `explore-routing` (CLAUDE.md). Agent V2 (worktree
+  agent-ae14df9c9852d023e) builds an explore.yml matrix workflow there (variants in parallel on
+  GitHub runners, metrics as public check-run annotations) + local 26.4 reproduction; goal: config
+  that routes in CI under 6 h with all features. P2 still on the placement-margin fix.
+- Owner idea noted: GitHub Pro (student) + public repo -> many free parallel runners.
+
+## Session 13 end (2026-12-14, midday) — READ THIS FIRST
+
+- FIRST: read runs/INDEX.txt in main and every .claude/worktrees/agent-*/runs/INDEX.txt
+  (scripts/safe-to-restart.sh lists what is still running). CI gds #5 for ee69fc8: runs/ci_gds5.done.
+- LibreLane's pinned OpenROAD 26.4 installed (owner-approved) in tools/tt-venv: full local
+  hardening now works (harden-local.sh version check fixed). Local build of main FAILED at step 38
+  (DPL negotiation legalizer did not converge, 256 violations after ~3,600 hold buffers; the
+  PSM-0069 lines are expected before ExtendPowerStripes, CI #4 has them too). Z's branch passed
+  that step (luck-dependent). Owner wants the uncertainty REMOVED: agent P2 (worktree
+  agent-a2e21667a12ee504e) finds a robust same-feature fix (padding/density/legalizer/latch RF).
+  Z's branch full build: Z worktree runs/harden_ext.done.
+- P2 (WIP a54c9b3, worktree agent-a2e21667a12ee504e): failure reproduces exactly (step 38 only:
+  scripts/pe/dpl/run.sh). Cause: hold repair adds 3,574 dlygate4sd3_1 (58k um^2) into areas that
+  global placement already packed to 85.6% (auto density 60->68% + routability mode); 609 bins
+  >100% (worst 159%) above IMEM and right of DMEM. Legalizer is borderline on EVERY netlist (CI #4
+  passed only via fallback; ext branch after 110 rounds) -> CI #5 passing would be luck too.
+  Next (P2's list): placement-only tests on pre_dpl.odb (scratchpad; recreate with run.sh),
+  then flow runs with GPL_CELL_PADDING=2 (lead), routability off, MT_RF_LATCH; robustness on 3
+  perturbed netlists; one full hardening; commit config. Owner's 0.15/0.05 unchanged.
+- Merged this session: T2 port gap tests (06fb347; mt_port kill 83.4 -> 92.5%, 98.9% excl.
+  equivalent), F FPGA build (6ff4dda; 60/50 MHz timing met with build.tcl directives), L harden
+  script fixes, bit-order rule (b78705f, owner: CFG[15] must not change mid-transfer).
+- FPGA (agent F, worktree agent-a396a92baa7558e2a): all Boolean pins verified from the official
+  schematic/manual (tools/boolean-board/); chip on Pmod A + Pmod C (B pins disputed between docs);
+  50 MHz bitstream building; 60 MHz pending. Owner asked for an adjacent A+B option + a pin-finder
+  bitstream + one-Pmod grouping for the logic analyzer (in progress).
+- I2C: 400 kHz preset violates tVD;DAT with realistic pull-ups (sda_delay 50 cycles); agent I
+  (worktree agent-af28580cdbb7c3031) fixing presets + RC-aware test. Analog check: openvaf-r
+  installed (tools/bin, from fides.fe.uni-lj.si, sha256 bd4854a6...), PDK models compiled;
+  agent N2 (worktree agent-a68b2f7e28a2edafe) running ngspice I2C rise/fall/VOL.
+- I2C presets (agent I, WIP 3fbb6a3, NOT merged): with a modelled RC rise (RC 300 ns @400k, 1 us
+  @100k) the OLD presets violated tVD;DAT, tHIGH (both speeds), tSU;STA/tBUF (100k); STOP readback
+  too early. NEW presets: 400k -> P=164 (366 kHz), 100k -> P=640 (93.75 kHz), sda_delay 28/105;
+  repeated-START and STOP readback fixed; test_i2c.py checks all 8 rules at RC 0 and at budget.
+  Verilator i2c_sim/400k/100k + all_four pass. MERGED 5df4287: Icarus + Verilator I2C suites, all_four, 722 model tests all pass.
+- ANALOG I2C (N2, ngspice + PDK models; results in its worktree verif/analog/results/summary.md,
+  rerun: scripts/detach.sh analog_i2c python3 verif/analog/run.py):
+  - VOL at 3 mA: 4 mA pad 0.94 V (FAILS 0.4 V), 16 mA pad 0.17 V, 30 mA pad 0.087 V. Which pad
+    TT-IHP uses for uio decides the recommended pull-up; with 2.2k the 4 mA pad gives ~0.31 V.
+  - 400 kHz preset ALSO fails tHIGH (high phase only 50 cycles = 0.83 us -> needs RC <~ 190 ns),
+    besides tVD;DAT. Agent I (fixing presets) must cover both.
+- FPGA (F, WIP 68bddc6, not yet rebuilt): pin maps split (pins_ac.xdc default verified; pins_ab_*
+  candidates); first Pmod carries uo_out[0..3]+uio[0..3] (covers most demos). Pending: pin-finder
+  bitstream, rebuilds, README. 50 MHz bitstream from the older map exists (rebuild needed).
+- Owner rules added: failed downloads -> report URL + folder to the owner.
+
+## Session 12b (2026-12-14, 11:10) — READ THIS FIRST
+
+- Agents (F, T2, Z) hit the usage limit (resets 15:30); resume them then. CI gds for ee69fc8
+  still running: runs/ci_gds5.done (detached watcher).
+- Merged: coverage + mutation (0804c98; kill rates after new tests alu 95.0, core 92.0, decode
+  95.5, pinmux 93.5, port 83.4%; expression coverage 99.4%), write-up refresh (8bef0c0),
+  lint waiver (fec211a), scripts/detach.sh + ci-watch.sh + safe-to-restart.sh (owner rules).
+- Gate-level on main's netlist: 9/10 suites PASS (system, uart_hello, spi, all_four, i2c sim/
+  400k/100k, uart_rx, tt_top; uart_tx earlier); proto_uart_echo still running
+  (.claude/worktrees/agent-accbaa78ad17f9f2b/synth/out/gl_new2.log).
+- Z external clock wiring: +19% wirelength, Metal3 57% -> 72% (overflow 0). Diagnostics: control
+  (main + 8 unused flops) 3.09M = main, so NOT placement noise; fixed clock pin instead of the
+  20:1 select still 3.66M, so NOT the clock-pin select. Cause is elsewhere in the ext-clock logic
+  (shifter/counter/FIFO path muxing). Variants e2 (clock pin limited to pins 7-19, feature-
+  reducing, owner decides) and e3 (clock = another port's in-pin select) running detached in Z's
+  worktree runs/route_e2.done, route_e3.done. Next for Z: localise which part adds the wiring.
+- F: Vivado check-mode builds at 60/50 MHz exited 1 (pins-not-verified gate), exploratory exp_60/
+  exp_50 exited 0; F to analyse in fpga/build/ of its worktree and finish the pin check.
+## FPGA agent (2026-12-15) — pins verified, pin maps, pin finder, bitstreams
+
+- All Boolean pins verified (owner-approved downloads of the schematic Rev V2.1, the reference
+  manual and its Figure 7; URLs + SHA-256 in fpga/boolean.xdc and fpga/README.md). UART: V12 =
+  FPGA input (FT2232H BDBUS0 = TXD), U11 = output. BTN0 reads 1 when pressed (manual).
+- Pin maps (fpga/pins_*.xdc, chosen by build.tcl): default A+C (verified, both documents
+  agree); A+B with Pmod B per schematic (`pmodb=sch`) or per manual (`pmodb=man`), NOT verified
+  (the documents disagree on Pmod B pins 3/4/7/8). Grouping: Pmod A = uo_out[0..3] + uio[0..3]
+  (all_four, UART, I2C, PS/2, SPI flash, DMX, sniff on one analyzer connector); 2nd Pmod =
+  uo_out[4..6], ui_in[3], uio[4..7]. Wrapper ports renamed uo_pin / ui3_pin / uio_pin.
+- Pin finder (fpga/pinfind/, 4-test cocotb bench in run-tests.sh): every Pmod B candidate ball
+  sends its name as 9600-baud UART; a jumper from a Pmod B pin to Pmod A pin 1 lights the LED of
+  its ball. Bitstream fpga/out/pinfind/pinfind.bit built (timing met).
+- Builds 2026-12-14/15, default A+C map, BOTH bitstreams written: 60 MHz WNS +0.038 ns, WHS
+  +0.036 ns (2nd placement strategy; the 1st missed by 0.97 ns, so build.tcl now tries up to 5
+  placement strategies), 5,801 LUTs / 3,589 FFs / 3 BRAM / 0 DSP; 50 MHz WNS +0.717 ns, WHS
+  +0.033 ns. 60 MHz A+B sch/man check builds met (+0.007 ns). Pin finder bitstream met.
+- Netlist check (Vivado netlist + unisims): ALL suites PASS on the 60 MHz netlist (system 12,
+  proto_spi 8, uart echo 10 / hello 8 / tx 2 / rx 1, i2c 2, all_four 5, tt_top, wrapper 5).
+- NEXT (owner, when the board arrives): fpga/README.md section 2 (program) and, for Pmods A+B,
+  section 4 (pin finder) first.
+
+## FPGA agent (2026-12-14) — Vivado build + Boolean pin check
+
+- Pins checked against Real Digital's official Boolean constraints file (realdigital.org
+  downloads/8d5c167add28c014173edcf51db78bb9.txt, SHA-256 4ad1c2f9...a6d3; copy in
+  tools/boolean-board/Boolean.xdc, git-ignored). Clock F14, BTN0 J2, SW0-3, LD0-15 and UART
+  (V12 rxd, U11 txd) match, all LVCMOS33. The file has NO Pmod pins: our 16 Pmod guesses were
+  7-segment pins (11) or not package pins at all (5) and are removed (`PACKAGE_PIN TODO`).
+  `## PINS_NOT_VERIFIED` stays, so no bitstream yet. Only the Upgrade board has the Pmod+
+  connectors. NEXT (owner): approve downloading the Boolean reference manual/schematic (or
+  read it yourself) to fill the 16 Pmod pins, UART direction and BTN0 polarity
+  (fpga/README.md section 0).
+- Vivado 2026.2 runs (build.tcl `check` mode = no bitstream): default flow failed timing
+  (60 MHz WNS -4.768 ns, 50 MHz -1.839 ns; all failing paths start at timed-port CFG registers:
+  pin-mux claim chain -> uo_out read-back -> port input select -> start/event time, 41 levels).
+  Fixed FPGA-side only: synthesis -retiming + PerformanceOptimized, Explore/ExtraTimingOpt/
+  AggressiveExplore directives. Now 60 MHz WNS +0.003 ns / WHS +0.026 ns, 50 MHz +0.371 /
+  +0.049 ns, TNS 0. Utilization 60 MHz: 5,820 LUTs (17.9%), 3,588 FFs, 3 BRAM tiles, 0 DSP.
+- `u_chip` has keep_hierarchy; build.tcl writes chip_funcsim.v; new fpga/sim/netlist-test.sh
+  runs the wrapper bench + full-chip suites on the Vivado netlist with unisims.
+- timing.xdc: dropped the LOCKED false path (no valid startpoint, Vivado critical warning).
+- Netlist check (Vivado netlist + unisims, Icarus) at stop: 60 MHz tt_top 1/1, system 12/12,
+  proto_uart_rx 1/1 PASS; 50 MHz tt_top PASS; wrapper bench + other protocol/i2c/all_four
+  suites still running detached in the FPGA agent worktree (runs/INDEX.txt there:
+  net60_rest, net60_all (its fpga_wrapper), net50_quick2), 0 failures so far. NEXT: read those
+  .done/.log files; then merge this branch.
+
 ## Session 12 (2026-12-14 morning) — READ THIS FIRST
 
 - Write-up + datasheet updated (WRITEUP.md, info.md): 10 protocols with code sizes (.text at
@@ -318,6 +643,16 @@ slow-corner timing ~-2 ns at 60 MHz pre-layout, typ fine. Owner wants spare CPU/
 (scripts/jobs.sh sizes jobs, keeps 4 cores + 3 GB free) and wants the GPU used to cut CPU load.
 
 ## Log
+
+### 2026-12-14 — mt_port mutation gaps closed (agent, branch worktree-agent-a71459270c0a5a207)
+- test/test_core_ports_gaps.py (tb_core lockstep, every pad every cycle; run-tests.sh suite
+  `ports_gaps`, ~50 s Icarus / ~12 s Verilator): NOW near 2^31 / the wrap / bit patterns, PERIOD
+  up to 0xFFFF, WAIT timeouts up to 65535 periods, every WIDTH both bit orders, CFG writes in
+  the start cycle, SNIFF in an edge cycle, LATE sweep, clamps/readback.
+- Mutation round 3 for mt_port (KILL_SET=3, UPGRADE_FROM round 2): kill rate 83.4% -> 92.5%,
+  excl. equivalent 89.2% -> 98.9%; 2 left (#27 #125, equivalent under the WIDTH contract).
+- OPEN for the owner: changing LSB_FIRST mid-transfer makes RTL and ISS differ (reproducer
+  in the test file, PORT_GAPS_KNOWN_DIFF=1). Document as undefined or change RTL/ISS.
 
 ### 2026-12-13 — external clock: SPI and I2C target roles (Plan 3, Task 3) — RTL NOT MERGED
 - Branch worktree-agent-a33f4ade4c908f1b0. RTL waits for the routing budget (owner/V decide).

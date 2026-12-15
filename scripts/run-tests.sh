@@ -51,10 +51,12 @@ fpga_wrapper|make -s -C fpga/sim WAVES=0
 fpga_bridge|make -s -C fpga/sim TB=tb_bridge TESTS=test_bridge WAVES=0
 fpga_sram_eq|make -s -C fpga/sim TB=tb_sram_eq TESTS=test_sram_eq
 fpga_sram|make -s -C fpga/sim TB=tb_sram TESTS=test_sram
+fpga_pinfind|make -s -C fpga/sim TB=tb_pinfind TESTS=test_pinfind WAVES=0
 arch_test|JOBS=2 ACT_OPTIONAL=1 scripts/arch-test.sh
 core_illegal|make -s -C test TB=tb_core TESTS=test_core_illegal SIM_BUILD=sim_build/rtl_core_illegal
 core_threads|make -s -C test TB=tb_core TESTS=test_core_threads SIM_BUILD=sim_build/rtl_core_threads
 core_pinmux|make -s -C test TB=tb_core TESTS=test_core_pinmux SIM_BUILD=sim_build/rtl_core_pinmux
+ports_gaps|make -s -C test TB=tb_core TESTS=test_core_ports_gaps SIM_BUILD=sim_build/rtl_ports_gaps PORT_GAPS_LONG=1
 debug_threads|make -s -C test TB=tb TESTS=test_debug_threads WAVES=0 SIM_BUILD=sim_build/rtl_debug_threads
 S
 )
@@ -92,7 +94,8 @@ if [ "$SIM" != icarus ]; then
   while IFS= read -r line; do
     name=${line%%|*}; cmd=${line#*|}
     if [[ "$cmd" != make* ]]; then ALL+="$line"$'\n'; continue; fi
-    [ "$SIM" = both ] && ALL+="$line"$'\n'
+    # SIM=both is exported to the environment: pin the Icarus copy to SIM=icarus explicitly
+    [ "$SIM" = both ] && ALL+="$line SIM=icarus"$'\n'
     # drop the per-suite SIM_BUILD: under Verilator the Makefiles default to sim_build/vl_<TB>
     vcmd="$(sed -E 's/ SIM_BUILD=[^ ]+//' <<<"$cmd") SIM=verilator"
     suffix=""; [ "$SIM" = both ] && suffix=_vl

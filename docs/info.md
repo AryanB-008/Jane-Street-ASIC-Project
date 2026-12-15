@@ -54,7 +54,7 @@ Port k (0..3) is at `0x2000_1000 + 0x100*k` in the processor's address space.
 | 0x44 | CRC_VALUE | RW | running CRC; a write sets the initial value |
 | 0x48 | CRC_CFG | RW | [4:0] width-1, [5] reflected, [8:7] feed: 0 off, 1 TX bits, 2 RX bits |
 
-Software rules: do not change PERIOD or WIDTH during a transfer, and do not change PERIOD
+Software rules: do not change PERIOD, WIDTH or the bit order (CFG[15] LSB first) during a transfer, and do not change PERIOD
 while a WAIT with a timeout or with start on event is armed.
 
 Start on event (WAIT[2]): a receiver queues the word that clocks the reception in advance and
@@ -121,7 +121,9 @@ mt_port_put(0, 0x200u | ('A' << 1));   /* start bit, 8 data bits, stop bit */
 
 - `sw/lib/uart.c`: 5-9 data bits, parity, 1-2 stop bits, TX and RX;
 - `sw/lib/spi.c`: controller, modes 0-3, chip select by GPIO or by a port at an exact cycle;
-- `sw/lib/i2c.c`: controller, 100 kHz and 400 kHz, open-drain, repeated START, ACK polling;
+- `sw/lib/i2c.c`: controller, open-drain, repeated START, ACK polling. Presets: standard mode
+  93.75 kHz and fast mode 366 kHz at 60 MHz, slightly below 100/400 kHz so that every UM10204
+  timing holds with a realistic pull-up rise (bus RC up to 1 us and 300 ns);
 - `sw/lib/jtag.c`: JTAG host on two ports (TCK/TDI/TDO and TMS), TAP state tracked in C,
   shortest-path `jtag_goto()`, IR/DR scans of any length; TCK at most clk/8;
 - `sw/lib/swd.c`: SWD host on one port (SWCLK, SWDIO with a pull-up), parity, ACK
@@ -146,7 +148,7 @@ Programs are built with `-flto`; all of them fit the 4 KB instruction memory. Co
 ### Protocols demonstrated (in simulation of the full chip)
 
 Ten protocols: UART TX/RX, SPI controller in modes 0-3 talking to a SPI NOR flash model,
-I2C controller at 100 kHz and 400 kHz talking to a 24C02 EEPROM model, a JTAG host
+I2C controller in standard and fast mode (93.75 and 366 kHz) talking to a 24C02 EEPROM model, a JTAG host
 enumerating a two-device scan chain, an SWD host reading and writing target memory through a
 MEM-AP (with WAIT and FAULT handling), a WS2812 LED chain, a 1-Wire DS18B20 temperature
 sensor, a PS/2 keyboard host, NEC infrared send and receive (the chip decodes its own
@@ -231,7 +233,14 @@ uo_out[1] into an RS-485 driver).
 - An SPI host for loading programs (the demo board's RP2350, or any USB-SPI adapter at up to
   clk/4).
 - For the demos: a USB-UART adapter (3.3 V), a SPI NOR flash (25-series), an I2C EEPROM
-  (24C02-style at address 0x50) with pull-up resistors on SDA and SCL, a JTAG device or an
+  (24C02-style at address 0x50) with pull-up resistors on SDA and SCL (see below), a JTAG device or an
   Arm Cortex-M target with SWD (pull-up on SWDIO), WS2812 LEDs, a DS18B20, a PS/2 keyboard
   with a level shifter, an IR LED driver and a 38 kHz IR receiver module, an RS-485 driver
   for DMX512, an LED, or a logic analyzer on the pins listed above.
+
+**I2C pull-ups.** The `uio` pins use Tiny Tapeout's 4 mA IHP pad, which is weak for I2C: it
+does not reach the spec's VOL <= 0.4 V at a 3 mA sink, and with 1 kOhm pull-ups the line never
+reaches a valid low. Use **4.7 kOhm** pull-ups on SDA and SCL (worst-case VOL 0.22 V): standard
+mode (93.75 kHz) on a bus up to about 200 pF, fast mode (366 kHz) only on a short bus (about
+50 pF: short wires, one or two devices). Source: transistor-level ngspice simulation of the
+PDK's pad cells over process corners (`verif/analog/README.md`).
