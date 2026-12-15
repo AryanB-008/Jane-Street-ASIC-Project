@@ -120,6 +120,22 @@ step, so a fresh session (possibly on another account) can continue.
   wheel and a standalone `sta`, the preflight checks both). Then
   `scripts/detach.sh harden scripts/harden-local.sh` (~8 threads, watch RAM).
 
+## Session 18 end (2026-12-16 05:15, PC shut down by owner request) — READ THIS FIRST
+
+- **CI on main 1cd0faa PASSED EVERYTHING: gds, precheck, gl_test, viewer** (run 49620049692).
+  The chip on main is tapeout-ready. Local sign-off also complete (see below).
+- IR-drop "close the gap" WORKS (IR worktree agent-aebb8ed88016a15d4, runs/irfix2, rc=0): with the
+  GDS-checked patched SRAM LEF (verif/irdrop/RM_IHPSG13_1P_1024x32_c2_bm_bist.noband.lef) the flow
+  runs WITH the IR-drop report: 0 PSM-0069, VPWR worst drop 0.52 mV, VGND 0.89 mV (typ), DRT 0, LVS
+  + antenna pass, timing identical. OWNER DECISION next: adopt patched LEF + RUN_IRDROP_REPORT true
+  on main (then one CI run to confirm precheck).
+- Z (external clock, worktree agent-a33f4ade4c908f1b0): routes + LVS pass with the final config
+  but timing fails (slow -0.87 ns, hold -0.14 ns); commit 009fe08 applies TM's cycle-exact
+  registered one-hot pin select — NOT yet verified or built (agent hit the usage limit). Its
+  unbounded port_prove ran 4.5 h without a verdict and was stopped (BMC passed). Resume Z next.
+- Remaining work: owner decisions (patched LEF / IR report; Z merge after timing), write-up
+  final numbers, R3 submission readiness (paused WIP f6277eb), team names, hardware demo.
+
 ## Session 18 (2026-12-16 night) — READ THIS FIRST
 
 - FINAL CONFIG PUSHED to main (1cd0faa; owner-approved): CI-verified F_all (SRAMs right, GRT 0.20,
