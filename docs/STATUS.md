@@ -128,6 +128,13 @@ step, so a fresh session (possibly on another account) can continue.
 - Local: IR's full build of main (worktree agent-aebb8ed88016a15d4, harden_final) -> queued
   sign-off runs/signoff_local.sh (gl-test 11 suites + EQY on the final netlist) starts after it.
   Z's full build + formal with the final config (worktree agent-a33f4ade4c908f1b0; tests 6/6 pass).
+- LOCAL SIGN-OFF OF main's FINAL LAYOUT COMPLETE (2026-12-16 03:17): full flow rc=0 (DRT 0,
+  antenna pass, LVS pass, setup met all corners: slow +0.18, typ +6.45, fast +9.78 ns; hold met),
+  all 11 gate-level suites PASS on the post-layout netlist (runs/signoff_local.log), EQY 927/927 on
+  the post-layout netlist (merged 5a97e6b), IR drop worst 2.77% of VDD over 30 cases, power grid
+  fully connected with the GDS-checked SRAM LEF (IR worktree runs/irdrop.log, verif/irdrop/).
+- Z (external clock) with the final config: routes, LVS pass, but slow setup -0.87 ns (130),
+  hold -0.14 ns (6). Z resumed to apply cycle-exact select restructuring (TM 86f0ddc) and re-run.
 - irfix (IR's "turn the IR-drop report back on" experiment, patched SRAM LEF) was STOPPED at the
   owner's request to free resources; rerun later: in IR's worktree, scripts in verif/irdrop/
   (commit 940e3dd). The separate IR-drop analysis on the final layout is still to run.
