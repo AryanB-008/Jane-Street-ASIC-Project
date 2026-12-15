@@ -104,6 +104,20 @@ step, so a fresh session (possibly on another account) can continue.
   wheel and a standalone `sta`, the preflight checks both). Then
   `scripts/detach.sh harden scripts/harden-local.sh` (~8 threads, watch RAM).
 
+## Session 18 (2026-12-16 night) — READ THIS FIRST
+
+- FINAL CONFIG PUSHED to main (1cd0faa; owner-approved): CI-verified F_all (SRAMs right, GRT 0.20,
+  calibrated LAYERS_RC, MAX_TRANSITION 1.0, post-GRT repair, ClearFillers, RUN_IRDROP_REPORT false
+  (owner decision), flop RF, no RTL change). CI gds/precheck/gl_test running: runs/ci_main_1cd0.done.
+- Local: IR's full build of main (worktree agent-aebb8ed88016a15d4, harden_final) -> queued
+  sign-off runs/signoff_local.sh (gl-test 11 suites + EQY on the final netlist) starts after it.
+  Z's full build + formal with the final config (worktree agent-a33f4ade4c908f1b0; tests 6/6 pass).
+- irfix (IR's "turn the IR-drop report back on" experiment, patched SRAM LEF) was STOPPED at the
+  owner's request to free resources; rerun later: in IR's worktree, scripts in verif/irdrop/
+  (commit 940e3dd). The separate IR-drop analysis on the final layout is still to run.
+- Owner viewers (untracked): ./view-layout.sh (KLayout, newest GDS or in-progress DEF),
+  ./view-magic.sh (Magic; NVIDIA OGL -> iGPU OGL -> Cairo fallback; MAGIC_DISPLAY=IGPU|XR).
+
 ## Session 17 end (2026-12-15, PC SHUTDOWN) — READ THIS FIRST
 
 - The owner shut the PC down: every local run died. Relaunch what's needed (scripts/detach.sh):
