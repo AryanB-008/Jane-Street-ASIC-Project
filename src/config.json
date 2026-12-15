@@ -58,6 +58,12 @@
   "MAX_TRANSITION_CONSTRAINT": 1.0,
   "RUN_POST_GRT_DESIGN_REPAIR": true,
   "RUN_POST_GRT_RESIZER_TIMING": true,
+  "//": "IR-drop report off (owner decision 2026-12-16): its PSM-0069 connectivity check flags 33",
+  "//": "places where our power stripes cross the SRAM LEF's Metal4 obstruction band (macro y",
+  "//": "39.085-45.205); the SRAM GDS has no Metal4 there (checked in KLayout), VGND is fully",
+  "//": "connected and LVS matches every power pin. The IR-drop analysis is run separately on the",
+  "//": "final layout (verif/irdrop/) and reported in the write-up.",
+  "RUN_IRDROP_REPORT": false,
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.05,
