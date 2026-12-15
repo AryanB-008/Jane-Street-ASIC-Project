@@ -3,6 +3,46 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## LVS blocker: root cause found and fixed (2026-12-15, worktree agent-abfcac342e4c314fc)
+
+- Cause (real shorts, not a netgen setup issue): OpenROAD.FillInsertion runs AFTER detailed
+  routing and fills empty sites with sg13cmos5l_decap_4/_8, whose Metal1 VDD/VSS fingers span
+  most of the cell height. With RT_MIN_LAYER Metal1 the router runs Metal1 wires through empty
+  sites, so ~4.5k decaps landed on signal wires: VPWR, VGND and ~2.6k signal nets merged
+  (layout 42,718 nets vs 45,338; devices equal). check_power_grid on the final ODB shows the same
+  as >10k PSM-0043 Metal1 "Shorted shape" items; every sampled site was a decap_8 filler.
+  The "fill_1/fill_2 disconnected node VDD/VSS" lines are noise (rail-only cells).
+- Fix (no feature change, decaps kept wherever they fit): new plugin step Project.ClearFillers
+  (odb_fill_clear.py, librelane_plugin_sram_pdn.py) after OpenROAD.FillInsertion: each filler with
+  Metal1 beyond its rails is checked against all signal Metal1 shapes grown by the Metal1 spacing
+  (0.18 um); clashing ones are refilled with the widest clear decap, else fill_2/fill_1. Then
+  Project.WriteViews (a registered copy of OpenROAD.WriteViews) rewrites the netlists LVS uses.
+  src/config.json meta: "+OpenROAD.FillInsertion": "Project.ClearFillers",
+  "+Project.ClearFillers": "Project.WriteViews".
+- Evidence (local, P2's full_right_ff = flop RF + SRAMs right, resumed from FillInsertion):
+  4,497 of 16,608 decaps refilled (493 decap_4 kept inside them); Netgen "Circuits match
+  uniquely" (45,596 devices / 45,338 nets both sides). runs/lvs_ff3 in this worktree; the
+  unfixed resume runs/lvs_ff reproduces the CI failure. Remaining flow error there: slow-corner
+  setup (WNS -8.09 ns, 3,514 endpoints at 16.667 ns; typ +1.21, fast +6.66) -- timing, not LVS.
+- PSM-0069: at GeneratePDN it is expected (SRAM VDD!/VDDARRAY!/VSS! get power only in
+  Project.ExtendPowerStripes). After that step and on the final ODB: VGND "all shapes connected";
+  VPWR reports no unconnected shape/instance, only 33 "shorts" to the SRAM LEF's Metal4 OBS band
+  (macro y 39.085-45.205). KLayout on the SRAM GDS: in that band the VDD!/VDDARRAY! columns have a
+  gap (38.825-45.465) and no Metal4; the stripe bridges VDD! and VDDARRAY! (both VPWR, intended).
+  So no real power disconnect; LVS (VPWR/VGND pin counts equal incl. SRAM supply pins) agrees.
+- Local tools: tools/magic + tools/netgen were non-Tcl builds ("Unknown option -noconsole").
+  scripts/build-magic-netgen-tcl.sh rebuilt both from the existing sources against tools/eda's
+  Tcl 8.6 into tools/magic-tcl, tools/netgen-tcl (no download); scripts/harden-local.sh and
+  scripts/pe/lvs/flow.sh use them. Resume a run: copy it, delete the failed step dirs, flow.sh
+  <rundir> <cfg> --from <Step.Id> (scripts/pe/lvs/resume_after_fill.sh does it for FillInsertion).
+- CI: explore-routing round 6 pushed (0da0a07): L_a20 + F_a20 + the official gds/precheck on the
+  branch config (latch + right + adj 0.20), all with the fix. Read: scripts/pe/explore/poll.sh
+  0da0a07 (in a checkout of explore-routing). Local latch check queued: runs/lvs_lat (waits for
+  P2's full_right to finish routing, then resumes from FillInsertion with the fix).
+- NEXT: confirm round 6 (LVS + precheck DRC, incl. Metal1 density with fewer decaps) -> apply this
+  worktree's fix to main (commits fa85426, 599bf71, 4d0c565) together with the final floorplan ->
+  timing decision (slow-corner setup) -> owner pushes main.
+
 ## Write-up update (2026-12-15)
 
 - docs/writeup/WRITEUP.md: verification (EQY 927/927 and how the 51 were closed, ngspice I2C pad
