@@ -1,0 +1,14 @@
+# formal/port_mutants.sh on main 2bc995c, 2026-12-15
+# 10/10 applied mutants killed by port.sby BMC; 1 NOT-APPLIED (its sed pattern no longer
+# matches the current mt_port.v RTL; update the pattern to re-enable it).
+KILLED      bit one cycle too long
+KILLED      late START_AT not flagged
+KILLED      OUT_AT ignores OUT_VAL
+KILLED      OUT_AT one cycle early
+KILLED      rising edge seen as high level
+KILLED      RX pop when empty
+KILLED      RX sample one cycle late
+KILLED      TX push accepted when full
+KILLED      TX read pointer skips a pop
+KILLED      WAIT timeout one cycle early
+NOT-APPLIED RX write pointer not advanced
