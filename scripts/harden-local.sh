@@ -2,7 +2,8 @@
 # Local Tiny Tapeout hardening (LibreLane, no Docker, no sudo) - the same steps as the
 # tt-gds-action, using the tools under tools/:
 #   OpenROAD/OpenSTA (LibreLane 3.1's pinned build: see the preflight below), Magic 8.3.712 + Netgen 1.5.336 (built from source
-#   into tools/magic, tools/netgen), KLayout (tools/klayout-env), LibreLane 3.1.0rc1 and
+#   WITH Tcl into tools/magic-tcl, tools/netgen-tcl; the older tools/magic + tools/netgen are
+#   non-Tcl builds that LibreLane cannot drive: "magic: Unknown option '-noconsole'"), KLayout (tools/klayout-env), LibreLane 3.1.0rc1 and
 #   tt-support-tools deps (tools/tt-venv), Yosys/Verilator (OSS CAD Suite), IHP PDK via ciel.
 # Output: runs/wokwi/ (git-ignored). Log: runs/harden.log
 # Works in the main checkout or a git worktree (tools/ is always the main checkout's).
@@ -12,11 +13,11 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MAIN="${MT_MAIN:-$(cd "$REPO" && git rev-parse --path-format=absolute --git-common-dir | sed 's#/.git$##')}"
 source "$MAIN/scripts/env.sh"
 T="$MAIN/tools"
-for need in "$T/tt-venv/bin/python" "$T/eda/bin/openroad" "$T/magic/bin/magic" \
-            "$T/netgen/bin/netgen" "$T/klayout-env/bin/klayout" "$T/tt-support-tools/tt_tool.py"; do
+for need in "$T/tt-venv/bin/python" "$T/eda/bin/openroad" "$T/magic-tcl/bin/magic" \
+            "$T/netgen-tcl/bin/netgen" "$T/klayout-env/bin/klayout" "$T/tt-support-tools/tt_tool.py"; do
   [ -e "$need" ] || { echo "missing $need (see docs/STATUS.md: local hardening tools)"; exit 1; }
 done
-export PATH="$T/tt-venv/bin:$T/eda/bin:$T/magic/bin:$T/netgen/bin:$PATH:$T/klayout-env/bin"
+export PATH="$T/tt-venv/bin:$T/eda/bin:$T/magic-tcl/bin:$T/netgen-tcl/bin:$PATH:$T/klayout-env/bin"
 export PDK_ROOT="$T/pdk" PDK=ihp-sg13cmos5l
 
 # Preflight: LibreLane 3.1.0rc1 needs the OpenROAD/OpenSTA it pins (pip extra "tools":
