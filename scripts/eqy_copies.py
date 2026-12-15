@@ -126,7 +126,8 @@ def find_copies(design, seq_types):
                       if dirs.get(p) == "input" and p not in ("CLK", "GATE", "GATE_N"))
 
     def signature(c):
-        return (c["type"], tuple((p, frozenset().union(*(support(b) for b in c["connections"][p])))
+        # cell function, not drive strength: the resizer may size a copy and its original apart
+        return (re.sub(r"_\d+$", "", c["type"]), tuple((p, frozenset().union(*(support(b) for b in c["connections"][p])))
                                  for p in data_pins(c)))
 
     def qbit(c):
@@ -193,7 +194,9 @@ def main():
 
     merged = text
     for cu, uq, nq, pins in pairs:
-        inst = re.compile(r"^  \S+ " + re.escape(vname(cu)) + r"\s*\(\n(?:    .*\n)*?  \);\n", re.M)
+        # any write_verilog layout (Yosys: pins one per line; OpenROAD: first pin on the header
+        # line, one-space indent): from "<type> <name> (" to the first ");"
+        inst = re.compile(r"^[ \t]*\S+[ \t]+" + re.escape(vname(cu)) + r"[ \t]*\([\s\S]*?\);[ \t]*\n", re.M)
         merged, k = inst.subn("", merged, count=1)
         if k != 1:
             sys.exit(f"eqy_copies: cell {cu} not found in {nl}")

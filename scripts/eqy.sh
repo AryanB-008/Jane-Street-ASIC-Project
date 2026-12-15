@@ -13,8 +13,15 @@
 #   every matched register is a cut point, so most partitions are combinational).
 # Result: the summary and any unproven partitions from <out_dir>/eqy.log (work files and per-partition
 # logs in <out_dir>/metronome/strategies/<partition>/sat/).
-# Status (2026-12-15, AREA 2 netlist of main, scripts/place-estimate.sh SYNTH_ONLY=1): all 927
-# partitions proved, 4.5 min with JOBS=3 (the plain name-matching flow: 877 of 928, 51 not).
+# Status: synthesized netlist (2026-12-15, AREA 2 of main): all 927 partitions proved, 4.5 min
+# with JOBS=3 (the plain name-matching flow: 877 of 928, 51 not). Final post-layout netlist
+# (2026-12-16, runs/final_local.nl.v = the run's final/nl/*.nl.v): all 927
+# partitions proved, 6.5 min with JOBS=8 (18 register copies found and proved there too).
+# Post-layout netlists work as is: fill/decap/tap/antenna/diode cells have no logic function in
+# the Liberty file (no outputs), so they vanish when the cells are flattened; clock-tree buffers,
+# inserted buffers and hold delay cells (dlygate) are identities by their Liberty functions; the
+# copy search below ignores drive strength (resized cells) and cell names (a copy the resizer
+# merged is simply not found), and OpenROAD's net names (net123) count as unnamed.
 # Three causes of those 51, each fixed soundly, without excluding any partition:
 #  - Register copies (40 start_pc, 4 sh_tx, and "crc_value": a large partition that also holds the
 #    register file, whose write data includes RX FIFO reads): synthesis (memory_dff) re-made the

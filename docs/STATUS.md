@@ -51,6 +51,22 @@ step, so a fresh session (possibly on another account) can continue.
   failures and the tool-version lesson, AI lessons; tightened to ~5.9k words incl. headings.
   docs/info.md: new I2C rates and the 4.7k pull-up recommendation. TODOs in the appendix.
 
+## EQY on the final post-layout netlist: 927/927 (2026-12-16)
+
+- `scripts/eqy.sh runs/final_local.nl.v` (main repo; = final/nl of the local hardening run):
+  all 927 partitions proved, rc=0, 6.5 min of EQY with JOBS=8 (7 min total). It had stopped
+  before EQY ("cell _58069_ not found"): `eqy_copies.py` removed copy cells with a regex for
+  Yosys' netlist layout only; OpenROAD writes the first pin on the instance line. Fixed (any
+  layout), and the copy search now ignores drive strength (the resizer may size a copy and its
+  original differently); copies are found by function/inputs, never by cell name.
+- The imem A_WEN pin net is a resizer buffer output there (net3707): `eqy_srampins.py` now
+  counts OpenROAD's net123 names as unnamed, so it gets the shared name and the amend works
+  (before: 926/927, A_REN failed).
+- Physical-only cells (fill/decap/antenna...) have no outputs in the Liberty file and vanish on
+  flattening; CTS/resizer buffers and dlygate hold cells are identities by their Liberty
+  functions. Nothing excluded.
+- Synthesized netlist regression with the same script: 927/927 PASS (rc=0).
+
 ## EQY proves every partition (2026-12-15)
 
 - `scripts/eqy.sh` on a fresh AREA 2 netlist of main: all 927 partitions proved (PASS), 4.5 min
