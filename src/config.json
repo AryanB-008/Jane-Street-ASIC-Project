@@ -37,13 +37,27 @@
   "//": "12,494 locally), detailed routing converging (gds #4 netlist: 168k -> 548 in 13 iterations).",
   "RT_MIN_LAYER": "Metal1",
   "RT_CLOCK_MIN_LAYER": "Metal2",
-  "//": "No signal wires on Metal4 over the SRAMs (the macro LEF leaves gaps in its Metal4 blockage",
-  "//": "between its power columns, which global routing counts as capacity); LibreLane removes the",
-  "//": "obstructions again after detailed routing.",
-  "ROUTING_OBSTRUCTIONS": [
-    ["Metal4", 3.36, 3.78, 420.0, 340.24],
-    ["Metal4", 430.48, 3.78, 847.12, 340.24]
-  ],
+  "//": "Routing + timing closure (2026-12-16; CI explore-routing round 7 variant F_all: full flow",
+  "//": "rc=0, DRT 0, LVS clean, setup WNS +0.22 ns all corners, hold +0.019 ns, 151 min on CI).",
+  "//": "SRAMs moved to the right end (MACROS below): with cells right of DMEM, global routing sent",
+  "//": "nets through it and detailed routing left Metal4 shorts there (gds #4/#5). The Metal4",
+  "//": "obstruction is removed (it only added shorts). GRT derate 0.20 instead of the 30% default.",
+  "GRT_LAYER_ADJUSTMENTS": [0.2, 0.2, 0.2, 0.2, 0.2],
+  "//": "Wire RC calibrated to the routed SPEF (~0.19 fF/um; the tech LEF estimate 0.07-0.09 made",
+  "//": "pre-route repair size long nets for half their load: post-route slow corner was -8.09 ns),",
+  "//": "a slew cap, and design/timing repair after global routing.",
+  "LAYERS_RC": {
+    "*": {
+      "Metal1": { "res": 0.00211, "cap": 0.00019 },
+      "Metal2": { "res": 0.00129, "cap": 0.00019 },
+      "Metal3": { "res": 0.00129, "cap": 0.00019 },
+      "Metal4": { "res": 0.00129, "cap": 0.00019 },
+      "TopMetal1": { "res": 3.2e-05, "cap": 0.00022 }
+    }
+  },
+  "MAX_TRANSITION_CONSTRAINT": 1.0,
+  "RUN_POST_GRT_DESIGN_REPAIR": true,
+  "RUN_POST_GRT_RESIZER_TIMING": true,
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.05,
@@ -78,8 +92,8 @@
   "MACROS": {
     "RM_IHPSG13_1P_1024x32_c2_bm_bist": {
       "instances": {
-        "u_top.u_imem.g_1k.u_mem": { "location": [3.36, 3.78], "orientation": "FS" },
-        "u_top.u_dmem.g_1k.u_mem": { "location": [430.48, 3.78], "orientation": "FS" }
+        "u_top.u_imem.g_1k.u_mem": { "location": [868.84, 3.78], "orientation": "FS" },
+        "u_top.u_dmem.g_1k.u_mem": { "location": [1295.96, 3.78], "orientation": "FS" }
       },
       "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x32_c2_bm_bist.gds"],
       "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x32_c2_bm_bist.lef"],
