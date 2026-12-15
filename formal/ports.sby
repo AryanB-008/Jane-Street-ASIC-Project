@@ -1,0 +1,40 @@
+# mt_ports in-pin selection (timing restructure, 2026-12-15): the registered one-hot source
+# selects always equal the decode of the current CFG registers, and each port's in pin equals
+# the original selection pins[in_pin] with pins[6:0] = mt_pinmux's pad values (0 for in_pin
+# >= 20). Inputs (MMIO writes, pins, GPIO) are free, reset included. mt_port is replaced by
+# models/mt_port_cfgstub.v (its CFG register only, every other output free); port.sby proves
+# cfg == $past(cfg_n) for the real mt_port.
+#
+# Why bounded checking is a full proof here: the only state is the four CFG registers and the
+# selects, and the selects are a function of the CFG registers of the previous cycle. The
+# solver starts from an arbitrary state (no reset assumed), so step 1 already covers every CFG
+# value of all four ports (and from reset each is reachable within 5 cycles: one write per
+# port); "prove" checks to depth 12. (k-induction and
+# PDR did not finish in 15 min on this combinational equivalence; abc bmc3 takes seconds.)
+# Run: sby -f ports.sby   (make -C formal runs both tasks)
+[tasks]
+bmc
+prove
+
+[options]
+bmc: mode bmc
+bmc: depth 8
+prove: mode bmc
+prove: depth 12
+
+[engines]
+abc bmc3
+
+[script]
+read -formal -D FORMAL_PORTS mt_ports.v
+read -formal mt_port_cfgstub.v mt_pinmux.v
+prep -top mt_ports
+flatten
+techmap
+opt -fast
+setundef -anyseq
+
+[files]
+../src/mt_ports.v
+models/mt_port_cfgstub.v
+../src/mt_pinmux.v

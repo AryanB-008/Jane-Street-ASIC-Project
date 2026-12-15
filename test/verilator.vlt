@@ -6,3 +6,6 @@ lint_off -rule STMTDLY -file "*sram_model/*"
 // fpga/mt_uart.v loads its counter from integer parameter expressions (DIV / 2 - 1); with the
 // short bench divider (tb_bridge) the counter is 4 bits wide and the truncation is intended.
 lint_off -rule WIDTHTRUNC -file "*fpga/mt_uart.v"
+// fpga/pinfind/mt_pinfind.v compares its small counters with integer parameter expressions
+// (DIV - 1, FRAME - 1); the zero-extension is intended (FPGA-only bench).
+lint_off -rule WIDTHEXPAND -file "*fpga/pinfind/mt_pinfind.v"

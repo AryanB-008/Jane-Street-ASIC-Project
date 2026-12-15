@@ -28,6 +28,7 @@ module mt_port (
     output wire        data_out,
     output wire        clk_out,
     output wire [31:0] cfg_o,
+    output wire [31:0] cfg_n,        // CFG of the next cycle (this cycle's write, reset)
     // CRC unit
     output wire        crc_bit_valid,
     output wire        crc_bit
@@ -130,6 +131,9 @@ module mt_port (
     // ------------------------------------------------------------------ tick (combinational
     // view of "this cycle" for the shifter, using registers + this cycle's writes)
     wire        n_cfg_w = wr & woff == R_CFG;
+    // cfg's next value exactly as the register update below computes it (mt_ports registers
+    // pin selections derived from it, so they always match the current cfg)
+    assign cfg_n = !rst_n ? 32'd0 : n_cfg_w ? (wdata & 32'hC07F_FFFF) : cfg;
     wire        en_n    = n_cfg_w ? wdata[31] : cfg[31];   // enable after this cycle's write
     wire [31:0] now1    = now + 32'd1;
 
@@ -349,6 +353,8 @@ module mt_port (
     always @(posedge clk) f_past <= 1'b1;
     initial assume (!rst_n);
     always @(posedge clk) if (f_past && $past(rst_n)) assume (now == $past(now) + 32'd1);
+    // cfg_n is exactly the next cycle's CFG (mt_ports registers its pin selects from it)
+    always @(posedge clk) if (f_past) assert (cfg == $past(cfg_n));
     always @(*) begin
         if (busy) assume (!(wr && (woff == R_PERIOD || woff == R_WIDTH)));
         if (wait_armed && !wait_fired && (wait_has_to || wait_soe))
