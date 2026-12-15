@@ -115,7 +115,8 @@ step, so a fresh session (possibly on another account) can continue.
 - State: verification complete on main (regression SIM=both, formal, rvfi, gate-level 10/10, EQY
   927/927). Routing solved (SRAMs right). LVS fixed (merged). Remaining blocker: slow-corner
   setup -8.09 ns post-route (agent TM). Owner decisions pending: latch RF; clock if needed.
-  IR-drop report stays ON (its warnings proven harmless; no need to disable).
+  IR-drop report: LV proved its PSM-0069 items are harmless SRAM-LEF artifacts, but the step still
+  fails the flow -> owner decision needed again: RUN_IRDROP_REPORT false, or fix the LEF band.
 
 ## Session 16 end (2026-12-15, ~11:00) — READ THIS FIRST
 
