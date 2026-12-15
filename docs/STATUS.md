@@ -64,6 +64,21 @@ step, so a fresh session (possibly on another account) can continue.
   wheel and a standalone `sta`, the preflight checks both). Then
   `scripts/detach.sh harden scripts/harden-local.sh` (~8 threads, watch RAM).
 
+## Session 16 end (2026-12-15, ~11:00) — READ THIS FIRST
+
+- FIRST: read runs/INDEX.txt in main + every agent worktree (scripts/safe-to-restart.sh).
+  Detached at stop: P2 (worktree agent-a2e21667a12ee504e): full_right (latch + right floorplan),
+  full_right_ff (flops + right floorplan), step-38 checks f_old_right_ff / f_flops_right_ff /
+  f_ext_right_ff; V2 (worktree agent-ae14df9c9852d023e): full_L_a20 + watchers, and its GitHub
+  round on explore-routing (read with scripts/pe/explore/poll.sh <sha> there); main: formal_rvfi;
+  gate-level worktree agent-accbaa78ad17f9f2b: gl_i2c_clean (i2c_400k/100k + uart_echo, new presets).
+- Done this session: formal suite on main PASS (formal_all), port_mutants recorded (1eac584,
+  10/10 applied killed), gate-level I2C "failures" explained (two runs mixed in one log; gates
+  show the new 164/640-cycle timings).
+- NEXT: compare latch vs flop right-side builds -> owner decides latch + IR-drop report ->
+  apply final config to main -> ask owner to push main -> CI gds/precheck/gl_test -> sign-off
+  (gl-test + eqy on CI netlist) -> Z decision -> final write-up -> resume R3.
+
 ## Session 15 end (2026-12-15, ~01:20) — READ THIS FIRST
 
 - FIRST: read runs/INDEX.txt in main and every agent worktree (scripts/safe-to-restart.sh lists
