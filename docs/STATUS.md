@@ -75,7 +75,15 @@ step, so a fresh session (possibly on another account) can continue.
 - Done this session: formal suite on main PASS (formal_all), port_mutants recorded (1eac584,
   10/10 applied killed), gate-level I2C "failures" explained (two runs mixed in one log; gates
   show the new 164/640-cycle timings).
-- NEXT: compare latch vs flop right-side builds -> owner decides latch + IR-drop report ->
+- V2 at stop (WIP 8a12aa0): ROUTING SOLVED with SRAMs at x 868.84/1295.96 FS (DRT 0 in every CI
+  run: flop, latch, ext-clock, Metal2-4; also at the default 0.30 adj; 0.20 fastest). NEW BLOCKER:
+  LVS fails on every run that finishes routing (flop 2,785 errors, latch ~3,830), cause unknown
+  (suspects: SRAM blackbox/power pins VDD!/VDDARRAY!/VSS! in netgen, extended stripes). Round 5
+  (commit 2682948 on explore-routing, 15 variants + official gds on branch config) adds LVS detail
+  + timing to annotations: poll.sh 2682948 in V2's worktree. Only watcher watch6 runs locally.
+  IR-drop step fails PSM-0069 on every floorplan (LEF band, no real metal).
+- NEXT: diagnose LVS (round-5 annotations or P2's local builds' *-netgen-lvs/reports/lvs.netgen.rpt);
+  compare latch vs flop right-side builds -> owner decides latch + IR-drop report ->
   apply final config to main -> ask owner to push main -> CI gds/precheck/gl_test -> sign-off
   (gl-test + eqy on CI netlist) -> Z decision -> final write-up -> resume R3.
 
