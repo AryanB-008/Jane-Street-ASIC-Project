@@ -1,21 +1,8 @@
 {
  "//": "Chip-config variants for .github/workflows/explore.yml (branch explore-routing). 'active' = the matrix. Each variant patches src/config.json (set/del) on top of the branch's config; 'monitor' tunes the early stop (see monitor.py).",
  "active": [
-  "L_a30",
   "L_a20",
-  "L_a15",
-  "L_a10",
-  "L_a20_gap",
-  "L_a20_m2",
-  "L_a20_neo",
-  "L_a20_p1",
-  "L_a20_p64",
-  "F_a30",
-  "F_a20",
-  "F_a20_p1",
-  "E_L_a20",
-  "E_F_a20",
-  "E_L_a30"
+  "F_a20"
  ],
  "variants": {
   "c_m1_obs": {
@@ -1305,5 +1292,6 @@
   }
  },
  "//ext": "src_ext = mt_port.v/mt_ports.v of the external-clock branch worktree-agent-a33f4ade4c908f1b0 (b2003f9), the only files that differ from main",
- "//r5": "L = latch register file (MT_RF_LATCH), F = flop register file, E = external-clock design; aNN = GRT_LAYER_ADJUSTMENTS; all: SRAMs at x 868.84/1295.96 unless _gap (IMEM 857.6), no obstruction, RUN_IRDROP_REPORT false; _p1/_p64 = 1/64 extra flops (perturbed netlist, test only); _neo = no extra SRAM-array stripes; _m2 = Metal2-4"
+ "//r5": "L = latch register file (MT_RF_LATCH), F = flop register file, E = external-clock design; aNN = GRT_LAYER_ADJUSTMENTS; all: SRAMs at x 868.84/1295.96 unless _gap (IMEM 857.6), no obstruction, RUN_IRDROP_REPORT false; _p1/_p64 = 1/64 extra flops (perturbed netlist, test only); _neo = no extra SRAM-array stripes; _m2 = Metal2-4",
+ "//r6": "Round 6: LVS fix (Project.ClearFillers: post-route decap fillers no longer short Metal1 routing); latch + flop RF at adjustment 0.20, SRAMs right."
 }
