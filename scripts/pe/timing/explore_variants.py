@@ -33,7 +33,7 @@ DOC = ("rc = LAYERS_RC calibrated to the OpenRCX SPEF (0.19 fF/um on Metal1-4, ~
        "the wire load); tr = MAX_TRANSITION_CONSTRAINT 1.0 ns (slow lib allows 2.5 ns and 0.3 pF on "
        "buf_1); grt = RUN_POST_GRT_DESIGN_REPAIR + RUN_POST_GRT_RESIZER_TIMING; all = rc+tr+grt; "
        "td = PL_TIMING_DRIVEN; d1/d0/a0 = SYNTH_STRATEGY; m3 = setup slack margin 0.3; dnNN = density; "
-       "fo6 = max fanout 6; csa = SYNTH_ADDER_TYPE CSA.")
+       "fo6 = max fanout 6; csa = SYNTH_ADDER_TYPE CSA; ps = RTL overlay src_pinsel (registered one-hot in-pin selects, cycle-exact).")
 
 path, tag, *names = sys.argv[1:]
 d = json.load(open(path))
@@ -42,7 +42,10 @@ for n in names:
     base, *opts = n.split("_")
     v = copy.deepcopy(V[{"F": "F_a20", "L": "L_a20"}[base]])
     for o in opts:
-        v["set"].update(OPTS[o])
+        if o == "ps":   # in-pin select restructure (RTL overlay, see docs/timing-closure.md)
+            v["src_overlay"] = "scripts/pe/explore/src_pinsel"
+        else:
+            v["set"].update(OPTS[o])
     V[n] = v
 d["active"] = names
 d["//" + tag] = DOC
