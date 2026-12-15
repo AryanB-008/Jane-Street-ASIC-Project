@@ -129,6 +129,15 @@ step, so a fresh session (possibly on another account) can continue.
   Local Magic too old for LibreLane 3.1 ("-noconsole") -> local LVS impossible until fixed.
   Agent LV (worktree agent-abfcac342e4c314fc) fixes local Magic/Netgen + diagnoses LVS; owner asked
   to download GDS_logs artifact of run 49466494268.
+- LVS FIXED (merged 5efcc56): real shorts — FillInsertion placed decap fillers over Metal1 signal
+  wires (RT_MIN_LAYER Metal1). Project.ClearFillers (odb_fill_clear.py) swaps clashing fillers;
+  Project.WriteViews rewrites netlists. Local LVS: "Circuits match uniquely". PSM-0069 = no real
+  disconnect (33 stripe crossings of the SRAM LEF band, VDD!/VDDARRAY! both VPWR). Local Magic/
+  Netgen rebuilt with Tcl (tools/magic-tcl, netgen-tcl; scripts/build-magic-netgen-tcl.sh).
+  CI round 6 on explore-routing (0da0a07) checks the fix + official precheck.
+- NEW BLOCKER: slow-corner SETUP after real routing with SRAMs on the right: WNS -8.09 ns, 3,514
+  endpoints (typ +1.21, fast +6.66). Agent TM (worktree agent-a63ed25bbf38d9f2d) does the wide
+  same-feature timing study; owner decides any clock change.
 - NEXT: diagnose LVS (round-5 annotations or P2's local builds' *-netgen-lvs/reports/lvs.netgen.rpt);
   compare latch vs flop right-side builds -> owner decides latch + IR-drop report ->
   apply final config to main -> ask owner to push main -> CI gds/precheck/gl_test -> sign-off
