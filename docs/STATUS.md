@@ -82,6 +82,13 @@ step, so a fresh session (possibly on another account) can continue.
   (commit 2682948 on explore-routing, 15 variants + official gds on branch config) adds LVS detail
   + timing to annotations: poll.sh 2682948 in V2's worktree. Only watcher watch6 runs locally.
   IR-drop step fails PSM-0069 on every floorplan (LEF band, no real metal).
+- Session 17 (2026-12-15 15:15): formal_rvfi PASS on main; gate-level clean re-run PASS (i2c_400k,
+  i2c_100k, uart_echo with new presets) -> all 10 gate-level suites pass. Round 5: all right-side
+  variants route; LVS fails everywhere (fill-cell VDD/VSS "disconnected" lines + ~2.8-4.2k errors).
+  IR-drop-off recommendation WITHDRAWN until PSM-0069 is shown not to be a real disconnect.
+  Local Magic too old for LibreLane 3.1 ("-noconsole") -> local LVS impossible until fixed.
+  Agent LV (worktree agent-abfcac342e4c314fc) fixes local Magic/Netgen + diagnoses LVS; owner asked
+  to download GDS_logs artifact of run 49466494268.
 - NEXT: diagnose LVS (round-5 annotations or P2's local builds' *-netgen-lvs/reports/lvs.netgen.rpt);
   compare latch vs flop right-side builds -> owner decides latch + IR-drop report ->
   apply final config to main -> ask owner to push main -> CI gds/precheck/gl_test -> sign-off
