@@ -1,8 +1,14 @@
 {
  "//": "Chip-config variants for .github/workflows/explore.yml (branch explore-routing). 'active' = the matrix. Each variant patches src/config.json (set/del) on top of the branch's config; 'monitor' tunes the early stop (see monitor.py).",
  "active": [
-  "L_a20",
-  "F_a20"
+  "F_rc",
+  "F_tr",
+  "F_grt",
+  "F_all",
+  "F_all_td",
+  "F_all_d1",
+  "L_all",
+  "L_all_td"
  ],
  "variants": {
   "c_m1_obs": {
@@ -1289,9 +1295,413 @@
     ]
    },
    "src_overlay": "scripts/pe/explore/src_ext"
+  },
+  "F_rc": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ],
+    "LAYERS_RC": {
+     "*": {
+      "Metal1": {
+       "res": 0.00211,
+       "cap": 0.00019
+      },
+      "Metal2": {
+       "res": 0.00129,
+       "cap": 0.00019
+      },
+      "Metal3": {
+       "res": 0.00129,
+       "cap": 0.00019
+      },
+      "Metal4": {
+       "res": 0.00129,
+       "cap": 0.00019
+      },
+      "TopMetal1": {
+       "res": 3.2e-05,
+       "cap": 0.00022
+      }
+     }
+    }
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "F_tr": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ],
+    "MAX_TRANSITION_CONSTRAINT": 1.0
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "F_grt": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ],
+    "RUN_POST_GRT_DESIGN_REPAIR": true,
+    "RUN_POST_GRT_RESIZER_TIMING": true
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "F_all": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ],
+    "LAYERS_RC": {
+     "*": {
+      "Metal1": {
+       "res": 0.00211,
+       "cap": 0.00019
+      },
+      "Metal2": {
+       "res": 0.00129,
+       "cap": 0.00019
+      },
+      "Metal3": {
+       "res": 0.00129,
+       "cap": 0.00019
+      },
+      "Metal4": {
+       "res": 0.00129,
+       "cap": 0.00019
+      },
+      "TopMetal1": {
+       "res": 3.2e-05,
+       "cap": 0.00022
+      }
+     }
+    },
+    "RUN_POST_GRT_DESIGN_REPAIR": true,
+    "RUN_POST_GRT_RESIZER_TIMING": true,
+    "MAX_TRANSITION_CONSTRAINT": 1.0
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "F_all_td": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ],
+    "LAYERS_RC": {
+     "*": {
+      "Metal1": {
+       "res": 0.00211,
+       "cap": 0.00019
+      },
+      "Metal2": {
+       "res": 0.00129,
+       "cap": 0.00019
+      },
+      "Metal3": {
+       "res": 0.00129,
+       "cap": 0.00019
+      },
+      "Metal4": {
+       "res": 0.00129,
+       "cap": 0.00019
+      },
+      "TopMetal1": {
+       "res": 3.2e-05,
+       "cap": 0.00022
+      }
+     }
+    },
+    "RUN_POST_GRT_DESIGN_REPAIR": true,
+    "RUN_POST_GRT_RESIZER_TIMING": true,
+    "MAX_TRANSITION_CONSTRAINT": 1.0,
+    "PL_TIMING_DRIVEN": true
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "F_all_d1": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ],
+    "LAYERS_RC": {
+     "*": {
+      "Metal1": {
+       "res": 0.00211,
+       "cap": 0.00019
+      },
+      "Metal2": {
+       "res": 0.00129,
+       "cap": 0.00019
+      },
+      "Metal3": {
+       "res": 0.00129,
+       "cap": 0.00019
+      },
+      "Metal4": {
+       "res": 0.00129,
+       "cap": 0.00019
+      },
+      "TopMetal1": {
+       "res": 3.2e-05,
+       "cap": 0.00022
+      }
+     }
+    },
+    "RUN_POST_GRT_DESIGN_REPAIR": true,
+    "RUN_POST_GRT_RESIZER_TIMING": true,
+    "MAX_TRANSITION_CONSTRAINT": 1.0,
+    "SYNTH_STRATEGY": "DELAY 1"
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "L_all": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "VERILOG_DEFINES": [
+     "MT_RF_LATCH"
+    ],
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ],
+    "LAYERS_RC": {
+     "*": {
+      "Metal1": {
+       "res": 0.00211,
+       "cap": 0.00019
+      },
+      "Metal2": {
+       "res": 0.00129,
+       "cap": 0.00019
+      },
+      "Metal3": {
+       "res": 0.00129,
+       "cap": 0.00019
+      },
+      "Metal4": {
+       "res": 0.00129,
+       "cap": 0.00019
+      },
+      "TopMetal1": {
+       "res": 3.2e-05,
+       "cap": 0.00022
+      }
+     }
+    },
+    "RUN_POST_GRT_DESIGN_REPAIR": true,
+    "RUN_POST_GRT_RESIZER_TIMING": true,
+    "MAX_TRANSITION_CONSTRAINT": 1.0
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "L_all_td": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "VERILOG_DEFINES": [
+     "MT_RF_LATCH"
+    ],
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ],
+    "LAYERS_RC": {
+     "*": {
+      "Metal1": {
+       "res": 0.00211,
+       "cap": 0.00019
+      },
+      "Metal2": {
+       "res": 0.00129,
+       "cap": 0.00019
+      },
+      "Metal3": {
+       "res": 0.00129,
+       "cap": 0.00019
+      },
+      "Metal4": {
+       "res": 0.00129,
+       "cap": 0.00019
+      },
+      "TopMetal1": {
+       "res": 3.2e-05,
+       "cap": 0.00022
+      }
+     }
+    },
+    "RUN_POST_GRT_DESIGN_REPAIR": true,
+    "RUN_POST_GRT_RESIZER_TIMING": true,
+    "MAX_TRANSITION_CONSTRAINT": 1.0,
+    "PL_TIMING_DRIVEN": true
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
   }
  },
  "//ext": "src_ext = mt_port.v/mt_ports.v of the external-clock branch worktree-agent-a33f4ade4c908f1b0 (b2003f9), the only files that differ from main",
  "//r5": "L = latch register file (MT_RF_LATCH), F = flop register file, E = external-clock design; aNN = GRT_LAYER_ADJUSTMENTS; all: SRAMs at x 868.84/1295.96 unless _gap (IMEM 857.6), no obstruction, RUN_IRDROP_REPORT false; _p1/_p64 = 1/64 extra flops (perturbed netlist, test only); _neo = no extra SRAM-array stripes; _m2 = Metal2-4",
- "//r6": "Round 6: LVS fix (Project.ClearFillers: post-route decap fillers no longer short Metal1 routing); latch + flop RF at adjustment 0.20, SRAMs right."
+ "//r6": "Round 6: LVS fix (Project.ClearFillers: post-route decap fillers no longer short Metal1 routing); latch + flop RF at adjustment 0.20, SRAMs right.",
+ "//r7": "rc = LAYERS_RC calibrated to the OpenRCX SPEF (0.19 fF/um on Metal1-4, ~2.5x LEF wire R; the tech-LEF estimate used before routing is 0.07-0.09 fF/um, so pre-route repair saw about half the wire load); tr = MAX_TRANSITION_CONSTRAINT 1.0 ns (slow lib allows 2.5 ns and 0.3 pF on buf_1); grt = RUN_POST_GRT_DESIGN_REPAIR + RUN_POST_GRT_RESIZER_TIMING; all = rc+tr+grt; td = PL_TIMING_DRIVEN; d1/d0/a0 = SYNTH_STRATEGY; m3 = setup slack margin 0.3; dnNN = density; fo6 = max fanout 6; csa = SYNTH_ADDER_TYPE CSA."
 }

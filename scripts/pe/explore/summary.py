@@ -53,6 +53,20 @@ for k, val in met.items():
 if m:
     parts.append("metrics: " + " ".join(m))
 
+# post-route setup paths grouped by start/end register (scripts/pe/timing/rpt_groups.py)
+import subprocess  # noqa: E402
+nl = glob.glob(f"{RUN}/final/nl/*.nl.v")
+for rpt in sorted(glob.glob(f"{RUN}/*-openroad-stapostpnr/nom_*/max.rpt")):
+    corner = os.path.basename(os.path.dirname(rpt))
+    if nl and ("slow" in corner or "typ" in corner):
+        try:
+            out = subprocess.run([sys.executable, "scripts/pe/timing/rpt_groups.py", rpt, nl[0],
+                                  "--oneline", "--top", "10"], capture_output=True, text=True,
+                                 timeout=600).stdout.strip()
+            print(f"::notice title={V} paths {corner}::{out[:3000]}")
+        except Exception as e:  # never fail the summary
+            print(f"::warning title={V} paths {corner}::{e}")
+
 # LVS details (netgen report): summary lines and the first mismatches
 lvs_lines = []
 for rpt in sorted(glob.glob(f"{RUN}/*-netgen-lvs/reports/lvs.netgen.rpt")):
