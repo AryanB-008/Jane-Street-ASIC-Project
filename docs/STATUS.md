@@ -93,6 +93,10 @@ step, so a fresh session (possibly on another account) can continue.
   detached in P2's worktree (runs/full_lat.done). NEXT: combine with V2's right-side floorplan
   (V2's CI m1_latch_right already routed to 0 in 91 min) -> likely final config; owner decides on
   latch (timing) + IR-drop report.
+- R3 submission readiness PAUSED by owner (WIP f6277eb, worktree agent-a762e7f2d11e07a26, NOT
+  merged): info.yaml order + OWNER placeholders, TT docs check passes offline, README front page,
+  docs/demo/VIDEO_SCRIPT.md (7 shots) + scripts/render-waves.py + docs/demo/img/,
+  docs/SUBMISSION_CHECKLIST.md. Resume near submission (update numbers after the final build).
 - Critical path unchanged: routing (V2) + placement margin (P2). No push to main pending; any
   push to main needs owner permission (explore-routing pushes are pre-approved).
 
