@@ -15,6 +15,7 @@ from decimal import Decimal
 from librelane.config import Variable
 from librelane.steps import Step
 from librelane.steps.odb import OdbpyStep
+from librelane.steps.openroad import WriteViews
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -43,3 +44,43 @@ class ExtendPowerStripes(OdbpyStep):
         if self.config["EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER"]:
             cmd += ["--sram-array-every-other"]
         return cmd
+
+
+@Step.factory.register()
+class ClearFillers(OdbpyStep):
+    """
+    Runs right after OpenROAD.FillInsertion (see odb_fill_clear.py): the post-route
+    fillers include IHP decaps whose Metal1 VDD/VSS fingers short any Metal1 signal
+    wire through their sites (RT_MIN_LAYER Metal1). Clashing decaps are refilled with
+    the widest decap that is clear there, else with rail-only fill cells.
+    """
+
+    id = "Project.ClearFillers"
+    name = "Keep Decap Fillers Off Metal1 Routing"
+
+    config_vars = [
+        Variable("CLEAR_FILLERS_LAYER", str, "Cell layer that signal routing may use inside empty sites (RT_MIN_LAYER Metal1).", default="Metal1"),
+    ]
+
+    def get_script_path(self):
+        return os.path.join(HERE, "odb_fill_clear.py")
+
+    def get_command(self):
+        cmd = super().get_command() + ["--layer", self.config["CLEAR_FILLERS_LAYER"]]
+        for p in self.config["DECAP_CELLS"] or []:
+            cmd += ["--decap", p]
+        for p in self.config["FILL_CELLS"] or []:
+            cmd += ["--fill", p]
+        return cmd
+
+
+@Step.factory.register()
+class WriteViewsAfterClearFillers(WriteViews):
+    """
+    Project.ClearFillers (an ODB-only step) changes cell instances, so the Verilog
+    netlists that LVS compares against must be written again from its ODB.
+    (OpenROAD.WriteViews itself is not registered for substitution.)
+    """
+
+    id = "Project.WriteViews"
+    name = "Write Views After Clearing Fillers"

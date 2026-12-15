@@ -65,10 +65,12 @@
   "//": "  bottom row, flipped (FS) so pins face up: IMEM x=3.36, DMEM x=430.48. Logic above/right.",
   "//": "x = 3.36 + n * 11.24 puts the 1P macros' power columns under the PDN stripes (FP_PDN_* below).",
 
-  "//": "Insert the Project.ExtendPowerStripes step (librelane_plugin_sram_pdn.py) after the PDN generator.",
+  "//": "Insert the Project.ExtendPowerStripes step (librelane_plugin_sram_pdn.py) after the PDN generator,",
+  "//": "and Project.ClearFillers after fill insertion (post-route decaps short Metal1 routing: odb_fill_clear.py).",
   "meta": {
     "flow": "Classic",
-    "substituting_steps": { "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes" }
+    "substituting_steps": { "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes",
+                            "+OpenROAD.FillInsertion": "Project.ClearFillers" }
   },
 
   "MACROS": {
