@@ -112,6 +112,16 @@ step, so a fresh session (possibly on another account) can continue.
   (worktree agent-a63ed25bbf38d9f2d). GitHub runs are unaffected: explore-routing round 6
   (0da0a07: LVS fix on L_a20/F_a20 + official gds/precheck) — read with
   scripts/pe/explore/poll.sh 0da0a07 (in V2's or LV's worktree).
+- TM timing findings (WIP 86f0ddc, worktree agent-a63ed25bbf38d9f2d): the -8 ns is mostly a
+  PARASITIC-ESTIMATE ERROR: pre-route wire load from the tech LEF 0.07-0.09 fF/um vs routed SPEF
+  0.19 fF/um (R ~2.5x), so the resizer thought timing was met (+0.055 post-CTS). Fix candidates
+  (same-feature): calibrated LAYERS_RC + MAX_TRANSITION_CONSTRAINT 1.0 + post-GRT repair (local
+  estimate -0.10/-0.135 ns). Failing groups: now->RF write-enable (WAIT_UNTIL subtract), port
+  CFG->claim chain->in-pin (55 levels), X-stage ALU->mmio_wdata/DMEM (SLT bit 0 in address path),
+  IMEM->RF read (SRAM 7.25 ns slow). Cycle-exact RTL fixes: registered one-hot in-pin select (done
+  in TM's worktree, regression SIM=both pass, formal partial), maddr own adder, WAIT_UNTIL sign
+  precompute (not done). GitHub rounds 7 (63514dd) + 8 (125d4c9) running: bash runs/ex/poll.sh
+  <sha> in TM's worktree. Also: Verilator waiver for fpga/pinfind (SIM=both build) in TM's branch.
 - State: verification complete on main (regression SIM=both, formal, rvfi, gate-level 10/10, EQY
   927/927). Routing solved (SRAMs right). LVS fixed (merged). Remaining blocker: slow-corner
   setup -8.09 ns post-route (agent TM). Owner decisions pending: latch RF; clock if needed.
