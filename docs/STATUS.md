@@ -104,6 +104,19 @@ step, so a fresh session (possibly on another account) can continue.
   wheel and a standalone `sta`, the preflight checks both). Then
   `scripts/detach.sh harden scripts/harden-local.sh` (~8 threads, watch RAM).
 
+## Session 17 end (2026-12-15, PC SHUTDOWN) — READ THIS FIRST
+
+- The owner shut the PC down: every local run died. Relaunch what's needed (scripts/detach.sh):
+  P2's latch full build (worktree agent-a2e21667a12ee504e, full_right) + LV's queued lvs_lat
+  (worktree agent-abfcac342e4c314fc, waits on full_right), and agent TM's timing study runs
+  (worktree agent-a63ed25bbf38d9f2d). GitHub runs are unaffected: explore-routing round 6
+  (0da0a07: LVS fix on L_a20/F_a20 + official gds/precheck) — read with
+  scripts/pe/explore/poll.sh 0da0a07 (in V2's or LV's worktree).
+- State: verification complete on main (regression SIM=both, formal, rvfi, gate-level 10/10, EQY
+  927/927). Routing solved (SRAMs right). LVS fixed (merged). Remaining blocker: slow-corner
+  setup -8.09 ns post-route (agent TM). Owner decisions pending: latch RF; clock if needed.
+  IR-drop report stays ON (its warnings proven harmless; no need to disable).
+
 ## Session 16 end (2026-12-15, ~11:00) — READ THIS FIRST
 
 - FIRST: read runs/INDEX.txt in main + every agent worktree (scripts/safe-to-restart.sh).
