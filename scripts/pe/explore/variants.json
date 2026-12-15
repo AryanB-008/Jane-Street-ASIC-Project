@@ -1,13 +1,21 @@
 {
  "//": "Chip-config variants for .github/workflows/explore.yml (branch explore-routing). 'active' = the matrix. Each variant patches src/config.json (set/del) on top of the branch's config; 'monitor' tunes the early stop (see monitor.py).",
  "active": [
-  "r_m1_odd_a15",
-  "r_m1_odd_a20",
-  "r_m1_latch_odd_a15",
-  "ext_r_m1_odd_a15",
-  "r_m2_odd_a15",
-  "m1_a15",
-  "m1_latch_a15"
+  "L_a30",
+  "L_a20",
+  "L_a15",
+  "L_a10",
+  "L_a20_gap",
+  "L_a20_m2",
+  "L_a20_neo",
+  "L_a20_p1",
+  "L_a20_p64",
+  "F_a30",
+  "F_a20",
+  "F_a20_p1",
+  "E_L_a20",
+  "E_F_a20",
+  "E_L_a30"
  ],
  "variants": {
   "c_m1_obs": {
@@ -840,7 +848,462 @@
    "del": [
     "ROUTING_OBSTRUCTIONS"
    ]
+  },
+  "L_a30": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "VERILOG_DEFINES": [
+     "MT_RF_LATCH"
+    ]
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "L_a20": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "VERILOG_DEFINES": [
+     "MT_RF_LATCH"
+    ],
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ]
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "L_a15": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "VERILOG_DEFINES": [
+     "MT_RF_LATCH"
+    ],
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.15,
+     0.15,
+     0.15,
+     0.15,
+     0.15
+    ]
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "L_a10": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "VERILOG_DEFINES": [
+     "MT_RF_LATCH"
+    ],
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.1,
+     0.1,
+     0.1,
+     0.1,
+     0.1
+    ]
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "L_a20_gap": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "VERILOG_DEFINES": [
+     "MT_RF_LATCH"
+    ],
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ]
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     857.6,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "L_a20_m2": {
+   "set": {
+    "RT_MIN_LAYER": "Metal2",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "VERILOG_DEFINES": [
+     "MT_RF_LATCH"
+    ],
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ]
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "L_a20_neo": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "VERILOG_DEFINES": [
+     "MT_RF_LATCH"
+    ],
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ],
+    "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": false
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "L_a20_p1": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "VERILOG_DEFINES": [
+     "MT_RF_LATCH"
+    ],
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ]
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   },
+   "src_overlay": "scripts/pe/explore/src_p1"
+  },
+  "L_a20_p64": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "VERILOG_DEFINES": [
+     "MT_RF_LATCH"
+    ],
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ]
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   },
+   "src_overlay": "scripts/pe/explore/src_p64"
+  },
+  "F_a30": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "F_a20": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ]
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   }
+  },
+  "F_a20_p1": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ]
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   },
+   "src_overlay": "scripts/pe/explore/src_p1"
+  },
+  "E_L_a20": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "VERILOG_DEFINES": [
+     "MT_RF_LATCH"
+    ],
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ]
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   },
+   "src_overlay": "scripts/pe/explore/src_ext"
+  },
+  "E_F_a20": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "GRT_LAYER_ADJUSTMENTS": [
+     0.2,
+     0.2,
+     0.2,
+     0.2,
+     0.2
+    ]
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   },
+   "src_overlay": "scripts/pe/explore/src_ext"
+  },
+  "E_L_a30": {
+   "set": {
+    "RT_MIN_LAYER": "Metal1",
+    "DRT_SAVE_DRC_REPORT_ITERS": 1,
+    "RUN_IRDROP_REPORT": false,
+    "VERILOG_DEFINES": [
+     "MT_RF_LATCH"
+    ]
+   },
+   "del": [
+    "ROUTING_OBSTRUCTIONS"
+   ],
+   "macros": {
+    "imem": [
+     868.84,
+     3.78,
+     "FS"
+    ],
+    "dmem": [
+     1295.96,
+     3.78,
+     "FS"
+    ]
+   },
+   "src_overlay": "scripts/pe/explore/src_ext"
   }
  },
- "//ext": "src_ext = mt_port.v/mt_ports.v of the external-clock branch worktree-agent-a33f4ade4c908f1b0 (b2003f9), the only files that differ from main"
+ "//ext": "src_ext = mt_port.v/mt_ports.v of the external-clock branch worktree-agent-a33f4ade4c908f1b0 (b2003f9), the only files that differ from main",
+ "//r5": "L = latch register file (MT_RF_LATCH), F = flop register file, E = external-clock design; aNN = GRT_LAYER_ADJUSTMENTS; all: SRAMs at x 868.84/1295.96 unless _gap (IMEM 857.6), no obstruction, RUN_IRDROP_REPORT false; _p1/_p64 = 1/64 extra flops (perturbed netlist, test only); _neo = no extra SRAM-array stripes; _m2 = Metal2-4"
 }

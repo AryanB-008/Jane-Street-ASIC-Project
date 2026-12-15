@@ -24,15 +24,25 @@ if st.get("grt"):
 if st.get("drt"):
     parts.append(drt_str(st["drt"]))
 
+import glob  # noqa: E402
 met = {}
-for p in (f"{RUN}/final/metrics.json",):
-    if os.path.exists(p):
-        met = json.load(open(p))
+if os.path.exists(f"{RUN}/final/metrics.json"):
+    met = json.load(open(f"{RUN}/final/metrics.json"))
+else:  # flow stopped: cumulative metrics of the last finished step
+    outs = sorted(glob.glob(f"{RUN}/[0-9]*-*/state_out.json"),
+                  key=lambda p: int(os.path.basename(os.path.dirname(p)).split("-")[0]))
+    if outs:
+        try:
+            met = json.load(open(outs[-1])).get("metrics", {})
+        except Exception:
+            met = {}
+# which post-route STA corners are worst (the per-corner keys are added below)
+lvs_keys = [k for k in met if "lvs" in k]
 keys = ["route__drc_errors", "timing__setup__ws", "timing__hold__ws", "timing__setup_vio__count",
         "timing__hold_vio__count", "design__lvs_error__count", "magic__drc_error__count",
         "klayout__drc_error__count", "antenna__violating__nets", "route__wirelength",
         "design__instance__utilization", "design__max_slew_violation__count",
-        "design__max_cap_violation__count"]
+        "design__max_cap_violation__count"] + [k for k in lvs_keys if k != "design__lvs_error__count"]
 m = []
 for k in keys:
     if k in met:
@@ -42,6 +52,22 @@ for k, val in met.items():
         m.append(f"{k.split('__')[2]}:{k.split(':', 1)[1]}={val:.3f}" if isinstance(val, (int, float)) else f"{k}={val}")
 if m:
     parts.append("metrics: " + " ".join(m))
+
+# LVS details (netgen report): summary lines and the first mismatches
+lvs_lines = []
+for rpt in sorted(glob.glob(f"{RUN}/*-netgen-lvs/reports/lvs.netgen.rpt")):
+    txt = open(rpt, errors="replace").read().splitlines()
+    keep = [l.strip() for l in txt if re.search(
+        r"do not match|match uniquely|Number of (devices|nets)|pin lists|Mismatch|disconnected|"
+        r"no matching|Top level cell failed|Property errors|Subcircuit|Cell .* and", l)]
+    lvs_lines += keep[:12] + ["..."] + keep[-12:]
+    # first net/instance mismatch block of the top cell
+    for i, l in enumerate(txt):
+        if "Net:" in l or "Instance:" in l:
+            lvs_lines += ["FIRST:"] + [x.strip() for x in txt[i:i + 14]]
+            break
+if lvs_lines:
+    print(f"::warning title={V} LVS::" + " | ".join(re.sub(r"\s+", " ", x) for x in lvs_lines)[:6000])
 
 # flow errors
 errs = []

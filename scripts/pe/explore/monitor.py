@@ -323,9 +323,15 @@ def main():
             v = d["viols"]
             if stop_after and stop_after.startswith("drt:") and len(v) > int(stop_after[4:]):
                 abort = f"probe: stop after DRT iteration {stop_after[4:]}"
-            if (len(v) > stall_iter and v[-1] > stall_floor
-                    and v[-1] >= stall_ratio * v[-5]):
-                abort = f"DRT stalled: {v[-5]} -> {v[-1]} over the last 4 iterations"
+            # after reaching ~0, LibreLane's antenna repair re-runs detailed routing (a jump
+            # back to thousands): judge only the latest run, and never once it reached 0
+            seg = v
+            for i in range(1, len(v)):
+                if v[i - 1] < 100 and v[i] > 10 * max(v[i - 1], 1):
+                    seg = v[i:]
+            if (0 not in v and len(seg) > stall_iter and seg[-1] > stall_floor
+                    and seg[-1] >= stall_ratio * seg[-5]):
+                abort = f"DRT stalled: {seg[-5]} -> {seg[-1]} over the last 4 iterations"
         if st["elapsed_min"] > budget:
             abort = f"time budget {budget} min reached in step {st['step']}"
         if rc is not None:
