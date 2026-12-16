@@ -3,6 +3,49 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-16 16:30; keep this block current)
+
+**For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
+attribution, C only, no installs, no feature cuts without asking, long runs via
+`scripts/detach.sh`), then this block, then `runs/INDEX.txt` (main + every
+`.claude/worktrees/agent-*/runs/INDEX.txt`) for jobs that finished or died. Owner's local tools
+(untracked): `scripts/safe-to-restart.sh`, `./view-layout.sh` (KLayout), `./view-magic.sh` (Magic).
+
+**Where the chip is**
+- Last pushed main = `1cd0faa`: passed EVERY official Tiny Tapeout CI job (gds, precheck,
+  gl_test, viewer; run 49620049692). Locally signed off: DRT 0, LVS/antenna pass, 60 MHz met all
+  corners (slow +0.18 ns), 11/11 gate-level suites on the final netlist, EQY 927/927 post-layout,
+  IR drop worst 2.77%.
+- Local main (NOT yet pushed) adds, both owner-approved:
+  1. IR-drop report back on with the GDS-checked SRAM LEF (`89f8ffd`; CI-verified on
+     explore-routing `0f64e24`, run 49722746268: gds/precheck/gl_test pass).
+  2. Z's SPI/I2C **target (device) roles** = external clock CFG[21]/FRAME CFG[22] + cycle-exact
+     registered pin selects (merged; local full flow rc=0, setup +0.22 ns, 6 test steps + 4 formal).
+  Plus docs: final write-up, README, info.yaml (OWNER placeholders), demo script, checklist.
+
+**Running right now (detached, main repo `runs/`)**: `regress_z` (full regression SIM=both),
+`formal_z` (make -C formal), `rvfi_z` (riscv-formal), `harden_combined` (full local build of
+local main). Read their `.done` files.
+
+**Next steps**
+1. When all four pass: ask the owner for permission to push main -> official CI (~3-3.5 h on
+   GitHub; the PC may be off during it). Then update write-up numbers (Z feature, IR report).
+2. Owner-only: team names (`grep -rn OWNER info.yaml README.md`), review write-up section 9 (AI
+   use), FPGA board bring-up (pin finder, demo; `fpga/README.md`), demo video
+   (`docs/demo/VIDEO_SCRIPT.md`), tag + Tiny Tapeout form + competition form by 2027-01-18 AoE
+   (`docs/SUBMISSION_CHECKLIST.md`).
+
+**Key facts / decisions to remember**
+- Final config (src/config.json, commented): SRAMs at x 868.84/1295.96 FS, no Metal4 obstruction,
+  GRT adj 0.20, calibrated LAYERS_RC, MAX_TRANSITION 1.0, post-GRT repair, Project.ClearFillers,
+  flop register file (latch option exists, off).
+- One CI run ~3-3.5 h (6 h hard limit). Pushes to `explore-routing` are pre-approved (variant
+  matrix + official build on that branch); everything else on GitHub needs permission each time.
+- PC reboots kill local runs: relaunch from `runs/INDEX.txt`; check `safe-to-restart.sh` first.
+
+---
+# History (newest first; older blocks below are not current)
+
 ## Submission readiness (2026-12-16)
 
 - info.yaml: author/discord are OWNER placeholders; SPI pins labelled "(load/debug)"; source_files
@@ -139,7 +182,7 @@ step, so a fresh session (possibly on another account) can continue.
   wheel and a standalone `sta`, the preflight checks both). Then
   `scripts/detach.sh harden scripts/harden-local.sh` (~8 threads, watch RAM).
 
-## Session 19 (2026-12-16 afternoon) — READ THIS FIRST
+## Session 19 (2026-12-16 afternoon) (history)
 
 - IR-drop fix CI-VERIFIED (explore-routing 0f64e24, run 49722746268: gds, precheck, gl_test,
   viewer all pass with the GDS-checked SRAM LEF + RUN_IRDROP_REPORT true). ADOPTED on main
@@ -151,7 +194,7 @@ step, so a fresh session (possibly on another account) can continue.
   (full local build of main = Z + IR fix). NEXT: when all pass, ask owner to push main -> CI.
 - Not yet pushed: everything since 1cd0faa (incl. safe-to-restart untracking, write-up, R3 docs).
 
-## Session 18 end (2026-12-16 05:15, PC shut down by owner request) — READ THIS FIRST
+## Session 18 end (2026-12-16 05:15, PC shut down by owner request) (history)
 
 - **CI on main 1cd0faa PASSED EVERYTHING: gds, precheck, gl_test, viewer** (run 49620049692).
   The chip on main is tapeout-ready. Local sign-off also complete (see below).
@@ -167,7 +210,7 @@ step, so a fresh session (possibly on another account) can continue.
 - Remaining work: owner decisions (patched LEF / IR report; Z merge after timing), write-up
   final numbers, R3 submission readiness (paused WIP f6277eb), team names, hardware demo.
 
-## Session 18 (2026-12-16 night) — READ THIS FIRST
+## Session 18 (2026-12-16 night) (history)
 
 - FINAL CONFIG PUSHED to main (1cd0faa; owner-approved): CI-verified F_all (SRAMs right, GRT 0.20,
   calibrated LAYERS_RC, MAX_TRANSITION 1.0, post-GRT repair, ClearFillers, RUN_IRDROP_REPORT false
@@ -188,7 +231,7 @@ step, so a fresh session (possibly on another account) can continue.
 - Owner viewers (untracked): ./view-layout.sh (KLayout, newest GDS or in-progress DEF),
   ./view-magic.sh (Magic; NVIDIA OGL -> iGPU OGL -> Cairo fallback; MAGIC_DISPLAY=IGPU|XR).
 
-## Session 17 end (2026-12-15, PC SHUTDOWN) — READ THIS FIRST
+## Session 17 end (2026-12-15, PC SHUTDOWN) (history)
 
 - The owner shut the PC down: every local run died. Relaunch what's needed (scripts/detach.sh):
   P2's latch full build (worktree agent-a2e21667a12ee504e, full_right) + LV's queued lvs_lat
@@ -212,7 +255,7 @@ step, so a fresh session (possibly on another account) can continue.
   IR-drop report: LV proved its PSM-0069 items are harmless SRAM-LEF artifacts, but the step still
   fails the flow -> owner decision needed again: RUN_IRDROP_REPORT false, or fix the LEF band.
 
-## Session 16 end (2026-12-15, ~11:00) — READ THIS FIRST
+## Session 16 end (2026-12-15, ~11:00) (history)
 
 - FIRST: read runs/INDEX.txt in main + every agent worktree (scripts/safe-to-restart.sh).
   Detached at stop: P2 (worktree agent-a2e21667a12ee504e): full_right (latch + right floorplan),
@@ -251,7 +294,7 @@ step, so a fresh session (possibly on another account) can continue.
   apply final config to main -> ask owner to push main -> CI gds/precheck/gl_test -> sign-off
   (gl-test + eqy on CI netlist) -> Z decision -> final write-up -> resume R3.
 
-## Session 15 end (2026-12-15, ~01:20) — READ THIS FIRST
+## Session 15 end (2026-12-15, ~01:20) (history)
 
 - FIRST: read runs/INDEX.txt in main and every agent worktree (scripts/safe-to-restart.sh lists
   what still runs). Detached at stop: main runs/formal_all + formal_rvfi (full formal on main);
@@ -287,7 +330,7 @@ step, so a fresh session (possibly on another account) can continue.
 - Critical path unchanged: routing (V2) + placement margin (P2). No push to main pending; any
   push to main needs owner permission (explore-routing pushes are pre-approved).
 
-## Session 14 (2026-12-14 evening) — READ THIS FIRST
+## Session 14 (2026-12-14 evening) (history)
 
 - CI gds #5 (ee69fc8, Metal1 routing + Metal4 obstruction over SRAMs) CANCELLED at 6 h in detailed
   routing: placement passed; GRT Metal1 capacity only 17,697 (102.5%), M3 92.6%, total overflow
@@ -300,7 +343,7 @@ step, so a fresh session (possibly on another account) can continue.
   that routes in CI under 6 h with all features. P2 still on the placement-margin fix.
 - Owner idea noted: GitHub Pro (student) + public repo -> many free parallel runners.
 
-## Session 13 end (2026-12-14, midday) — READ THIS FIRST
+## Session 13 end (2026-12-14, midday) (history)
 
 - FIRST: read runs/INDEX.txt in main and every .claude/worktrees/agent-*/runs/INDEX.txt
   (scripts/safe-to-restart.sh lists what is still running). CI gds #5 for ee69fc8: runs/ci_gds5.done.
@@ -346,7 +389,7 @@ step, so a fresh session (possibly on another account) can continue.
   bitstream, rebuilds, README. 50 MHz bitstream from the older map exists (rebuild needed).
 - Owner rules added: failed downloads -> report URL + folder to the owner.
 
-## Session 12b (2026-12-14, 11:10) — READ THIS FIRST
+## Session 12b (2026-12-14, 11:10) (history)
 
 - Agents (F, T2, Z) hit the usage limit (resets 15:30); resume them then. CI gds for ee69fc8
   still running: runs/ci_gds5.done (detached watcher).
@@ -412,7 +455,7 @@ step, so a fresh session (possibly on another account) can continue.
   net60_rest, net60_all (its fpga_wrapper), net50_quick2), 0 failures so far. NEXT: read those
   .done/.log files; then merge this branch.
 
-## Session 12 (2026-12-14 morning) — READ THIS FIRST
+## Session 12 (2026-12-14 morning) (history)
 
 - Write-up + datasheet updated (WRITEUP.md, info.md): 10 protocols with code sizes (.text at
   9eb4f7b), port upgrades, Icarus+Verilator, EQY + gate level, routing story (Metal4 root cause,
@@ -426,7 +469,7 @@ step, so a fresh session (possibly on another account) can continue.
 - PC rebooted again overnight: gate-level runs got only proto_uart_tx (PASS); Z's jobC/jobF and
   F's Vivado runs died. Relaunch them.
 
-## Session 11 end (2026-12-14) — READ THIS FIRST
+## Session 11 end (2026-12-14) (history)
 
 - Agents stopped; detached runs left going (they save results by themselves). NEXT SESSION FIRST,
   read these results:
@@ -460,7 +503,7 @@ step, so a fresh session (possibly on another account) can continue.
 - **Next:** merge this branch to main, then the owner-approved push and CI gds run; watch CI's
   detailed-routing violation count (should fall to 0 well before iteration 64).
 
-## Session 11 (2026-12-14, night) — READ THIS FIRST
+## Session 11 (2026-12-14, night) (history)
 
 - PC rebooted twice more (15:56 and ~00:30); detached runs died each time. Keep re-launching.
 - Vivado 2026.2 installed by the owner at /home/aryan/2026.2/Vivado (on PATH). Owner approved
@@ -479,7 +522,7 @@ step, so a fresh session (possibly on another account) can continue.
   runs/jobF.done (GPU fuzz 100k + new selected_port_seeds.txt + lockstep). Commit the seeds when
   "0 disagree" + lockstep pass; merge after V's routing decision (slow corner -0.25 ns).
 
-## Session 10 end (2026-12-13, afternoon) — READ THIS FIRST
+## Session 10 end (2026-12-13, afternoon) (history)
 
 - V ran (whole machine) on: sweep on current main, detailed-routing check for the Metal4
   violations, then applying the latch + clock-gate fix + full regression/formal. Others (H, S, X,
@@ -496,7 +539,7 @@ step, so a fresh session (possibly on another account) can continue.
 - New owner rule (CLAUDE.md): never cut features without a wide-scope same-feature optimisation
   study and the owner's decision.
 
-## Session 9 end (2026-12-13, early morning) — READ THIS FIRST
+## Session 9 end (2026-12-13, early morning) (history)
 
 - **Owner pre-approved ONE push** (2026-12-13): "push it when done" = push main to origin once
   agent V's routing fix is applied AND passes full regression + formal + local routing check +
@@ -556,7 +599,7 @@ step, so a fresh session (possibly on another account) can continue.
   reads GPIO after it; fine because DATA is stable >= 30 us); one pending OUT_AT per port
   (dmx_send blocks through the BREAK); WAIT timeouts count in PERIOD units.
 
-## Session 8 end (2026-12-13, night) — READ THIS FIRST
+## Session 8 end (2026-12-13, night) (history)
 
 - Blocker unchanged: routing congestion. Resume agent V FIRST (worktree
   agent-ae5b5a009941f0da6): it must merge main (now incl. port upgrades) and recommend a variant
@@ -608,7 +651,7 @@ step, so a fresh session (possibly on another account) can continue.
   of the table (i2c_100k, all_four, jtag, swd, sniff, fpga_*, random_*), then
   `SIM=both scripts/run-tests.sh` once; owner decides whether Verilator becomes the default.
 
-## Session 7 end (2026-12-12, evening) — READ THIS FIRST
+## Session 7 end (2026-12-12, evening) (history)
 
 - Same blocker: routing congestion (see the session 6 block). Agent V (worktree
   agent-ae5b5a009941f0da6) has a routing estimator + latch register file option (WIP); resume it
@@ -627,7 +670,7 @@ step, so a fresh session (possibly on another account) can continue.
   issue: NEC ÷16 loopback, ISS completes but chip leaves done=0 (investigating; possible real
   mismatch).
 
-## Session 6 end (2026-12-12, midday) — READ THIS FIRST
+## Session 6 end (2026-12-12, midday) (history)
 
 - **Blocker: routing congestion.** CI gds #4 (bc69a42) placed fine (area fix worked) but timed
   out at 6 h in detailed routing. Global routing: Metal3 90.2% (overflow 6835), Metal2 83.1%,
@@ -657,7 +700,7 @@ step, so a fresh session (possibly on another account) can continue.
   Spare capacity only for necessary work.
 - **Owner to-do:** team names; confirm WRITEUP.md section 9; verify fpga/boolean.xdc pins.
 
-## Session 5-6 update (2026-12-12) — READ THIS FIRST, then the session 4 block below
+## Session 5-6 update (2026-12-12) (history), then the session 4 block below
 
 - **Area fix (owner's choice)** in src/config.json: SYNTH_STRATEGY "AREA 2", clock uncertainty
   0.15, hold margin 0.05. Local estimate 66.4% (was 90.9%). Pushed to GitHub (bc69a42, owner
@@ -679,7 +722,7 @@ step, so a fresh session (possibly on another account) can continue.
 - **Owner to-do:** team names (write-up + info.yaml); confirm WRITEUP.md section 9 (AI use);
   verify fpga/boolean.xdc pins; later demo board VERIFY list.
 
-## Current state (2026-12-11, end of session 4) — READ THIS FIRST
+## Current state (2026-12-11, end of session 4) (history)
 
 **Start of next session:** ask the owner for (1) permission to push main (many commits ahead;
 owner said: push only after the area fix) and (2) read-only CI access (public REST API via curl;
