@@ -1,14 +1,13 @@
 # Metronome: a protocol emulator you program in C
 
-Write-up for the Jane Street protocol emulator ASIC competition. Draft of 2026-12-14.
+Write-up for the Jane Street protocol emulator ASIC competition. Draft of 2026-12-15.
 
 Target: IHP SG13CMOS5L through Tiny Tapeout, 8x4 tiles. Repository layout and commands:
 `CLAUDE.md`. Datasheet: `docs/info.md`. Design doc: `docs/superpowers/specs/`.
 
-Conventions: every number has its source in brackets, a file or a commit hash (`git show
-<hash>` prints the measurement in the commit message). Results from work branches that are
-not merged into `main` yet are marked **preliminary** and cite the branch. Anything not
-measured yet is marked **TODO**.
+Conventions: every number cites a file or a commit hash in brackets (`git show <hash>` prints
+the measurement). Unmerged results are marked **preliminary**; anything not yet measured is
+**TODO**.
 
 Team: TODO (owner fills in names).
 
@@ -32,14 +31,10 @@ it on exactly that cycle, however fast the C code ran, as long as it was early. 
 is late, the action happens on the next cycle and a sticky `LATE` flag is set, so a missed
 deadline is never silent.
 
-Two decisions follow:
-
-1. **Only C.** No microcode and no assembly for users. The only assembly file is the 4-thread
-   start-up code `sw/lib/crt0.S`.
-2. **No protocol-specific hardware.** The ports shift, time and compute CRCs; they do not
-   know what a UART is. Ten protocols (section 4) are each a C file in `sw/lib/`, all on the
-   same port hardware. Each new driver was also a test of this rule; where it showed, the
-   limitation is listed in section 8.
+Two decisions follow: **only C** (the one assembly file is the start-up code
+`sw/lib/crt0.S`), and **no protocol-specific hardware**: the ports shift, time and compute CRCs
+but do not know what a UART is. Ten protocols (section 4) are each a C file in `sw/lib/` on the
+same ports; each new driver tested this rule, and its limits are listed in section 8.
 
 ## 2. Architecture
 
@@ -156,11 +151,9 @@ mt_port_put(0, 0x200u | ('A' << 1));       /* start bit 0, 8 data bits, stop bit
 
 **A receiver lets the port find the edge.** `sw/lib/uart.c` arms a WAIT with start on event
 and queues a dummy word; the port starts sampling P cycles after the start bit's falling
-edge, so every data bit is sampled at its middle with no C code in between. Before this
-upgrade the C code had to write `START_AT` within one bit time and a back-to-back echo in
-one thread needed P of about 200 to 256 clocks; now it works at **P = 22** (8N1), measured on
-the ISS and confirmed on the full chip at P = 22 and 34 [a014200; `docs/STATUS.md` log
-"cheap port upgrades"].
+edge, so every data bit is sampled at its middle with no C code in between. A back-to-back
+echo in one thread used to need P of about 200 clocks; now it works at **P = 22** (8N1), on the
+ISS and on the full chip [a014200].
 
 **Multi-pin protocols are several ports started on the same cycle.** I2C: one open-drain port
 shifts the SCL waveform as data, a second shifts SDA a fixed number of cycles later;
@@ -170,15 +163,12 @@ can be a second port whose `OUT_AT` drops it exactly P cycles before the first S
 
 ## 4. Protocols demonstrated
 
-All results are RTL simulations of the whole chip (`tt_um_metronome_protocol_emu` with the
-IHP SRAM behavioural models), with the C program loaded through the SPI load port by
-`tools/mtload`, as on silicon. Each wire is checked by **at least two independent oracles**:
-a cocotb device model acting as the far end (`test/models/`), and **sigrok**'s protocol
-decoders (sigrok-cli unmodified) run on a per-cycle recording of the pads
-(`test/sigrok_decode.py`). Neither shares code with the chip, the ISS or the C drivers.
-Protocols with real-world time limits (WS2812, 1-Wire, PS/2, NEC, DMX512) are recorded with a
-60 MHz time base so sigrok judges real microseconds. Gate-level runs: section 5.7. Hardware:
-TODO.
+All results are RTL simulations of the whole chip with the IHP SRAM models, the C program
+loaded through the SPI load port by `tools/mtload` as on silicon. Each wire is checked by **at
+least two independent oracles**: a cocotb device model as the far end (`test/models/`), and
+unmodified **sigrok** decoders run on a per-cycle recording of the pads with a 60 MHz time base
+(`test/sigrok_decode.py`). Neither shares code with the chip, the ISS or the drivers.
+Gate-level: section 5.7. Hardware: TODO.
 
 ### 4.1 Summary
 
@@ -189,7 +179,7 @@ TODO.
 |---|---|---|---|---|
 | UART TX/RX | `uart.c` | uart_hello 940 B, uart_echo 2580 B | model, sigrok `uart` | 08146ce, 2567cf3, a014200 |
 | SPI controller, modes 0-3 | `spi.c` | spi_flash 1560 B | NOR flash model, sigrok `spi` | 20f6a8b |
-| I2C controller, 100/400 kHz | `i2c.c` | i2c_eeprom 2581 B | 24C02 model, UM10204 timings, sigrok `i2c` | 954fd9e |
+| I2C controller, 93.75/366 kHz | `i2c.c` | i2c_eeprom 2581 B | 24C02 model, UM10204 timings with RC rise, sigrok `i2c` | 954fd9e, 5df4287 |
 | JTAG host | `jtag.c` | jtag_idcode 2108 B | 2-device TAP chain model, sigrok `jtag` | fd7fa81 |
 | SWD host | `swd.c` | swd_mem 2164 B | SWJ-DP + MEM-AP model, sigrok `swd` | fd7fa81 |
 | WS2812 LED chain | `ws2812.c` | ws2812_chain 780 B | chain model, every edge to the cycle, sigrok `rgb_led_ws281x` | b077d25 |
@@ -207,76 +197,73 @@ symbol, which `-fno-ipa-reference-addressable` prevents (`sw/tests/libc.c` fails
 ### 4.2 The first five: UART, SPI, I2C, JTAG, SWD
 
 **UART** [08146ce, 2567cf3; `test/test_protocols.py`]: TX at P = 2 to 65535 clocks; 8N1, 7E1,
-8E1, 8O2 and 5N1 with random text; RX + echo with a background thread and in the caller's
-thread; framing, parity and +-4% baud errors detected.
+8E1, 8O2 and 5N1; RX + echo in a background thread and in the caller's thread; framing,
+parity and +-4% baud errors detected. **SPI** [20f6a8b]: `spi_flash.c` against a 25-series NOR
+flash model (JEDEC ID, page program, status polling, read back) in all four modes, with CS# by
+GPIO or by a second port's `OUT_AT`, then exactly the programmed number of cycles before SCK.
 
-**SPI** [20f6a8b]: `spi_flash.c` against a 25-series NOR flash model (JEDEC ID, page program,
-status polling, read back) in all four modes, with CS# by GPIO and by a second port's
-`OUT_AT`; with CS# by port the first SCK edge must come exactly the programmed number of
-cycles after CS# falls.
+**I2C** [954fd9e, 5df4287; `test/test_i2c.py`]: `i2c_eeprom.c` against a 24C02 model on an
+open-drain bus: NACK on a missing address, page write, acknowledge polling, random read with
+repeated START, sequential read. The bench checks that no pad drives 1 and measures the
+UM10204 table 10 timings.
 
-**I2C** [954fd9e; `test/test_i2c.py`]: `i2c_eeprom.c` against a 24C02 model on an open-drain
-bus: NACK on a missing address, page write, acknowledge polling, random read with repeated
-START, sequential read. The bench checks that no pad drives 1 and measures the UM10204
-table 10 timings at 100 and 400 kHz.
+*Why 366 and 93.75 kHz, not 400 and 100.* On an open-drain bus a rising edge is the pull-up R
+charging the bus capacitance C; it reaches 70% of VDD, a logic 1, only after 1.2 RC. Against
+that rise the first presets failed the spec on a typical bus (2.2k x 100 pF): at 400 kHz SDA
+became valid 1.19 us after SCL fell (maximum 0.9 us) and SCL was high for only 0.47 us (minimum
+0.6) [`sw/lib/i2c.c` header]. The header now states eight timing rules that must hold for every
+RC up to the spec's budget (300 ns at 400 kHz, 1 us at 100 kHz). They fit only with SCL 50% low
+and a period of at least 156 cycles at 60 MHz, so the fast-mode preset runs at P = 164 cycles =
+**366 kHz** and the standard-mode one at P = 640 = **93.75 kHz**; running below the mode's
+maximum is always allowed. The test checks the rules by arithmetic and runs the EEPROM on a bus
+model whose rising edges arrive 1.2 RC late; the same change fixed an early bus read-back in
+`i2c_stop()` and a repeated START that did not wait for SDA to rise [5df4287]. Recommended
+pull-ups: 4.7 kOhm (section 5.8).
 
-**JTAG** [fd7fa81; `test/test_jtag_swd.py`]: chain enumeration by IDCODE, total IR length,
-BYPASS test, an IR scan ending in Pause-IR, at TCK = clk/8, /13, /40; sigrok must agree with
-the model on every TAP state and IR/DR bit string. **SWD** [fd7fa81]: switch sequence, DPIDR,
-power-up, a word written to target memory and read back, then a deliberate FAULT,
-STICKYERR, ABORT and recovery; injected WAIT answers, a bad parity bit, a target that never
-got the switch sequence. All 10 JTAG/SWD tests pass.
+**JTAG** [fd7fa81; `test/test_jtag_swd.py`]: chain enumeration by IDCODE, IR length, BYPASS,
+an IR scan ending in Pause-IR, at TCK = clk/8 to clk/40; sigrok must agree with the model on
+every TAP state and bit string. **SWD** [fd7fa81]: switch sequence, DPIDR, power-up, a target
+memory word written and read back, then FAULT, STICKYERR, ABORT and recovery; injected WAIT
+answers, a bad parity bit, a target that missed the switch sequence. 10/10 tests pass.
 
 ### 4.3 Five more: WS2812, 1-Wire, PS/2, NEC IR, DMX512
 
 **WS2812** [b077d25; `test/test_ws2812.py`]: each LED bit is 3 port sub-bits of 25 cycles
-(1 -> 110, 0 -> 100), one colour byte per 24-bit word: T0H 0.417 us, T1H 0.833 us, bit
-1.25 us at 60 MHz, frames back to back, 80 us reset. The chain model checks datasheet
-tolerances, the bench every edge to the cycle.
+(1 -> 110, 0 -> 100): T0H 0.417 us, T1H 0.833 us, bit 1.25 us at 60 MHz, frames back to back,
+80 us reset; every edge checked to the cycle. **1-Wire** [57f8587; `test/test_onewire.py`]: a
+slot is 14 sub-bits of 5 us on an open-drain pin; reset is two `OUT_AT`s, the presence pulse is
+timed by the WAIT watcher; ROM commands, CONVERT T, scratchpad, Dallas CRC8 in software and on a
+spare port's CRC unit; also an empty bus.
 
-**1-Wire** [57f8587; `test/test_onewire.py`]: a slot is 14 sub-bits of 5 us on an open-drain
-pin; reset is two `OUT_AT`s (500 us low), the presence pulse is timed by the WAIT watcher.
-READ/SKIP/MATCH ROM, CONVERT T, READ/WRITE SCRATCHPAD, Dallas CRC8 both in software and on a
-spare port's CRC unit with no pins. Also tested: no device on the bus.
+**PS/2 keyboard host** [edd09d4; `test/test_ps2.py`]: the keyboard model clocks at 10, 12.5 and
+16.7 kHz. Checked: scan codes, answers to 0xED, 0xF2, 0xEE, 0xFF, a parity error and the 0xFE
+resend; the host-side timing (CLK low >= 100 us before request-to-send, DATA changes only while
+CLK is low, no pad drives 1); sigrok's `ps2` decoder for the device-to-host frames.
 
-**PS/2 keyboard host** [edd09d4; `test/test_ps2.py`]: the keyboard model clocks at 12.5 kHz
-and at the limits (10 and 16.7 kHz). Checked: the program's results (scan codes, answers to
-0xED, 0xF2, 0xEE, 0xFF, a parity error it must see and the 0xFE resend it must send); the
-model's host-side timing (CLK held low >= 100 us before request-to-send, DATA changes only
-while CLK is low with >= 5 us setup, no pad ever drives 1); sigrok's `ps2` decoder, which
-only decodes device-to-host, so host frames are blanked in its copy.
+**NEC infrared** [edd09d4, 780dbae; `test/test_nec_ir.py`]: thread 0 sends frames and repeat
+codes on a 38 kHz carrier (duty 1/3); thread 1 decodes the IR receiver model's output from
+sniffer time stamps, so the chip hears itself. Checked: carrier frequency and duty on every
+pulse, every burst start on the 562.5 us grid to the cycle, 108 ms repeat spacing, sigrok's
+`ir_nec` on both lines, and a remote model with +-8% jitter and a broken frame. One test runs
+in real time (7.35 M cycles).
 
-**NEC infrared** [edd09d4, 780dbae; `test/test_nec_ir.py`]: thread 0 sends frames and
-repeat codes with a 38 kHz carrier (duty 1/3); thread 1 decodes the receiver output from
-sniffer time stamps, so the chip hears itself through a model of an IR receiver module. The
-model checks carrier frequency and duty on every pulse, every burst start exactly on the
-562.5 us grid (to the cycle), and the 108 ms repeat spacing; sigrok's `ir_nec` decodes both
-the LED pin (with its carrier demodulator) and the receiver line. A remote model drives the
-chip with +-8% and +-4% jitter, extended addresses, repeat codes and a broken frame. One test
-runs in real time (7.35 M cycles); the others divide every time by 16.
-
-**DMX512 TX** [edd09d4; `test/test_dmx512.py`]: one full packet (512 slots) and two short
-ones the driver must pad to the 1204 us minimum BREAK-to-BREAK time. The receiver model
-checks E1.11 limits and exact values (BREAK 120.000 us, MAB 12.000 us, no gap between
-slots); sigrok's `dmx512` decodes every slot; the BREAK times the program reports are
-checked against the pad edges. 1.5 M cycles.
+**DMX512 TX** [edd09d4; `test/test_dmx512.py`]: one full packet (512 slots) and two short ones
+the driver must pad to the 1204 us minimum; the receiver model checks E1.11 limits and exact
+values (BREAK 120.000 us, MAB 12.000 us, no gap between slots), sigrok decodes every slot.
 
 ### 4.4 The chip debugs its own bus, and runs protocols side by side
 
 **Sniffer** [3b578e5; `test/test_sniff.py`]: in `sniff.c`, thread 0 sends UART text while
-thread 1 captures the same pin through port 1 and decodes the bytes from the edge times
-alone, in C. The captured edges must equal the pad waveform exactly (pad edge = word time +
-1); a forced overflow at P = 6 must set `RX_OVERFLOW`. Cost: a 2:1 mux in front of the RX
-FIFO, no new registers (estimated utilization 66.3% vs 66.4%) [3b578e5]. NEC RX reuses it.
+thread 1 captures the same pin through port 1 and decodes it from edge times alone, in C. The
+captured edges must equal the pad waveform exactly; a forced overflow must set `RX_OVERFLOW`.
+Cost: a 2:1 mux in front of the RX FIFO, no new registers [3b578e5]. NEC RX reuses it.
 
 **Four at once** [e2d6cd4; `test/test_all_four.py`]: UART, SPI flash, I2C EEPROM and a GPIO
-blink run on four threads from a common start cycle. After checking each protocol with
-models and sigrok, the test runs each protocol alone and requires every pin change to
-happen **at the same picosecond** as with all four running: 143 UART, 874 SPI, 518 I2C and
-41 blink pin changes, all identical. A blink delayed by 4 cycles only when thread 2 runs is
-caught. Building this demo found a real driver bug: the UART receiver re-armed its
-start-bit watcher about P/2 late, and the error accumulated until byte 5 was off by a bit
-[e2d6cd4].
+blink run on four threads from a common start cycle. After the model and sigrok checks, each
+protocol runs alone and every pin change must happen **at the same picosecond** as with all four
+running: 143 UART, 874 SPI, 518 I2C and 41 blink pin changes, all identical; a blink delayed by
+4 cycles only when thread 2 runs is caught. Building this demo found a real driver bug: the UART
+receiver re-armed its start-bit watcher about P/2 late [e2d6cd4].
 
 ## 5. Verification methodology
 
@@ -306,31 +293,26 @@ flowchart LR
 
 `test/lockstep.py` runs RTL and ISS on the same program and compares every retired
 instruction and **the value and output enable of every pad in every cycle** [7d79a63], until
-every port is idle [b3556a1]. Random programs (`model/metronome/rgen.py`, built from
-"atoms" so every program terminates): core 2000/2000 [9f3e9f3], with timed ports 3000/3000
-and 6000/6000 [b3556a1]. Directed lockstep found real bugs: a TX word pushed in the cycle a
-transfer started was sent twice [bfd1dc6]; the ISS did not model `GPIO_IN` reading back
-output pins [7d79a63].
+every port is idle [b3556a1]. Random programs built from terminating "atoms"
+(`model/metronome/rgen.py`): core 2000/2000 [9f3e9f3], with timed ports 6000/6000 [b3556a1].
+Directed lockstep found real bugs: a TX word pushed in the cycle a transfer started was sent
+twice [bfd1dc6]; the ISS did not model `GPIO_IN` reading back output pins [7d79a63].
 
-`model/metronome/gpu_iss.py` is a second ISS written separately in PyTorch and vectorised
-over thousands of programs, so the Python ISS is not the only judge. Ports: 100,000 programs
-x 6000 cycles in 320 s, 10,000 cross-checked, **0 disagreements** on all state and a hash of
-every pad every cycle [fbaeb48]. After the port upgrades: 100,000 programs, 500 cross-checked
-every cycle, 0 disagreements, 159/159 port features hit; the seeds that cover them run in RTL
-lockstep on every regression [b90cfe0]. It found one specification gap (PERIOD changed during
-a timed WAIT), now a documented software rule [59c414d].
+`model/metronome/gpu_iss.py` is a second ISS, written separately in PyTorch and vectorised over
+thousands of programs, so the Python ISS is not the only judge: 100,000 programs x 6000 cycles,
+**0 disagreements** on all state and a hash of every pad every cycle [fbaeb48]; after the port
+upgrades 159/159 port features hit, and the seeds that cover them run in RTL lockstep on every
+regression [b90cfe0]. It found one specification gap (PERIOD changed during a timed WAIT), now
+a documented software rule [59c414d].
 
 ### 5.2 Two simulators that must agree
 
-Every cocotb bench also runs under Verilator (`SIM=verilator`, or `SIM=both` for each suite
-on both) [034ba7d, merged 14244cc]. All 32 suites passed on Verilator with the same test
-counts as on Icarus; full-chip suites ran 3 to 6 times faster (e.g. UART echo 139 -> 28 s)
-and the real-time NEC test takes 75 s instead of 16 to 34 min (`docs/STATUS.md`). Icarus stays
-the default and the reference for X propagation, since Verilator is 2-state. The routing-fix
-merge was verified with the full regression on both simulators [b19f3e1], and main after it
-on Verilator [9eb4f7b]. The second simulator found two bench bugs and no RTL bug: a model
-that released a pin to `z` lost it in a 2-state simulator, and a test changed SCK and MOSI in
-the same time step, which the two simulators order differently [034ba7d].
+Every cocotb bench also runs under Verilator (`SIM=verilator`, or `SIM=both`) [034ba7d, merged
+14244cc]. All 32 suites pass on both with the same test counts; full-chip suites run 3 to 6
+times faster on Verilator. Icarus stays the reference for X propagation, since Verilator is
+2-state. The second simulator found two bench bugs and no RTL bug: a model that released a pin
+to `z` lost it in a 2-state simulator, and a test changed SCK and MOSI in the same time step,
+which the two simulators order differently [034ba7d].
 
 ### 5.3 Device models and sigrok as third-party oracles
 
@@ -343,49 +325,48 @@ the benches.
 
 SymbiYosys (`formal/`, `make -C formal`, `make -C formal rvfi`):
 
-- **riscv-formal 44/44** on `mt_core` [f1c74a1], thread 0 against the spec with threads 1-3,
-  memory and debug inputs unconstrained. Its one bug was in our RVFI adapter [11f8c91].
+- **riscv-formal 44/44** on `mt_core` [f1c74a1], threads 1-3, memory and debug inputs
+  unconstrained; its one bug was in our RVFI adapter [11f8c91].
 - **Property proofs** (BMC + unbounded): thread isolation, SPI debug port, MMIO, CRC against
   a differently written reference [f3dbe28], SRAM register file equal to the flop one.
 - **Timed port** [d9b243d]: a shadow model from the ISS rules; OUT_AT exact, START_AT never
-  early, FIFO no loss/duplicate/reorder, bit timing without gaps, WAIT returns the true event
-  cycle; sniffer properties [3b578e5]; start on event arms E + P, a late `OUT_AT` acts next
-  cycle even at the 2^31 wrap edge (an RTL fix; the formal assumption that hid this corner
-  was removed) [c332cff].
+  early, FIFO no loss/duplicate/reorder, gap-free bit timing, WAIT returns the true event
+  cycle, sniffer [3b578e5], start on event; a late `OUT_AT` acts next cycle even at the 2^31
+  wrap (an RTL fix, after removing the formal assumption that hid it) [c332cff].
 - **Pin mux**: at most one driver per pad, lower port wins, open-drain never drives 1.
 - Injected bugs: port formal caught 11/11, pin-mux formal 4/4 [af4e108].
 
 **riscv-arch-test** [2780b68; `verif/arch-test/README.md`]: the official RV32E `E` suite
-passes on both the ISS and the RTL core, **39/39 tests, 156/156 checks**, against QEMU
-reference signatures (Sail is not installed). A changed expected word and a mutated `sra`
-are both caught.
+passes on the ISS and the RTL core, **39/39 tests, 156/156 checks**, against QEMU reference
+signatures; a changed expected word and a mutated `sra` are both caught.
 
-### 5.5 Coverage and mutation testing (preliminary, not merged)
+### 5.5 Coverage and mutation testing
 
-On branch `worktree-agent-a822426bb26536412`. Round 1 [`mutation/RESULTS.txt` at 21873e4]:
-Verilator coverage of the regression **line 99.6%, toggle 88.2%, expression 94.6%**; mcy
-mutants (199 per module) killed by RTL-vs-ISS lockstep or, for survivors, the full-chip
-suites; survivors of both go to a Yosys equivalence proof. The survivors pointed at four
-test gaps, and four new test files were written for them: illegal encodings, thread restart,
-a pin-conflict matrix, and the debug port on all four threads. They found no RTL bug.
+Merged in 0804c98 and 06fb347 [`mutation/RESULTS.txt`]. Verilator coverage of the regression:
+**line 99.6%, toggle 91.3%, expression 99.4%** (before the gap tests: 99.6%, 88.2%, 94.6%).
+mcy made 199 mutants per module. A mutant is killed by RTL-vs-ISS lockstep or, if it survives,
+by the full-chip suites; survivors of both go to a Yosys equivalence proof. The round-1
+survivors showed where the tests were weak, and new test files were written for those gaps:
+illegal encodings, thread restart, a pin-conflict matrix, the debug port on all four threads,
+and for the ports `test_core_ports_gaps.py` (times near the 2^31 wrap, PERIOD up to 0xFFFF,
+every WIDTH in both bit orders, CFG writes swept across a transfer's start cycle). They found
+no RTL bug, and raised the kill rates:
 
-Round 2 re-tests the same mutants with the new tests (summary per module in
-`mutation/work2/<module>/run.log` in that worktree, not yet committed; draft
-`mutation/RESULTS.txt` at 31d8294):
-
-| Module | Round 1 kill rate | Round 2 kill rate | Excl. proved equivalent | Not proved |
+| Module | Round 1 kill rate | Final kill rate | Excl. proved equivalent | Not proved |
 |---|---|---|---|---|
 | mt_alu | 93.5% | 95.0% | 99.5% | 1 |
 | mt_decode | 87.9% | 95.5% | 97.9% | 4 |
 | mt_pinmux | 88.9% | 93.5% | 97.9% | 4 |
 | mt_core | 84.4% | 92.0% | 97.9% | 4 |
-| mt_port | 89.9% (before sniffer) | TODO (running) | | |
+| mt_port | 83.4% | 92.5% | 98.9% | 2 |
 
-The remaining survivors are judged one by one in the draft: mt_alu's is a forced overlap of
-two parallel-case arms that Icarus resolves by priority (Verilator catches three of that
-kind); the decode, pinmux and core ones are illegal-only encodings, rare pin-claim
-combinations, an unmapped MMIO address, and debug halts in one exact cycle relation. Coverage
-re-run with all new suites: TODO.
+Each remaining survivor is judged in `mutation/RESULTS.txt`: mt_alu's forces two parallel-case
+arms on at once, which Icarus resolves by priority; the decode, pinmux and core ones are
+illegal-only encodings, rare pin-claim combinations, an unmapped MMIO address and debug halts
+in one exact cycle relation; mt_port's two are in the LSB-first receive mask and need a WIDTH
+write during a transfer, which the software contract forbids. The port round also found a
+specification gap, not a mutant: changing the bit order (`CFG[15]`) mid-transfer made RTL and
+ISS disagree. The owner chose to make it undefined, like PERIOD and WIDTH changes [b78705f].
 
 ### 5.6 What the checks caught
 
@@ -393,135 +374,181 @@ A list of real bugs is more honest than kill rates. RTL or ISS: double-sent TX w
 [bfd1dc6]; ISS `GPIO_IN` readback [7d79a63]; late `OUT_AT` at the wrap edge [c332cff].
 Drivers: UART re-arm P/2 late [e2d6cd4]; after start on event, a re-arm 15 cycles late for
 a sender a few percent fast, caught by the full-chip baud-error test and fixed by placing the
-WAIT store directly after the RX load [a014200]. Bench bugs, diagnosed before any RTL
-change: 14 false lockstep mismatches from a cocotb write race [b3556a1]; the two Verilator
-findings above; the gate-level register-file reset (5.7); and two NEC bench bugs (section
-9).
+WAIT store directly after the RX load [a014200]; I2C presets that broke the spec with a
+realistic pull-up rise, found by review because the benches had modelled instant rises
+(section 4.2) [5df4287]. Bench bugs, diagnosed before any RTL change: 14 false lockstep
+mismatches from a cocotb write race [b3556a1]; the two Verilator findings above; the
+gate-level register-file reset (5.7); and two NEC bench bugs (section 9).
 
 ### 5.7 Netlist checks: equivalence and gate-level simulation
 
-Merged in 2214089. **EQY** (`scripts/eqy.sh`): RTL against the synthesized netlist, cells
-read from Liberty, SRAMs black-boxed. On main's netlist **877 of 928 partitions are proved**
-in 7.5 min; the 51 others are cut-point artifacts explained in the script header: 40 are two
-unnamed copies of `mmio_addr[3:2]` made for the START_PC read port, 4 are SRAM enables whose
-RTL net no longer exists, 7 are flops that drive output ports through a buffer [426fb22;
-`docs/STATUS.md` log 2026-12-13].
+**EQY** (`scripts/eqy.sh`): RTL against the synthesized netlist, cells read as logic from the
+Liberty file, SRAMs black boxes on both sides. **All 927 partitions are proved** on an AREA 2
+netlist of main, in 4.5 min with 3 jobs [c7e053b]. The plain name-matching flow proved 877 of
+928; the other 51 were closed cause by cause, **without excluding any partition** (details in
+the script header):
+
+- *Register copies.* Synthesis re-made the registers that drive a register-array read address
+  (`mmio_addr[3:2]`, the ports' FIFO read pointers) as 18 unnamed flops that EQY cannot match,
+  so their value was free (45 partitions). `scripts/eqy_copies.py` finds each copy; a SAT proof
+  with every flop output free shows it loads exactly what its original loads, so the two are
+  equal from the first clock edge under reset; EQY then checks the netlist with each copy
+  replaced by its original.
+- *Two names for one output net* (`spi_miso`) were ordered differently on the two sides; the
+  gate side hides the non-port name, and the port is still compared.
+- *SRAM enables* (`A_WEN`/`A_REN`): the netlist derives them from logic behind other compared
+  macro pins; `[partition] amend` gives those partitions that logic.
 
 **Gate-level simulation** (`scripts/gl-test.sh`): the full-chip cocotb suites on a netlist
 with the PDK's cell and SRAM models, about 15 times slower than RTL. The register file has no
-reset by design; RTL tests zero it from cocotb, so on gates the chip zeroes it itself. That
-harness gap was the cause of the only gate-level failures seen. On the pre-merge netlist:
-tt_top 1/1, system 12/12, uart_rx 1/1, uart_hello 8/8, i2c_400k 1/1, i2c_sim 2/2 pass
-[a826dce; `docs/STATUS.md` log]. On main's netlist (36,014 cells) proto_uart_tx 2/2 passed
-(4590 s) before a machine reboot stopped the rest (`docs/STATUS.md`, session 12). All suites
-on gates, and both checks on the post-layout netlist: TODO.
+reset by design; RTL tests zero it from cocotb, so on gates the chip zeroes it itself (that
+harness gap caused the only gate-level failures seen). On main's netlist **9 of 10 suites
+pass** (tt_top, system, uart_hello, uart_rx, spi, all_four, i2c sim, 400k, 100k), proto_uart_tx
+passed in an earlier run, and proto_uart_echo had not finished (`docs/STATUS.md`, session 12b);
+this predates the I2C preset change. Vivado's netlist passes all ten suites (section 7).
+Post-layout netlist through both checks: TODO (needs a routed chip).
+
+### 5.8 Transistor-level I2C pad check
+
+Whether I2C works electrically depends on the pad and the pull-up, so `verif/analog/run.py`
+simulates the PDK's own IO-cell netlists with its PSP103
+transistor models in ngspice: 4, 16 and 30 mA pads x tt/ss/ff corners (25, 125, -40 C) x
+pull-ups 1k-10k x bus capacitance 50-400 pF, 144 transients. Each is checked against the
+UM10204 electrical limits and against our presets' timing, using the measured edges [228b909;
+`verif/analog/README.md`, `results/summary.md`]. The rise is the RC, as expected. With the new presets every timing check holds up to
+RC = 1.0 us at 100 kHz and RC = 235 ns at 400 kHz, where the binding check is our own SDA
+sample point; this agrees with the arithmetic in `i2c.c`.
+
+The finding that matters is the low level. Tiny Tapeout's IHP top level instantiates the `uio`
+pins with the **4 mA pad** [a24ef5d], and that pad does not meet I2C's VOL <= 0.4 V at a 3 mA
+sink at any corner (0.94 V typical; at ss it cannot sink 3 mA). It works when the pull-up
+current is small: worst-case VOL is 1.08 V with 1k (never a valid low), 0.47 V with 2.2k and
+0.22 V with 4.7k. Hence the recommendation in `docs/info.md`: **4.7 kOhm pull-ups**, 100 kHz on
+a bus up to about 200 pF, 400 kHz only on a short bus (about 50 pF). The 16 and 30 mA pads
+would meet the spec with 2.2k. Limits: lumped capacitance, no inductance, no Monte
+Carlo; the pad type comes from the earlier IHP shuttle's top level.
 
 ## 6. Physical design
 
 Die 1724.16 x 710.64 um (8x4 tiles); pins on the top edge. IMEM and DMEM are two IHP
 `RM_IHPSG13_1P_1024x32` macros, about 23% of the die; their power hookup follows Tiny
 Tapeout's `ttihp-cmos5l-sram-example` [07ae1dd]. This section is the hardest part of the
-project so far, and is told in order, including the wrong turns.
+project so far, and is told in order, including the wrong turns. Status: no CI build has routed yet
+(builds #4 and #5 timed out in detailed routing; section 6.6 has the current approach).
 
 ### 6.1 Area: 90.9% -> 66%
 
 CI chip build #3 **failed placement at 90.9% utilization** [177caca] although synthesis had
-said 67.1% [db5bea5]. Its logs showed why: strategy "DELAY 4" added 11,487 buffers (~94k
-um^2); reset-less flops got a tie cell each (~38k); hold repair added 5,773 delay cells
-(~94k), mostly for paths 0.035 ns short, caused by a 0.25 ns clock uncertainty that also
-applies to hold plus a 0.1 ns hold margin. (An earlier try with the register file in two
-2P_64x32 SRAM macros failed CI's power-grid check, PSM-0069 [31faf81].)
-
-To avoid a 40-minute CI run per try, `scripts/place-estimate.sh` reproduces the flow locally
-through placement, clock tree and timing repair, calibrated on build #3 [11b8703]. A sweep of
-37 configurations [5254db5] gave the owner a table; the chosen row (AREA 2 synthesis, clock
-uncertainty 0.15 ns, hold margin 0.05 ns) estimated **66.4%**, setup slack +5.94 ns typical
-and -0.13 ns slow corner [bc69a42]. The port upgrades later added 8,965 um^2 (+1.6%,
-estimate 68.4%, slow-corner setup -0.005 ns) [9c81544; `docs/STATUS.md` log].
+said 67.1% [db5bea5]. The logs showed why: strategy "DELAY 4" added 11,487 buffers (~94k um^2),
+reset-less flops got a tie cell each (~38k), and hold repair added 5,773 delay cells (~94k),
+mostly for paths 0.035 ns short, because the 0.25 ns clock uncertainty also applies to hold.
+`scripts/place-estimate.sh` reproduces the flow locally through placement and timing repair,
+calibrated on build #3 [11b8703]. A sweep of 37 configurations [5254db5] gave the owner a
+table; the chosen row (AREA 2 synthesis, clock uncertainty 0.15 ns, hold margin 0.05 ns)
+estimated **66.4%** [bc69a42], 68.4% after the port upgrades [9c81544].
 
 ### 6.2 Then routing congestion
 
-CI build #4 **placed successfully**, so the area fix worked, but GitHub cancelled it at the
-6-hour limit inside detailed routing. Its global route had **Metal3 at 90.2%** (overflow
-6,835 of 8,210), and detailed routing stalled between about 6,500 and 8,000 violations for
-the rest of the run (`scripts/pe/route-sweep-results.md`). Metal3 is the only horizontal
-signal layer by default: Metal1 is not routed, TopMetal1 is Tiny Tapeout's power layer and
-routing is capped at Metal4. Our area estimate measured cell area only; it said nothing
-about wires, which is how this got past it.
+CI build #4 **placed**, so the area fix worked, but was cancelled at GitHub's 6-hour limit in
+detailed routing. Its global route had **Metal3 at 90.2%** (overflow 6,835 of 8,210), and
+detailed routing stalled between about 6,500 and 8,000 violations (`scripts/pe/
+route-sweep-results.md`). Metal3 is the only horizontal signal layer by default (Metal1 is not
+routed, TopMetal1 carries Tiny Tapeout's power). Our area estimate said nothing about wires.
 
-`scripts/route-estimate.sh` extends the local flow through global routing; against build #4
-it gave Metal3 92.0% vs CI's 90.2% [f0d03dc]. `scripts/pe/hotspots.py` mapped the Metal3
-demand back to RTL: register file 29%, ports 38% [b5577c4]. Following the owner's rule not to
-cut features without a study (6.4), the sweep measured config and RTL options that keep every
-feature, and some that do not, for information only. The best feature-preserving candidate
-was a **latch-based register file plus automatic clock gating**: Metal3 77.5%, overflow
-1,455 instead of 6,228 [f0d03dc]. Better, but not zero.
+`scripts/route-estimate.sh` extends the local flow through global routing (Metal3 92.0% vs
+CI's 90.2% [f0d03dc]); `scripts/pe/hotspots.py` traced the Metal3 demand to the register file
+(29%) and the ports (38%) [b5577c4]. Following the owner's rule (6.4), the sweep measured
+options that keep every feature. The best was a **latch-based register file plus automatic
+clock gating**: overflow 1,455 instead of 6,228 [f0d03dc]. Better, but not zero.
 
 ### 6.3 Finding the real cause: Metal4 shorts inside the SRAMs
 
-A detail in the CI log did not fit: the violations that never cleared were **on Metal4**
-(5,434 shorts in the last iteration), a layer global routing had put at only 37%. The local
-detailed router was run on build #4's placement with the full power grid, and a new script,
-`scripts/pe/drc_summary.py`, binned every violation by layer and position. After iteration
-1, **12,417 of the 15,013 Metal4 violations lay inside the two SRAM footprints**: wrong-way
-(horizontal) Metal4 segments, for example a debug-port net running 22 um across IMEM,
-shorting with the macros' power columns and stripes [d9fb472;
-`scripts/pe/route-sweep-results.md`, update 2026-12-13 afternoon].
+The violations that never cleared in build #4 were **on Metal4** (5,434 shorts in the last
+iteration), a layer global routing had put at only 37%. Running the local detailed router on
+build #4's placement and binning every violation by layer and position
+(`scripts/pe/drc_summary.py`) showed **12,417 of 15,013 Metal4 violations inside the two SRAM
+footprints**: wrong-way Metal4 segments shorting with the macros' power stripes [d9fb472]. A
+Metal4 obstruction over the SRAMs only moved them onto the obstruction. The SRAM blocks Metal1
+and Metal3, so above it there is no horizontal layer; global routing crosses it horizontally
+only when the Metal3 around it overflows. The shorts were a symptom of the Metal3 overflow.
 
-The first idea, a Metal4 routing obstruction over the SRAMs, did **not** remove them: the
-violations moved onto the obstruction. That pointed back upstream. The SRAM macro blocks
-Metal1 and Metal3 completely, so over an SRAM there is no horizontal layer at all; a global
-route that crosses an SRAM horizontally cannot be built. Global routing only produces such
-routes when the Metal3 around the SRAM overflows and it is told to keep going anyway. The
-stuck Metal4 shorts were a symptom of the Metal3 overflow, and the cure was overflow zero.
+### 6.4 The local fix: configuration only
 
-### 6.4 The fix: configuration only
+Letting signals use **Metal1** as a second horizontal layer (clocks kept on Metal2-4), plus the
+Metal4 obstruction, took the *local* global route of main to **overflow 0**, Metal3 56.3%
+[d9fb472, 2876a18]; local detailed routing of build #4's placement fell from 168,399 to 548
+violations in 13 iterations [`scripts/pe/route-sweep-results.md`]. No RTL changed. Verified with
+the full regression on both simulators, `make -C formal` 12/12 and riscv-formal 44/44 [b19f3e1],
+merged as ee69fc8 and pushed with the owner's approval. **In CI it failed** (6.6).
 
-Letting signals use **Metal1** as a second horizontal layer (`RT_MIN_LAYER` Metal1, clocks
-kept on Metal2-4), plus the Metal4 obstruction over the SRAMs so nothing is routed there,
-took the local global route of current main to **overflow 0** with Metal3 at 56.3% [d9fb472,
-2876a18]. Detailed routing of build #4's placement then fell from 168,399 to 548 violations
-in 13 iterations and was still falling (LibreLane allows 64; the local 2022 OpenROAD starts
-almost twice as pessimistic as CI's: iteration 0 104k locally vs 58.5k in CI)
-[`scripts/pe/route-sweep-results.md`, update 2026-12-14]. **No RTL changed.** The fix
-was verified with the full regression on Icarus and Verilator, `make -C formal` 12/12,
-riscv-formal 44/44 and the register-file equivalence benches [b19f3e1], merged as ee69fc8
-and pushed with the owner's approval. Result of the CI chip build for ee69fc8: **TODO**
-(pending). Precheck, timing at all corners and IR drop after routing: TODO.
+**The latch register file, a measured reserve.** The owner's idea (Ibex style): 60 register
+words in latches, one integrated clock gate per word. It cuts synthesized area from 553,337 to
+442,116 um^2 (-20%). Its clock-gate cell is on the PDK's exclude list; we found no documented
+defect and judged it usable, with CI's DRC/LVS precheck as the backstop [ee3c1d2]. Its local
+detailed routing converged worse than the base design (3,998 vs 548 violations), so it is
+**merged but off** (`MT_RF_LATCH`) [2876a18].
 
-**The latch register file, a measured reserve.** It was the owner's idea (Ibex style): the
-60 register words in `dlhq_1` latches with one `lgcp_1` integrated clock gate per word. With
-LibreLane's automatic clock gating it cuts synthesized area from 553,337 to 442,116 um^2
-(-20%) [`scripts/pe/route-sweep-results.md`]. The `lgcp_1` cell is on the PDK's exclude
-list; we found no documented defect (the list mirrors upstream defaults) and judged it
-usable, with CI's DRC/LVS precheck as the backstop [ee3c1d2]. With Metal1 routing it also
-reaches overflow 0, but its detailed routing converged worse (3,998 violations after 11
-iterations vs 548 after 13 for the base design), so it is **merged but off** (define
-`MT_RF_LATCH`, `test/run_regfile_latch.sh`), kept as an area reserve [2876a18].
-
-**What was not done.** FIFO depth 2 and three ports were measured (the latter cut Metal3 to
-75.8%) but not applied, because they cut features: by the owner's rule (`CLAUDE.md`, 2344213),
-a failing physical fix first gets a wide study of everything that keeps the feature set
-(flow settings, floorplan, power grid, cell choices, RTL restructuring), and only the owner
-decides a cut. The study found a configuration-only fix, so no feature was cut. TSPC or
-hybrid-latch flops were rejected earlier: they are not in the IHP library, and a different
-flop has the same wires.
+**What was not done.** FIFO depth 2 and three ports were measured but not applied, because they
+cut features: by the owner's rule [2344213], a failing physical fix first gets a wide study of
+everything that keeps the feature set, and only the owner decides a cut. No feature was cut.
 
 ### 6.5 SRAM power findings
 
-The 2P_64x32 macros failed CI's power-grid check [31faf81]. Our stripe script later turned
-out to pair power stripes only at the 1P macros' 5.62 um pitch, not the 2P arrays' 8.84 um;
-fixed in 989e426, but not proven to be PSM-0069's cause.
+The 2P_64x32 macros failed CI's power-grid check [31faf81]. Our stripe script paired power
+stripes only at the 1P macros' 5.62 um pitch, not the 2P arrays' 8.84 um; fixed in 989e426, but
+not proven to be PSM-0069's cause.
+
+### 6.6 CI build #5: the estimator was the wrong tool version
+
+CI build #5 of ee69fc8 placed, then was cancelled at the 6-hour limit in detailed routing,
+worse than #4 [`docs/STATUS.md`, session 14, 5fb4853; CI log `ci-logs/gds5_3_gds.txt`, kept
+locally]. CI's global router gave Metal1 only 17,697 routing resources against Metal3's
+199,636, and needed 102.5% of them; Metal3 was at 92.6% and total overflow 12,165 (#4: 8,210).
+Detailed routing sat between 15,152 and 14,450 violations over its last eight iterations, about
+13,900 of them Metal4 shorts, now on the obstruction over the SRAMs.
+
+The fix had worked locally because the local flow was not CI's. Our estimators ran a 2022
+OpenROAD build with their own Tcl, while LibreLane 3.1.0rc1 pins OpenROAD 26.4
+[`docs/STATUS.md`, "Local full hardening"]. The old build mis-modelled Metal1: it showed overflow
+0 where CI's version found Metal1 over capacity. Calibration against builds #3 and #4 covered
+only what those builds exercised. **A local estimate is valid only for the tool version and
+settings it was calibrated on.**
+
+**Current approach.** OpenROAD 26.4 is now installed locally with the owner's approval, so the
+full LibreLane flow runs here as in CI (`docs/STATUS.md`, session 13). Its first local build of
+main stopped in detailed placement: the legalizer did not converge (256 violations) after hold
+repair inserted about 3,600 delay cells into regions packed to 85.6%. CI #4 passed that step only
+through a fallback, so it is borderline on every netlist. Two studies run in parallel, both
+keeping every feature: a placement-margin fix (cell padding, routability mode, the latch
+register file) checked on perturbed netlists (preliminary, WIP a54c9b3), and a routing fix tested
+as a matrix of configuration variants on GitHub runners from the branch `explore-routing`
+[57bef24] and reproduced locally on 26.4. Result, precheck, timing at all corners, IR drop:
+**TODO**.
 
 ## 7. FPGA flow and demo-board loader
 
 `fpga/` wraps the unchanged chip RTL for the Real Digital Boolean Board (Spartan-7 XC7S50):
-block RAM behaving like the IHP macro wrapper, an MMCM making 60 MHz (50 MHz option), and a
-UART-to-SPI bridge so `tools/mtload` loads programs over USB [7141c5e, 33d3207]. All tested in
-simulation; Yosys estimates ~6.4k LUTs (20%) and 2 RAMB36 [33d3207]. The owner installed
-Vivado on the build machine and approved downloading the board's official XDC to check our
-pin file (`docs/STATUS.md`, session 11). Pin check, Vivado build and timing at 60 and 50 MHz,
-hardware tests: TODO (the first Vivado runs were lost to a machine reboot).
+block RAM behaving like the IHP SRAM wrapper, an MMCM making 60 MHz (50 MHz option), and a
+UART-to-SPI bridge so `tools/mtload` loads programs over USB [7141c5e, 33d3207].
+
+**Timing.** With Vivado's default flow the longest path (a port's CFG register, the pin-mux
+claim chain, a `uo_out` read-back, the input select and the WAIT decision: 41 logic levels,
+21.3 ns) missed 60 MHz by 4.8 ns. `fpga/build.tcl` closes it without touching the chip:
+retiming and aggressive optimise, place and route directives [afeee51]. At 60 MHz the margin is
+small (setup +0.038 ns, hold +0.036 ns) and placement-dependent, so the script tries up to five
+placement strategies; 50 MHz has +0.717 ns [394fbd5; `fpga/README.md`]. Both bitstreams are
+built (5,801 LUTs, 17.8%; 3 block RAM tiles). Because retiming moves flip-flops,
+`fpga/sim/netlist-test.sh` runs the chip suites on Vivado's netlist: on the 60 MHz netlist all
+ten pass (system 12/12, uart_echo 10/10, all_four 5/5, ...) plus the wrapper bench.
+
+**Pins.** Our first pin file, written from memory, was wrong (11 pins were display pins, 5 did
+not exist); the build refused to run until it was checked [33d3207]. Every pin is now checked
+against Real Digital's constraints file, schematic and manual, recorded by SHA-256 [10bd4d1].
+The default map uses Pmods A and C, where the documents agree; for the adjacent Pmod B they
+disagree on four pins, so a 36-LUT pin-finder bitstream settles it on the board first [aca2ac7].
+**Logic-analyzer grouping:** in every map the first Pmod carries `uo_out[0..3]` and
+`uio[0..3]`, all the pins eight demos use, so one 8-channel analyzer connector covers them; the
+second carries the WS2812 and 1-Wire pins [`fpga/README.md`]. On hardware: TODO.
 
 **Demo-board loader** [9d368fa]: MicroPython firmware for the demo board's RP2350 bridges
 USB serial to SPI; 14 tests run it under CPython against a fake board and a debug-port
@@ -531,86 +558,78 @@ model. On a real board: TODO (`tools/mtload/README.md`).
 
 **Port limitations found by writing drivers** (the test of "no protocol-specific hardware"):
 
-1. **No timed direction switch for a bidirectional pin.** SWD stops SWCLK low and rewrites
-   CFG at each turnaround [fd7fa81].
-2. **The CRC unit sees every sub-bit.** With multi-sub-bit encodings (WS2812, 1-Wire) it
-   cannot run on the bus port; 1-Wire uses a spare pin-less port or C [57f8587].
-3. **No TX underrun flag**; WS2812 infers underrun from "busy" at the frame's end cycle and
-   can miss gaps of a few cycles [57f8587].
+1. **No timed direction switch for a bidirectional pin.** SWD stops SWCLK and rewrites CFG at
+   each turnaround [fd7fa81].
+2. **The CRC unit sees every sub-bit**, so with multi-sub-bit encodings (WS2812, 1-Wire) it
+   cannot run on the bus port; 1-Wire uses a spare port or C [57f8587].
+3. **No TX underrun flag**; WS2812 infers underrun from "busy" at the frame's end [57f8587].
 4. **Every sample is pushed**: a 1-Wire slot puts 14 samples into the 4-deep RX FIFO.
-5. **No shifting on an external clock**: PS/2 is bit by bit in C (fine at <= 16.7 kHz).
-   SPI and I2C target roles need this; see below.
-6. **No carrier gating**: NEC bursts are whole carrier periods (552.3 us for 562.5 us;
-   burst starts stay cycle exact). One pending `OUT_AT` per port (DMX blocks through the
-   BREAK); an armed `START_AT` holds back already-queued words (`docs/STATUS.md`, X's entry).
-7. Clock stops between words when the width changes; I2C clock stretching is detected but
-   not followed; PERIOD must not change while a timed WAIT is armed.
-
-The port upgrades removed three earlier limits: "start on event", "WAIT armed" status and
-GPIO set/clear [9c81544].
+5. **No shifting on an external clock**: PS/2 is bit by bit in C (fine at <= 16.7 kHz); SPI and
+   I2C target roles need it (below).
+6. **No carrier gating**: NEC bursts are whole carrier periods (552.3 us for 562.5 us). One
+   pending `OUT_AT` per port; an armed `START_AT` holds back already-queued words.
+7. The clock stops between words when the width changes; I2C clock stretching is detected but
+   not followed; PERIOD, WIDTH and bit order must not change during a transfer.
 
 **External-clock target roles (preliminary, not merged).** On branch
-`worktree-agent-a33f4ade4c908f1b0` [28ee3e4, 368c4fc]: `CFG[21]` EXTCLK shifts on another
-pin's edges, `CFG[22]` FRAME detects I2C START/STOP, with clock stretching. An SPI target in
-all four modes and an I2C target at three speeds pass on the full chip, on both simulators,
-with sigrok checks (C demos 324 B and 860 B); model 758 tests and RTL lockstep 42/42 pass;
-+766 um^2 synthesized (+0.14%) but -0.25 ns worse slow-corner setup [690cec9, 784df40].
-Formal and GPU fuzz re-runs were lost to a reboot; merging waits for the CI result of the
-routing fix (TODO).
+`worktree-agent-a33f4ade4c908f1b0` [28ee3e4, 368c4fc]: `CFG[21]` shifts on another pin's edges,
+`CFG[22]` detects I2C START/STOP, with clock stretching. An SPI target in all four modes and an
+I2C target at three speeds pass on the full chip on both simulators, with sigrok checks; RTL
+lockstep 42/42; +0.14% synthesized area [690cec9, 784df40], but more wiring (local Metal3 57% ->
+72%, `docs/STATUS.md`, session 12b), so merging waits for the routing decision (TODO).
 
 **Other limits.** IMEM is 4 KB (largest program 3428 B). Not done: line coders (NRZI, bit
 stuffing, Manchester), clock recovery, USB low speed, CAN. Nothing is verified on hardware.
 
 ## 9. How AI assistance was used
 
-The competition asks entrants to describe AI use. This project was built with **Claude Code**
-(Anthropic's coding agent) as the main engineering assistant. TODO(owner): confirm or adjust.
+This project was built with **Claude Code** (Anthropic's coding agent) as the main engineering
+assistant. TODO(owner): confirm or adjust.
 
-**What Claude Code did.** It drafted the design document and plans and wrote most of the
-RTL, models, C runtime and drivers, benches, formal harnesses, scripts and documentation,
-including this draft. It ran the tools and wrote measured numbers into commit messages and
-`docs/STATUS.md`.
+**What Claude Code did.** It drafted the design document and plans and wrote most of the RTL,
+models, C runtime and drivers, benches, formal harnesses, scripts and documentation, including
+this draft. It ran the tools and wrote measured numbers into commit messages and
+`docs/STATUS.md`. A main session planned, reviewed and merged; independent tasks went to
+parallel agents, up to six at once, each in its own git worktree and branch (`docs/STATUS.md`,
+sessions 8-14). A branch was merged only after its tests passed on main's code. All state lives
+in the repository (`CLAUDE.md`, `docs/STATUS.md`, plans), because agents do not remember
+between sessions.
 
-**How the work was organised.** A main session planned, reviewed and merged. Independent
-tasks went to parallel agents, each in its own git worktree and branch: drivers (WS2812 and
-1-Wire; PS/2, NEC and DMX512), port upgrades, external clock, Verilator, gate level and EQY,
-mutation, routing, FPGA. Up to six agents ran at once (`docs/STATUS.md`, sessions 8-11). A
-branch was merged only after its tests passed on main's code, area was re-measured for RTL
-changes, and no attribution lines were present. All state lives in the repository
-(`CLAUDE.md`, `docs/STATUS.md`, plans), because the owner switches accounts and agents do not
-remember between sessions.
-
-**What the human owner decided** (`CLAUDE.md`, `docs/STATUS.md`, commit messages): the
-approach (C only); approval of the design doc and each plan; the area fix from the measured
-table [bc69a42]; the latch register file as an idea to try [5b9d5d4]; the rule that no
-feature is cut without a same-feature study and the owner's decision [2344213]; the one
-pre-approved push of the routing fix; installing Vivado locally [3ce9470]; that every GitHub
-action needs explicit permission; that commits carry only the owner's authorship (this
-section is the disclosure instead); the machine budget; and the physical checks only a human
-can do (FPGA pins, demo board).
+**What the owner decided** (`CLAUDE.md`, `docs/STATUS.md`): the approach (C only); each plan;
+the area fix from the measured table [bc69a42]; the latch register file as an idea [5b9d5d4];
+that **no feature is cut** without a same-feature study and the owner's own decision [2344213],
+which kept all four ports and the FIFO depth through two routing failures; that the placement
+margin be made robust rather than passed by luck; the bit-order rule [b78705f]; every download,
+with failed ones reported rather than worked around [528ca91]; installing Vivado [3ce9470];
+explicit permission for every GitHub action, with one standing exception for the
+`explore-routing` branch [57bef24]; commits under the owner's authorship only (this section is
+the disclosure instead); and the checks only a human can do on hardware.
 
 **Where the AI got things wrong, and what caught it:**
 
-- **Machine oversubscription.** Each agent sized its own jobs to the cores free at that
-  moment, so together they pushed the load average to 30-46 on a 24-core machine and slowed
-  everything. Fixed with a fixed job budget per agent, set by the main session (`docs/STATUS.md`,
-  session 8). Long runs were then started detached and saved their own results, after
-  repeated machine reboots killed runs tied to a session (sessions 10-12).
-- **Bench bugs that looked like chip bugs.** The real-time NEC test hung at 8.1 M cycles. The
-  cause was the receiver-module model: it restarted its hold timer on any change of
-  `uo_out`, including the debug port's MISO toggling while the test polled status, so its
-  output never rose again and the chip correctly waited [780dbae]. Another NEC failure
-  ("done = 0") came from the test reading DMEM while a thread ran, which the debug port
-  forbids by design. Both were reproduced and explained before any RTL change; so were the
-  gate-level and Verilator bench bugs (sections 5.2, 5.7). Real bugs were also found (5.6),
-  so "it is the bench" was never assumed.
-- **Proxy metrics.** The area estimate was trusted as a proxy for "will route"; build #4 showed
-  it is not. The first routing candidate (latch register file) lowered the overflow but
-  did not remove it; the cause was found only when the violations were binned by layer and
-  position (section 6.3).
-- **Small slips.** A mutation helper left a planted bug in place; the system tests caught
-  it [1a70fd4]. The FPGA pin file was written from memory, so it is marked VERIFY and the
-  build refuses to run until checked [33d3207].
+- **The wrong estimator version.** The local estimators ran a 2022 OpenROAD, not the version CI
+  pins. Calibrated on two CI builds, they were trusted for a new kind of fix (Metal1 routing)
+  that the old version mis-modelled; CI build #5 showed it (6.6). The mismatch surfaced only
+  when a full local hardening failed on missing commands. Lesson: check the tool version before
+  trusting an estimate outside what it was calibrated on.
+- **Proxy metrics.** Earlier, the area estimate was trusted as a proxy for "will route"; build
+  #4 showed it is not (6.2).
+- **Runs tied to a session.** Machine reboots repeatedly killed long runs (Vivado builds,
+  gate-level suites, formal and GPU re-runs; sessions 10-12). The owner's rule since: every long
+  run goes through `scripts/detach.sh`, which logs to `runs/`, writes a `.done` file with the
+  return code and keeps an index the next session reads first; `scripts/safe-to-restart.sh`
+  tells the owner whether a restart would kill a job [721942b]. A reboot still kills running
+  jobs, but none is lost silently.
+- **Oversubscription.** Parallel agents each sized jobs to the free cores, pushing the load to
+  30-46 on 24 cores; fixed with a per-agent budget (`docs/STATUS.md`, session 8).
+- **Ideal benches.** The I2C benches had instant rising edges, so presets that broke the spec
+  on a real bus passed every test; a review found it (4.2, 5.8).
+- **Bench bugs that looked like chip bugs.** A real-time NEC test hung because the IR receiver
+  model restarted its timer on any `uo_out` change, including the debug port's MISO [780dbae].
+  This and the gate-level and Verilator bench bugs were explained before any RTL change; real
+  bugs were also found (5.6), so "it is the bench" was never assumed.
+- **Small slips.** A mutation helper left a planted bug in place; the system tests caught it
+  [1a70fd4]. The FPGA pin file was first written from memory (7).
 
 The rule we followed: trust nothing on one check, and put only numbers written down by a tool
 run, with their commit, in this document.
@@ -627,6 +646,8 @@ formal/port_mutants.sh            # 11 injected port bugs, each must fail
 scripts/arch-test.sh              # riscv-arch-test RV32E (setup: verif/arch-test/README.md)
 python model/gpu_port_fuzz.py --seeds 100000 --batch 50000 --check 10000   # CUDA GPU
 scripts/gl-test.sh <netlist.v>    # gate-level suites;  scripts/eqy.sh <netlist.v>
+python3 verif/analog/run.py       # ngspice I2C pad check (IHP PDK models)
+scripts/coverage.sh; scripts/mutation.sh
 scripts/place-estimate.sh out/pe  # local area/timing estimate; scripts/route-estimate.sh
 make -C sw build/all_four.elf
 ```
@@ -637,13 +658,16 @@ Single demos: `make -C test TB=tb TESTS=test_protocols` (also `test_i2c`, `test_
 
 ## Appendix: TODO list for the final version
 
-- CI chip build of ee69fc8 (routing fix): result, then precheck, timing at all corners, IR
-  drop; post-layout netlist through `scripts/eqy.sh` and `scripts/gl-test.sh`.
-- Gate-level: all suites on main's netlist (only proto_uart_tx finished).
-- External-clock target roles: formal and GPU fuzz re-runs, then merge after the CI result.
-- Mutation round 2: finish `mt_port`, fill in `mutation/RESULTS.txt`, merge; coverage re-run.
+- Routing: a configuration that routes in CI within 6 hours with every feature
+  (`explore-routing` variant matrix, local OpenROAD 26.4); then precheck, timing at all
+  corners, IR drop; the post-layout netlist through `scripts/eqy.sh` and `scripts/gl-test.sh`.
+- Placement: a robust legalizer-margin fix, checked on perturbed netlists and one full local
+  hardening.
+- External-clock target roles: formal and GPU fuzz re-runs; merge or not after the routing
+  decision (owner).
+- Gate-level on main's netlist: proto_uart_echo, and the I2C suites again after 5df4287.
 - Record `formal/port_mutants.sh` output on main in a commit.
-- ngspice checks of I2C rise times.
-- FPGA: pin check against the official XDC, Vivado build and timing, hardware demo.
-- Demo board: VERIFY list on real hardware.
+- Analog: confirm the `uio` pad type on the shuttle actually used; the 100-220 Ohm series
+  resistor for the 400 kHz minimum fall time is not simulated.
+- FPGA: pin finder on the board (Pmod B), hardware demo. Demo board: VERIFY list on hardware.
 - Team names; owner review of section 9.

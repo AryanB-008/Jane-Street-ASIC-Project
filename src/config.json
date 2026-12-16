@@ -37,17 +37,33 @@
   "//": "12,494 locally), detailed routing converging (gds #4 netlist: 168k -> 548 in 13 iterations).",
   "RT_MIN_LAYER": "Metal1",
   "RT_CLOCK_MIN_LAYER": "Metal2",
-  "//": "Global routing derates every layer by 30% (GRT_ADJUSTMENT 0.3; the PDK's per-layer 0s do not",
-  "//": "override it). At 30% Metal3 'overflows' and global routing detours nets THROUGH the SRAMs,",
-  "//": "where only gaps between the macro's Metal4 supply columns exist: those end as Metal4 shorts",
-  "//": "that detailed routing never clears. At 15-20% the same placement has overflow 0 and no net",
-  "//": "inside an SRAM (local OpenROAD 26.4 on a CI-identical flow); detailed routing does not derate.",
-  "//": "0.20 here: CI round 4 reached 0 violations fastest at 0.20 (0.15 left a slow 2-4 violation tail).",
+  "//": "Routing + timing closure (2026-12-16; CI explore-routing round 7 variant F_all: full flow",
+  "//": "rc=0, DRT 0, LVS clean, setup WNS +0.22 ns all corners, hold +0.019 ns, 151 min on CI).",
+  "//": "SRAMs moved to the right end (MACROS below): with cells right of DMEM, global routing sent",
+  "//": "nets through it and detailed routing left Metal4 shorts there (gds #4/#5). The Metal4",
+  "//": "obstruction is removed (it only added shorts). GRT derate 0.20 instead of the 30% default.",
   "GRT_LAYER_ADJUSTMENTS": [0.2, 0.2, 0.2, 0.2, 0.2],
-  "//": "explore-routing branch only (owner decision pending): latch register file.",
-  "VERILOG_DEFINES": ["MT_RF_LATCH"],
-  "//": "No Metal4 routing obstruction over the SRAMs: global routing already counts no capacity",
-  "//": "there (same resources with or without it), and in CI gds #5 it caused ~14k Metal4 shorts.",
+  "//": "Wire RC calibrated to the routed SPEF (~0.19 fF/um; the tech LEF estimate 0.07-0.09 made",
+  "//": "pre-route repair size long nets for half their load: post-route slow corner was -8.09 ns),",
+  "//": "a slew cap, and design/timing repair after global routing.",
+  "LAYERS_RC": {
+    "*": {
+      "Metal1": { "res": 0.00211, "cap": 0.00019 },
+      "Metal2": { "res": 0.00129, "cap": 0.00019 },
+      "Metal3": { "res": 0.00129, "cap": 0.00019 },
+      "Metal4": { "res": 0.00129, "cap": 0.00019 },
+      "TopMetal1": { "res": 3.2e-05, "cap": 0.00022 }
+    }
+  },
+  "MAX_TRANSITION_CONSTRAINT": 1.0,
+  "RUN_POST_GRT_DESIGN_REPAIR": true,
+  "RUN_POST_GRT_RESIZER_TIMING": true,
+  "//": "IR-drop report off (owner decision 2026-12-16): its PSM-0069 connectivity check flags 33",
+  "//": "places where our power stripes cross the SRAM LEF's Metal4 obstruction band (macro y",
+  "//": "39.085-45.205); the SRAM GDS has no Metal4 there (checked in KLayout), VGND is fully",
+  "//": "connected and LVS matches every power pin. The IR-drop analysis is run separately on the",
+  "//": "final layout (verif/irdrop/) and reported in the write-up.",
+  "RUN_IRDROP_REPORT": false,
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.05,
@@ -74,10 +90,14 @@
   "//": "x = 3.36 + n * 11.24 (here n = 77, 115) puts the 1P macros' power columns under the PDN stripes (FP_PDN_* below).",
   "//": "DMEM ends at x 1712.6, so its 10 um halo reaches the core edge: no cells to its right.",
 
-  "//": "Insert the Project.ExtendPowerStripes step (librelane_plugin_sram_pdn.py) after the PDN generator.",
+  "//": "Insert the Project.ExtendPowerStripes step (librelane_plugin_sram_pdn.py) after the PDN generator,",
+  "//": "and Project.ClearFillers + Project.WriteViews after fill insertion (post-route decaps would short",
+  "//": "Metal1 signal routing: odb_fill_clear.py; LVS failed on every routed build before this).",
   "meta": {
     "flow": "Classic",
-    "substituting_steps": { "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes", "+OpenROAD.FillInsertion": "Project.ClearFillers", "+Project.ClearFillers": "Project.WriteViews" }
+    "substituting_steps": { "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes",
+                            "+OpenROAD.FillInsertion": "Project.ClearFillers",
+                            "+Project.ClearFillers": "Project.WriteViews" }
   },
 
   "MACROS": {

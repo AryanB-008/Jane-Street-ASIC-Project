@@ -43,9 +43,9 @@ async def setup(dut):
     cocotb.start_soon(Clock(dut.clk100, 16, unit="ns").start())   # ~60 MHz, see tb_fpga.v
     dut.btn_rst.value = 1
     dut.sw.value = 0
-    dut.pmod_ja7_i.value = 0
-    dut.jb_en.value = 0
-    dut.jb_drv.value = 0
+    dut.ui3_pin.value = 0
+    dut.uio_en.value = 0
+    dut.uio_drv.value = 0
     host = UartHost(dut.clk100, dut.uart_rxd, dut.uart_txd, DIV)
     await ClockCycles(dut.clk100, 20)
     assert led(dut, 0) == 1, "MMCM locked LED"
@@ -73,9 +73,9 @@ async def wait_status(ld, pred, tries=50):
 
 
 async def edges(dut, n, limit):
-    """Clock cycles at which Pmod JA pin 1 (uo_out[0]) changed, until n changes or limit
+    """Clock cycles at which pin uo_out[0] changed, until n changes or limit
     cycles."""
-    sig, bit, clk = dut.pmod_ja_o, 0, dut.clk100
+    sig, bit, clk = dut.uo_pin, 0, dut.clk100
     out, cyc = [], 0
     last = (sig.value.to_unsigned() >> bit) & 1
     while len(out) < n and cyc < limit:
@@ -101,7 +101,7 @@ async def test_id_and_status_over_uart(dut):
 
 @cocotb.test()
 async def test_blink_over_uart(dut):
-    """blink.c loaded over the UART runs: Pmod JA pin 1 (uo_out[0]) toggles exactly every
+    """blink.c loaded over the UART runs: uo_out[0] toggles exactly every
     600 cycles; its LED (5) is lit, and the bridge-activity LED (2) lit during frames."""
     host, ld = await setup(dut)
     elf = build("blink")
@@ -143,24 +143,24 @@ async def test_smoke_over_uart(dut):
 
 @cocotb.test()
 async def test_pins_and_tristates(dut):
-    """fpga_pins.c: uo_out[6:0] reach Pmod JA, uio[3:0] drive Pmod JB through the IOBUFs,
-    uio[7:4] stay released (the testbench drives them), and GPIO_IN sees JB, JA pin 10
-    (ui_in[3]) and SW3..0 (ui_in[7:4])."""
+    """fpga_pins.c: uo_out[6:0] reach their pins, uio[3:0] drive theirs through the IOBUFs,
+    uio[7:4] stay released (the testbench drives them), and GPIO_IN sees the uio pins,
+    ui_in[3] and SW3..0 (ui_in[7:4])."""
     host, ld = await setup(dut)
     elf = build("fpga_pins")
-    dut.jb_en.value = 0xF0
-    dut.jb_drv.value = 0x90                     # uio[7:4] = 1001
-    dut.pmod_ja7_i.value = 1
+    dut.uio_en.value = 0xF0
+    dut.uio_drv.value = 0x90                     # uio[7:4] = 1001
+    dut.ui3_pin.value = 1
     dut.sw.value = 0b0110
-    # before the program runs, every uio pin is released: undriven JB pins read the pull-down
+    # before the program runs, every uio pin is released: undriven uio pins read the pull-down
     await ClockCycles(dut.clk100, 5)
-    assert dut.pmod_jb.value.to_unsigned() == 0x90
+    assert dut.uio_pin.value.to_unsigned() == 0x90
     await ld.load_elf(elf)
     await ld.run(1)
     s = await wait_status(ld, lambda s: s[0] != ST_RUNNING)
     assert s[0] == ST_EBREAK
-    assert dut.pmod_ja_o.value.to_unsigned() == 0x55
-    assert dut.pmod_jb.value.to_unsigned() == 0x9A   # FPGA drives 1010, tb drives 1001
+    assert dut.uo_pin.value.to_unsigned() == 0x55
+    assert dut.uio_pin.value.to_unsigned() == 0x9A   # FPGA drives 1010, tb drives 1001
     ins = 0x9 << 11 | 1 << 15 | 0b0110 << 16
     seen1 = await ld.read_word(0x40_0000 + symbol(elf, "seen1") - DMEM_BASE)
     seen2 = await ld.read_word(0x40_0000 + symbol(elf, "seen2") - DMEM_BASE)
@@ -178,8 +178,8 @@ async def test_reset_button(dut):
     await ld.run(1)
     assert len(await edges(dut, 2, 2000)) == 2
     await press_reset(dut)
-    assert dut.pmod_ja_o.value.to_unsigned() == 0
-    assert dut.pmod_jb.value.to_unsigned() == 0
+    assert dut.uo_pin.value.to_unsigned() == 0
+    assert dut.uio_pin.value.to_unsigned() == 0
     assert await edges(dut, 1, 1500) == []
     assert led(dut, 5) == 0, "LED 5 off: pin low and quiet for > 2**STRETCH cycles"
     assert await ld.status() == [ST_HALTED] * 4

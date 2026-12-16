@@ -1,86 +1,65 @@
-## Pin assignments for mt_fpga_top on the Real Digital Boolean Board (XC7S50-1CSGA324).
+## Pin assignments for mt_fpga_top on the Real Digital Boolean Board UPGRADE version
+## (XC7S50-1CSGA324; the Pmod+ connectors J1/J2 are only fitted on the Upgrade board).
 ##
-## Checked 2026-12-14 against Real Digital's official Boolean Board constraints file
-## ("Boolean constraints file" on https://www.realdigital.org/hardware/boolean ->
-##  https://www.realdigital.org/downloads/8d5c167add28c014173edcf51db78bb9.txt,
-##  SHA-256 4ad1c2f9a5f08219b03914ae65b44e4f0382c0aa8c0f35bd4a0513b8e1c2a6d3; local copy in
-##  tools/boolean-board/Boolean.xdc, git-ignored). Result per line in the ";#" comments:
-##   OK     clock, BTN0, SW0-3, LD0-15, UART (all LVCMOS33 in the official file too).
-##   Pmod   NOT VERIFIABLE from that file: it has no Pmod section at all. Of our 16 earlier
-##          guesses, 11 are in fact 7-segment display pins and 5 (D4 D3 A1 B6 C6) are not even
-##          package pins of the CSGA324, so all Pmod PACKAGE_PINs are removed (TODO below);
-##          only their IOSTANDARD stays. The Pmod pins must come from the Boolean reference manual or schematic
-##          (Pmod+ connectors; note the BASE Boolean board ships WITHOUT them, only the
-##          "Upgrade" version has them).
-##   Still to check on the manual: UART direction (official names UART_rxd/UART_txd are taken
-##          to be from the FPGA side, as ours), BTN0 polarity (pressed = 1 assumed).
-## build.tcl refuses to write a bitstream while the PINS_NOT_VERIFIED line below is present
-## (`-tclargs 60 check` still runs synthesis/implementation/timing). Delete it only after the
-## Pmod pins are replaced with verified ones.
-## PINS_NOT_VERIFIED
+## Every pin verified 2026-12-14 against Real Digital's own documents (local copies in
+## tools/boolean-board/, git-ignored; re-download and compare the SHA-256 to re-check):
+##  [XDC] official constraints file, https://www.realdigital.org/downloads/8d5c167add28c014173edcf51db78bb9.txt
+##        SHA-256 4ad1c2f9a5f08219b03914ae65b44e4f0382c0aa8c0f35bd4a0513b8e1c2a6d3 (Boolean.xdc)
+##  [SCH] schematic Rev V2.1, https://www.realdigital.org/downloads/63f9a8205ebd9c2e8c2d265ad25097dc.pdf
+##        SHA-256 c4a874a781e60491897f2eaebf6fd5eb0c95cd983eb1cc92fc75d952b2381c4a (Boolean_schematic.pdf)
+##        sheet 5 PMODs, sheet 9 USB-UART, sheet 11 banks 14-16, sheet 12 banks 34-35, sheet 13 VCCO
+##  [RM]  reference manual, https://www.realdigital.org/doc/02013cd17602c8af749f00561f88ae21
+##        SHA-256 e617027158f126ff6748fef85fe053e0dd1e9004d6ca10e666aacfe154669d08 (Boolean_reference_manual.html)
+##        and its Figure 7 (expansion connectors, Pmod pin -> FPGA pin),
+##        https://www.realdigital.org/img/f12e7f625e1fb824f33b5953e8603bb6.svg
+##        SHA-256 d442b85c76f2201ceb6f6aa5f999567d2f20db42056060c9b20e5722d318826e (Boolean_manual_fig7_expansion.svg)
+## I/O standard: all banks' VCCO are on the 3.3 V rail [SCH sheet 13] -> LVCMOS33 everywhere.
+##
+## Pmod pins: in fpga/pins_*.xdc (see there). [SCH] and [RM] agree pin by pin for Pmods A, C
+## and D; they DISAGREE for Pmod B (J1 top): [SCH] puts B17/A17 on Pmod pins 3/4 and B16/A16
+## on pins 7/8, [RM] Figure 7 the other way round.
 
 ## ---------------------------------------------------------------- 100 MHz oscillator
-set_property -dict {PACKAGE_PIN F14 IOSTANDARD LVCMOS33} [get_ports clk100]   ;# OK: official XDC F14 = clk
+set_property -dict {PACKAGE_PIN F14 IOSTANDARD LVCMOS33} [get_ports clk100]   ;# [XDC] clk F14; [RM] MRCC pin F14
 
 ## ---------------------------------------------------------------- buttons, switches
-## BTN0 = chip reset (active high: pressed = 1). VERIFY polarity too.
-set_property -dict {PACKAGE_PIN J2 IOSTANDARD LVCMOS33} [get_ports btn_rst]   ;# OK: official XDC J2 = btn[0]
+## BTN0 = chip reset. Active high: [RM] GPIO "pushbuttons ... output a '1' only while actively
+## pressed", matching btn_s <= {btn_s[0], btn_rst} in mt_fpga_top.v.
+set_property -dict {PACKAGE_PIN J2 IOSTANDARD LVCMOS33} [get_ports btn_rst]   ;# [XDC] btn[0] J2; [SCH] sheet 12 BTN0 -> J2
 ## SW0..SW3 -> ui_in[4..7] (GPIO 16..19)
-set_property -dict {PACKAGE_PIN V2 IOSTANDARD LVCMOS33} [get_ports {sw[0]}]   ;# OK: official XDC V2 = sw[0]
-set_property -dict {PACKAGE_PIN U2 IOSTANDARD LVCMOS33} [get_ports {sw[1]}]   ;# OK: official XDC U2 = sw[1]
-set_property -dict {PACKAGE_PIN U1 IOSTANDARD LVCMOS33} [get_ports {sw[2]}]   ;# OK: official XDC U1 = sw[2]
-set_property -dict {PACKAGE_PIN T2 IOSTANDARD LVCMOS33} [get_ports {sw[3]}]   ;# OK: official XDC T2 = sw[3]
+set_property -dict {PACKAGE_PIN V2 IOSTANDARD LVCMOS33} [get_ports {sw[0]}]   ;# [XDC] V2 = sw[0]
+set_property -dict {PACKAGE_PIN U2 IOSTANDARD LVCMOS33} [get_ports {sw[1]}]   ;# [XDC] U2 = sw[1]
+set_property -dict {PACKAGE_PIN U1 IOSTANDARD LVCMOS33} [get_ports {sw[2]}]   ;# [XDC] U1 = sw[2]
+set_property -dict {PACKAGE_PIN T2 IOSTANDARD LVCMOS33} [get_ports {sw[3]}]   ;# [XDC] T2 = sw[3]
 
 ## ---------------------------------------------------------------- LEDs LD0..LD15
-set_property -dict {PACKAGE_PIN G1 IOSTANDARD LVCMOS33} [get_ports {led[0]}]    ;# OK: official XDC G1 = led[0]
-set_property -dict {PACKAGE_PIN G2 IOSTANDARD LVCMOS33} [get_ports {led[1]}]    ;# OK: official XDC G2 = led[1]
-set_property -dict {PACKAGE_PIN F1 IOSTANDARD LVCMOS33} [get_ports {led[2]}]    ;# OK: official XDC F1 = led[2]
-set_property -dict {PACKAGE_PIN F2 IOSTANDARD LVCMOS33} [get_ports {led[3]}]    ;# OK: official XDC F2 = led[3]
-set_property -dict {PACKAGE_PIN E1 IOSTANDARD LVCMOS33} [get_ports {led[4]}]    ;# OK: official XDC E1 = led[4]
-set_property -dict {PACKAGE_PIN E2 IOSTANDARD LVCMOS33} [get_ports {led[5]}]    ;# OK: official XDC E2 = led[5]
-set_property -dict {PACKAGE_PIN E3 IOSTANDARD LVCMOS33} [get_ports {led[6]}]    ;# OK: official XDC E3 = led[6]
-set_property -dict {PACKAGE_PIN E5 IOSTANDARD LVCMOS33} [get_ports {led[7]}]    ;# OK: official XDC E5 = led[7]
-set_property -dict {PACKAGE_PIN E6 IOSTANDARD LVCMOS33} [get_ports {led[8]}]    ;# OK: official XDC E6 = led[8]
-set_property -dict {PACKAGE_PIN C3 IOSTANDARD LVCMOS33} [get_ports {led[9]}]    ;# OK: official XDC C3 = led[9]
-set_property -dict {PACKAGE_PIN B2 IOSTANDARD LVCMOS33} [get_ports {led[10]}]   ;# OK: official XDC B2 = led[10]
-set_property -dict {PACKAGE_PIN A2 IOSTANDARD LVCMOS33} [get_ports {led[11]}]   ;# OK: official XDC A2 = led[11]
-set_property -dict {PACKAGE_PIN B3 IOSTANDARD LVCMOS33} [get_ports {led[12]}]   ;# OK: official XDC B3 = led[12]
-set_property -dict {PACKAGE_PIN A3 IOSTANDARD LVCMOS33} [get_ports {led[13]}]   ;# OK: official XDC A3 = led[13]
-set_property -dict {PACKAGE_PIN B4 IOSTANDARD LVCMOS33} [get_ports {led[14]}]   ;# OK: official XDC B4 = led[14]
-set_property -dict {PACKAGE_PIN A4 IOSTANDARD LVCMOS33} [get_ports {led[15]}]   ;# OK: official XDC A4 = led[15]
+set_property -dict {PACKAGE_PIN G1 IOSTANDARD LVCMOS33} [get_ports {led[0]}]    ;# [XDC] G1 = led[0]
+set_property -dict {PACKAGE_PIN G2 IOSTANDARD LVCMOS33} [get_ports {led[1]}]    ;# [XDC] G2 = led[1]
+set_property -dict {PACKAGE_PIN F1 IOSTANDARD LVCMOS33} [get_ports {led[2]}]    ;# [XDC] F1 = led[2]
+set_property -dict {PACKAGE_PIN F2 IOSTANDARD LVCMOS33} [get_ports {led[3]}]    ;# [XDC] F2 = led[3]
+set_property -dict {PACKAGE_PIN E1 IOSTANDARD LVCMOS33} [get_ports {led[4]}]    ;# [XDC] E1 = led[4]
+set_property -dict {PACKAGE_PIN E2 IOSTANDARD LVCMOS33} [get_ports {led[5]}]    ;# [XDC] E2 = led[5]
+set_property -dict {PACKAGE_PIN E3 IOSTANDARD LVCMOS33} [get_ports {led[6]}]    ;# [XDC] E3 = led[6]
+set_property -dict {PACKAGE_PIN E5 IOSTANDARD LVCMOS33} [get_ports {led[7]}]    ;# [XDC] E5 = led[7]
+set_property -dict {PACKAGE_PIN E6 IOSTANDARD LVCMOS33} [get_ports {led[8]}]    ;# [XDC] E6 = led[8]
+set_property -dict {PACKAGE_PIN C3 IOSTANDARD LVCMOS33} [get_ports {led[9]}]    ;# [XDC] C3 = led[9]
+set_property -dict {PACKAGE_PIN B2 IOSTANDARD LVCMOS33} [get_ports {led[10]}]   ;# [XDC] B2 = led[10]
+set_property -dict {PACKAGE_PIN A2 IOSTANDARD LVCMOS33} [get_ports {led[11]}]   ;# [XDC] A2 = led[11]
+set_property -dict {PACKAGE_PIN B3 IOSTANDARD LVCMOS33} [get_ports {led[12]}]   ;# [XDC] B3 = led[12]
+set_property -dict {PACKAGE_PIN A3 IOSTANDARD LVCMOS33} [get_ports {led[13]}]   ;# [XDC] A3 = led[13]
+set_property -dict {PACKAGE_PIN B4 IOSTANDARD LVCMOS33} [get_ports {led[14]}]   ;# [XDC] B4 = led[14]
+set_property -dict {PACKAGE_PIN A4 IOSTANDARD LVCMOS33} [get_ports {led[15]}]   ;# [XDC] A4 = led[15]
 
 ## ---------------------------------------------------------------- USB-UART (FTDI)
-## uart_rxd is the FPGA's INPUT (driven by the FTDI chip's TXD); uart_txd is the FPGA's
-## OUTPUT. Manuals name these from either side: check the direction, not just the name.
-set_property -dict {PACKAGE_PIN V12 IOSTANDARD LVCMOS33} [get_ports uart_rxd]   ;# OK: official XDC V12 = UART_rxd
-set_property -dict {PACKAGE_PIN U11 IOSTANDARD LVCMOS33} [get_ports uart_txd]   ;# OK: official XDC U11 = UART_txd
+## uart_rxd is the FPGA's INPUT, uart_txd its OUTPUT. [SCH] sheet 9: FT2232H BDBUS0 (pin 38, the
+## FTDI's TXD output in UART mode) drives net UART_TXD_IN, which sheet 11 puts on V12; BDBUS1
+## (pin 39, FTDI RXD input) is UART_RXD_OUT on U11. [XDC] calls them UART_rxd V12 / UART_txd U11.
+set_property -dict {PACKAGE_PIN V12 IOSTANDARD LVCMOS33} [get_ports uart_rxd]   ;# [XDC] UART_rxd V12; [SCH] UART_TXD_IN (FTDI TXD) -> FPGA in
+set_property -dict {PACKAGE_PIN U11 IOSTANDARD LVCMOS33} [get_ports uart_txd]   ;# [XDC] UART_txd U11; [SCH] UART_RXD_OUT (FTDI RXD) <- FPGA out
 
-## ---------------------------------------------------------------- Pmod JA (12-pin)
-## Pins 1-4 top row, 7-10 bottom row (5/11 GND, 6/12 3.3 V). JA1-4, JA7-9 = uo_out[0..6]
-## (outputs), JA10 = ui_in[3] (input). On the board the ports may be labelled differently
-## (for example "PMOD A"); use any two 12-pin Pmod ports and update fpga/README.md.
-set_property IOSTANDARD LVCMOS33 [get_ports {pmod_ja_o[0]}]   ;# PACKAGE_PIN TODO (old guess F4 is 7-seg D1_SEG[0])
-set_property IOSTANDARD LVCMOS33 [get_ports {pmod_ja_o[1]}]   ;# PACKAGE_PIN TODO (old guess F3 is 7-seg D1_AN[2])
-set_property IOSTANDARD LVCMOS33 [get_ports {pmod_ja_o[2]}]   ;# PACKAGE_PIN TODO (old guess E4 is 7-seg D1_AN[3])
-set_property IOSTANDARD LVCMOS33 [get_ports {pmod_ja_o[3]}]   ;# PACKAGE_PIN TODO (old guess D4 is not a package pin of the CSGA324)
-set_property IOSTANDARD LVCMOS33 [get_ports {pmod_ja_o[4]}]   ;# PACKAGE_PIN TODO (old guess D3 is not a package pin of the CSGA324)
-set_property IOSTANDARD LVCMOS33 [get_ports {pmod_ja_o[5]}]   ;# PACKAGE_PIN TODO (old guess C4 is 7-seg D0_AN[1])
-set_property IOSTANDARD LVCMOS33 [get_ports {pmod_ja_o[6]}]   ;# PACKAGE_PIN TODO (old guess D2 is 7-seg D1_SEG[2])
-set_property IOSTANDARD LVCMOS33 [get_ports pmod_ja7_i]   ;# PACKAGE_PIN TODO (old guess C2 is 7-seg D1_SEG[3])
-
-## ---------------------------------------------------------------- Pmod JB (12-pin)
-## JB1-4 = uio[0..3], JB7-10 = uio[4..7] (bidirectional, through IOBUFs driven by uio_oe).
-set_property IOSTANDARD LVCMOS33 [get_ports {pmod_jb[0]}]   ;# PACKAGE_PIN TODO (old guess B1 is 7-seg D1_SEG[4])
-set_property IOSTANDARD LVCMOS33 [get_ports {pmod_jb[1]}]   ;# PACKAGE_PIN TODO (old guess A1 is not a package pin of the CSGA324)
-set_property IOSTANDARD LVCMOS33 [get_ports {pmod_jb[2]}]   ;# PACKAGE_PIN TODO (old guess B6 is not a package pin of the CSGA324)
-set_property IOSTANDARD LVCMOS33 [get_ports {pmod_jb[3]}]   ;# PACKAGE_PIN TODO (old guess A6 is 7-seg D0_SEG[7])
-set_property IOSTANDARD LVCMOS33 [get_ports {pmod_jb[4]}]   ;# PACKAGE_PIN TODO (old guess B7 is 7-seg D0_SEG[3])
-set_property IOSTANDARD LVCMOS33 [get_ports {pmod_jb[5]}]   ;# PACKAGE_PIN TODO (old guess A7 is 7-seg D0_SEG[4])
-set_property IOSTANDARD LVCMOS33 [get_ports {pmod_jb[6]}]   ;# PACKAGE_PIN TODO (old guess C6 is not a package pin of the CSGA324)
-set_property IOSTANDARD LVCMOS33 [get_ports {pmod_jb[7]}]   ;# PACKAGE_PIN TODO (old guess C7 is 7-seg D0_AN[2])
-
-## Pmod outputs: modest drive, slow edges (protocol pins run at most a few MHz).
-set_property -dict {DRIVE 8 SLEW SLOW} [get_ports {pmod_ja_o[*] pmod_jb[*]}]
+## ---------------------------------------------------------------- Pmod pins
+## In a separate pin-map file, chosen by build.tcl: pins_ac.xdc (default, verified),
+## pins_ab_sch.xdc / pins_ab_man.xdc (Pmods A+B, two candidates, NOT verified).
 
 ## ---------------------------------------------------------------- configuration
 set_property CFGBVS VCCO [current_design]

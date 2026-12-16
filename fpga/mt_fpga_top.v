@@ -8,9 +8,12 @@
 //   clk100        100 MHz oscillator -> MMCM -> chip clock (CLK_MHZ = 60 or 50)
 //   btn_rst       BTN0: chip reset while pressed (also resets the UART bridge)
 //   uart_rxd/txd  USB-UART -> UART->SPI bridge -> chip SPI port (ui_in[2:0], uo_out[7])
-//   pmod_ja_o[6:0]  Pmod JA pins 1-4, 7-9 = uo_out[0..6]      (GPIO 0..6)
-//   pmod_ja7_i      Pmod JA pin 10       = ui_in[3]           (GPIO 15, input)
-//   pmod_jb[7:0]    Pmod JB pins 1-4, 7-10 = uio[0..7]         (GPIO 7..14, bidirectional)
+//   uo_pin[6:0]   uo_out[0..6]   (GPIO 0..6, outputs)
+//   ui3_pin       ui_in[3]       (GPIO 15, input)
+//   uio_pin[7:0]  uio[0..7]      (GPIO 7..14, bidirectional)
+//   Which Pmod pin each one is on: the pin-map file (fpga/pins_*.xdc, chosen in build.tcl).
+//   Default (pins_ac.xdc): Pmod A = uo_out[0..3] + uio[0..3] (everything all_four.c, UART,
+//   I2C, PS/2 and SPI-flash demos use), Pmod C = uo_out[4..6], ui_in[3], uio[4..7].
 //   sw[3:0]         slide switches SW0..SW3 = ui_in[4..7]      (GPIO 16..19, inputs)
 //   led[15:0]       status, see below
 //
@@ -32,9 +35,9 @@ module mt_fpga_top #(
     output wire [15:0] led,
     input  wire        uart_rxd,            // into the FPGA (from the USB-UART's TXD)
     output wire        uart_txd,            // out of the FPGA (to the USB-UART's RXD)
-    output wire [6:0]  pmod_ja_o,
-    input  wire        pmod_ja7_i,
-    inout  wire [7:0]  pmod_jb
+    output wire [6:0]  uo_pin,
+    input  wire        ui3_pin,
+    inout  wire [7:0]  uio_pin
 );
     // ------------------------------------------------------------------ clock and reset
     wire clk, locked;
@@ -68,13 +71,13 @@ module mt_fpga_top #(
         .ena(1'b1), .clk(clk), .rst_n(rst_n)
     );
 
-    assign ui_in = {sw[3:0], pmod_ja7_i, spi_mosi, spi_cs_n, spi_sck};
-    assign pmod_ja_o = uo_out[6:0];
+    assign ui_in = {sw[3:0], ui3_pin, spi_mosi, spi_cs_n, spi_sck};
+    assign uo_pin = uo_out[6:0];
 
     genvar g;
     generate
         for (g = 0; g < 8; g = g + 1) begin : g_uio
-            IOBUF u_iob (.I(uio_out[g]), .T(~uio_oe[g]), .O(uio_in[g]), .IO(pmod_jb[g]));
+            IOBUF u_iob (.I(uio_out[g]), .T(~uio_oe[g]), .O(uio_in[g]), .IO(uio_pin[g]));
         end
     endgenerate
 

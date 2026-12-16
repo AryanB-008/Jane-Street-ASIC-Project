@@ -5,44 +5,64 @@
 #   vivado -mode batch -source fpga/build.tcl -tclargs 50     # 50 MHz (if 60 misses timing)
 #   vivado -mode batch -source fpga/build.tcl -tclargs 60 check   # timing/utilization only:
 #       runs even while the pins are not verified, never writes a bitstream
+#   vivado -mode batch -source fpga/build.tcl -tclargs 60 pmodb=sch   # chip pins on Pmods A+B
+#       (pmodb=sch or pmodb=man: the two candidate Pmod B pinouts, fpga/pins_ab_*.xdc; not
+#       verified until checked with the pin finder, fpga/pinfind/)
+# Arguments after the clock may come in any order.
+#
+# Pins: fpga/boolean.xdc (clock, button, switches, LEDs, UART) + one Pmod pin map:
+# fpga/pins_ac.xdc (default: Pmods A + C, verified) or fpga/pins_ab_<sch|man>.xdc.
 #
 # Optional: environment variable MT_VIVADO_THREADS (1..32) limits Vivado's thread count.
 #
-# Output in fpga/out/build_<MHz>/: metronome_<MHz>mhz.bit, post-synth and post-route
-# checkpoints, and reports (timing_summary.rpt, utilization*.rpt, clocks.rpt, io.rpt,
-# drc.rpt, methodology.rpt). The script stops with an error, without writing a bitstream,
-# if the pins are not verified yet, if any port has no pin, or if timing is not met.
+# Output in fpga/out/build_<MHz>[_ab_<sch|man>]/: metronome_<MHz>mhz[_ab_<sch|man>].bit,
+# post-synth and post-route checkpoints, chip_funcsim.v, and reports (timing_summary.rpt,
+# utilization*.rpt, clocks.rpt, io.rpt, drc.rpt, methodology.rpt). The script stops with an
+# error, without writing a bitstream, if a pin file still has the PINS_NOT_VERIFIED line, if
+# any port has no pin, or if timing is not met.
 
 set mhz 60
 if {$argc > 0} { set mhz [lindex $argv 0] }
 if {$mhz != 60 && $mhz != 50} { error "clock must be 60 or 50 (MHz), got $mhz" }
 set check_only 0
-if {$argc > 1} {
-    if {[lindex $argv 1] ne "check"} { error "second argument must be 'check', got [lindex $argv 1]" }
-    set check_only 1
+set pinmap ac
+foreach arg [lrange $argv 1 end] {
+    if {$arg eq "check"} {
+        set check_only 1
+    } elseif {[regexp {^pmodb=(sch|man)$} $arg -> v]} {
+        set pinmap ab_$v
+    } else {
+        error "unknown argument '$arg' (expected: check, pmodb=sch, pmodb=man)"
+    }
 }
 if {[info exists ::env(MT_VIVADO_THREADS)]} { set_param general.maxThreads $::env(MT_VIVADO_THREADS) }
 
 set fpga [file dirname [file normalize [info script]]]
 set repo [file dirname $fpga]
-set out  [file join $fpga out build_${mhz}]
+set tag  [expr {$pinmap eq "ac" ? "" : "_$pinmap"}]
+set out  [file join $fpga out build_${mhz}${tag}]
+set pinfile [file join $fpga pins_${pinmap}.xdc]
 set part xc7s50csga324-1
 file mkdir $out
+# never leave an older bitstream behind that a failed build could be mistaken for
+file delete -force [file join $out metronome_${mhz}mhz${tag}.bit]
 cd $out   ;# Vivado drops side files (clockInfo.txt, ...) in the working directory
 
 # ---------------------------------------------------------------- pins verified?
-set fh [open [file join $fpga boolean.xdc] r]
-set xdc [read $fh]
-close $fh
-if {[regexp -line {^##\s*PINS_NOT_VERIFIED\s*$} $xdc]} {
-  if {$check_only} {
-    puts "WARNING: fpga/boolean.xdc pins are NOT verified; check mode, no bitstream will be written."
-  } else {
-    error "fpga/boolean.xdc: pins not verified yet. Check every PACKAGE_PIN against the\
-           Boolean Board reference manual / master XDC, then delete the PINS_NOT_VERIFIED line.\
-           (For timing/utilization only: -tclargs $mhz check)"
-  }
+foreach f [list [file join $fpga boolean.xdc] $pinfile] {
+    set fh [open $f r]
+    set xdc [read $fh]
+    close $fh
+    if {[regexp -line {^##\s*PINS_NOT_VERIFIED\s*$} $xdc]} {
+        if {$check_only} {
+            puts "WARNING: [file tail $f]: pins NOT verified; check mode, no bitstream will be written."
+        } else {
+            error "[file tail $f]: pins not verified yet (see the file header and fpga/README.md).\
+                   For timing/utilization only: -tclargs $mhz check"
+        }
+    }
 }
+puts "Metronome build: ${mhz} MHz, pin map [file tail $pinfile], output $out"
 
 # ---------------------------------------------------------------- sources
 # The chip RTL exactly as taped out, except src/mt_sram.v (IHP macros) -> fpga/mt_sram.v
@@ -54,6 +74,7 @@ foreach f {mt_sram.v mt_uart.v mt_fifo.v mt_uart_spi_bridge.v mt_clkgen.v mt_fpg
     read_verilog [file join $fpga $f]
 }
 read_xdc [file join $fpga boolean.xdc]
+read_xdc $pinfile
 read_xdc [file join $fpga timing.xdc]
 
 # ---------------------------------------------------------------- synthesis
@@ -82,11 +103,29 @@ foreach p [get_ports] {
 if {[llength [lsort -unique $locs]] != [llength $locs]} { error "two ports share a pin" }
 
 # ---------------------------------------------------------------- implementation
-opt_design -directive Explore
-place_design -directive ExtraTimingOpt
-phys_opt_design -directive AggressiveExplore
-route_design -directive AggressiveExplore
-phys_opt_design -directive AggressiveExplore
+# The 60 MHz margin is a few picoseconds and depends on placement (which moves with the pin
+# map), so implementation is tried with several placement strategies, from the same
+# synthesis, until one meets timing. Measured 2026-12-14: ExtraTimingOpt met 60 MHz for the
+# A+B maps (+0.007 ns) but missed it for A+C (-0.966 ns).
+set strategies {ExtraTimingOpt ExtraNetDelay_high Explore AltSpreadLogic_high EarlyBlockPlacement}
+set synth_dcp [file join $out post_synth.dcp]
+set attempt 0
+foreach pl $strategies {
+    incr attempt
+    if {$attempt > 1} {
+        close_design
+        open_checkpoint $synth_dcp
+    }
+    opt_design -directive Explore
+    place_design -directive $pl
+    phys_opt_design -directive AggressiveExplore
+    route_design -directive AggressiveExplore
+    phys_opt_design -directive AggressiveExplore
+    set wns [get_property SLACK [get_timing_paths -delay_type max -max_paths 1 -nworst 1]]
+    set whs [get_property SLACK [get_timing_paths -delay_type min -max_paths 1 -nworst 1]]
+    puts "Metronome @ ${mhz} MHz, placement $pl: setup WNS = $wns ns, hold WHS = $whs ns"
+    if {$wns >= 0 && $whs >= 0} break
+}
 write_checkpoint -force [file join $out post_route.dcp]
 
 report_timing_summary -max_paths 20 -file [file join $out timing_summary.rpt]
@@ -98,12 +137,10 @@ report_drc -file [file join $out drc.rpt]
 report_methodology -file [file join $out methodology.rpt]
 
 # ---------------------------------------------------------------- timing check
-set wns [get_property SLACK [get_timing_paths -delay_type max -max_paths 1 -nworst 1]]
-set whs [get_property SLACK [get_timing_paths -delay_type min -max_paths 1 -nworst 1]]
-puts "Metronome @ ${mhz} MHz: setup WNS = $wns ns, hold WHS = $whs ns"
+puts "Metronome @ ${mhz} MHz: setup WNS = $wns ns, hold WHS = $whs ns (placement $pl)"
 if {$wns < 0 || $whs < 0} {
-    error "timing NOT met at ${mhz} MHz (WNS $wns, WHS $whs). See [file join $out timing_summary.rpt].\
-           Try: vivado -mode batch -source fpga/build.tcl -tclargs 50"
+    error "timing NOT met at ${mhz} MHz with any placement strategy (best tried last: WNS $wns,\
+           WHS $whs). See [file join $out timing_summary.rpt]. Try the 50 MHz build (-tclargs 50)."
 }
 
 # ---------------------------------------------------------------- bitstream
@@ -111,6 +148,6 @@ if {$check_only} {
     puts "Check mode: timing met at ${mhz} MHz; no bitstream written."
     return
 }
-set bit [file join $out metronome_${mhz}mhz.bit]
+set bit [file join $out metronome_${mhz}mhz${tag}.bit]
 write_bitstream -force $bit
 puts "Bitstream: $bit"

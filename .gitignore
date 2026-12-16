@@ -53,3 +53,4 @@ tools/riscv-arch-test/
 verif/arch-test/build/
 ci-logs/
 runs/
+src/config_merged_irfix.json
