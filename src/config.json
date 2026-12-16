@@ -58,12 +58,12 @@
   "MAX_TRANSITION_CONSTRAINT": 1.0,
   "RUN_POST_GRT_DESIGN_REPAIR": true,
   "RUN_POST_GRT_RESIZER_TIMING": true,
-  "//": "IR-drop report off (owner decision 2026-12-16): its PSM-0069 connectivity check flags 33",
-  "//": "places where our power stripes cross the SRAM LEF's Metal4 obstruction band (macro y",
-  "//": "39.085-45.205); the SRAM GDS has no Metal4 there (checked in KLayout), VGND is fully",
-  "//": "connected and LVS matches every power pin. The IR-drop analysis is run separately on the",
-  "//": "final layout (verif/irdrop/) and reported in the write-up.",
-  "RUN_IRDROP_REPORT": false,
+  "//": "IR-drop report ON (owner decision 2026-12-16, after CI run 49722746268 passed gds,",
+  "//": "precheck, gl_test). The SRAM LEF is a GDS-checked copy (verif/irdrop/*.noband.lef): its",
+  "//": "Metal4 OBS band rectangles are removed only where the SRAM GDS has no Metal4 (checked in",
+  "//": "KLayout), so the PSM connectivity check no longer reports false shorts there. Precheck still",
+  "//": "uses the real SRAM GDS. Separate 30-case IR analysis: worst 2.77% of VDD (verif/irdrop).",
+  "RUN_IRDROP_REPORT": true,
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.05,
@@ -102,7 +102,7 @@
         "u_top.u_dmem.g_1k.u_mem": { "location": [1295.96, 3.78], "orientation": "FS" }
       },
       "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x32_c2_bm_bist.gds"],
-      "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x32_c2_bm_bist.lef"],
+      "lef": ["dir::../verif/irdrop/RM_IHPSG13_1P_1024x32_c2_bm_bist.noband.lef"],
       "lib": {
         "*_typ_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_typ_1p20V_25C.lib"],
         "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_fast_1p32V_m55C.lib"],
