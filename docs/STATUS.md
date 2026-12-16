@@ -3,6 +3,17 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Submission readiness (2026-12-16)
+
+- info.yaml: author/discord are OWNER placeholders; SPI pins labelled "(load/debug)"; source_files
+  order left as in the CI-passing build (only docs fields changed). TT `--check-docs` passes
+  offline (PDF needs pandoc/typst, CI only). README.md rewritten as the front page (quick start,
+  repo map, verification table incl. CI pass on 1cd0faa, gate-level 11/11 + EQY 927/927
+  post-layout, IR drop 2.77%). New: docs/SUBMISSION_CHECKLIST.md, docs/demo/VIDEO_SCRIPT.md,
+  docs/demo/img/*.png (from the sim VCDs via scripts/render-waves.py).
+- NEXT (owner): team names (info.yaml, README, write-up), write-up section 9 review, IR-report
+  decision, record the hardware shots of the video, tag + TT and competition forms.
+
 ## LVS blocker: root cause found and fixed (2026-12-15, worktree agent-abfcac342e4c314fc)
 
 - Cause (real shorts, not a netgen setup issue): OpenROAD.FillInsertion runs AFTER detailed
