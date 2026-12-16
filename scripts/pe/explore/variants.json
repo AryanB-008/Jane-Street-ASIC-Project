@@ -1,9 +1,7 @@
 {
  "//": "Chip-config variants for .github/workflows/explore.yml (branch explore-routing). 'active' = the matrix. Each variant patches src/config.json (set/del) on top of the branch's config; 'monitor' tunes the early stop (see monitor.py).",
  "active": [
-  "F_all_ps",
-  "L_all_ps",
-  "F_all_ps_td"
+  "irfix_check"
  ],
  "variants": {
   "c_m1_obs": {
@@ -1868,6 +1866,9 @@
     ]
    },
    "src_overlay": "scripts/pe/explore/src_pinsel"
+  },
+  "irfix_check": {
+   "set": {}
   }
  },
  "//ext": "src_ext = mt_port.v/mt_ports.v of the external-clock branch worktree-agent-a33f4ade4c908f1b0 (b2003f9), the only files that differ from main",
