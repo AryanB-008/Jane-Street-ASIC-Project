@@ -139,6 +139,18 @@ step, so a fresh session (possibly on another account) can continue.
   wheel and a standalone `sta`, the preflight checks both). Then
   `scripts/detach.sh harden scripts/harden-local.sh` (~8 threads, watch RAM).
 
+## Session 19 (2026-12-16 afternoon) — READ THIS FIRST
+
+- IR-drop fix CI-VERIFIED (explore-routing 0f64e24, run 49722746268: gds, precheck, gl_test,
+  viewer all pass with the GDS-checked SRAM LEF + RUN_IRDROP_REPORT true). ADOPTED on main
+  (89f8ffd, owner-approved). The explore variant irfix_check "failed" only because the explore
+  harness built from its own old base config (numbers = gds #5); not a test of the fix.
+- Z's external-clock SPI/I2C target roles MERGED into main (owner-approved): local full flow rc=0
+  (DRT 0, LVS + antenna pass, setup +0.22 slow / hold met), 6 test steps + 4 formal pass.
+- Running detached (main repo runs/): regress_z (SIM=both), formal_z, rvfi_z, harden_combined
+  (full local build of main = Z + IR fix). NEXT: when all pass, ask owner to push main -> CI.
+- Not yet pushed: everything since 1cd0faa (incl. safe-to-restart untracking, write-up, R3 docs).
+
 ## Session 18 end (2026-12-16 05:15, PC shut down by owner request) — READ THIS FIRST
 
 - **CI on main 1cd0faa PASSED EVERYTHING: gds, precheck, gl_test, viewer** (run 49620049692).
