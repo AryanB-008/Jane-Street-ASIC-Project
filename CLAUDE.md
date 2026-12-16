@@ -2,7 +2,9 @@
 
 Read this first in every new session. All project state lives in this repo, because the owner
 switches between Claude Code accounts (config profiles) and per-account memory does not carry
-over. **Before ending any session, update `docs/STATUS.md`.**
+over. **Keep the "▶ CURRENT STATE — READ THIS FIRST" block at the top of `docs/STATUS.md`
+up to date whenever the state changes (owner, 2026-12-16), and always before a session ends** —
+it is what a new account reads first; older notes go below it as history.
 
 ## What this is
 Entry for the Jane Street protocol emulator ASIC competition
