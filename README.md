@@ -1,54 +1,161 @@
 ![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
 
-# Metronome — a C-programmable protocol emulator ASIC
+# Metronome: a protocol emulator you program in C
 
-Entry for the Jane Street protocol emulator ASIC competition, on IHP SG13CMOS5L via Tiny Tapeout
-(8x4 tiles). See [docs/info.md](docs/info.md) for how it works and how to use it.
+Metronome is a small chip that can speak almost any digital protocol (UART, SPI, I2C, JTAG,
+SWD, WS2812, 1-Wire, PS/2, NEC infrared, DMX512, and new ones written later) without any
+protocol-specific hardware. It is our entry for the
+[Jane Street protocol emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/),
+built on IHP SG13CMOS5L through [Tiny Tapeout](https://tinytapeout.com) (8x4 tiles, 60 MHz).
 
-This project started from Tiny Tapeout's
-[ttihp-verilog-template](https://github.com/TinyTapeout/ttihp-verilog-template) (Apache-2.0).
-The SRAM power integration follows
-[ttihp-cmos5l-sram-example](https://github.com/TinyTapeout/ttihp-cmos5l-sram-example).
+The idea in one line: **hardware owns timing, C owns logic.**
 
----
+- A 4-thread RISC-V core (RV32E) runs your C program. Each thread gets every 4th clock, so the
+  threads never slow each other down.
+- Four generic **timed ports** put bits on pins at an exact clock cycle that the C code asks
+  for, however fast or slow the C code itself ran. If the code is too late, a sticky `LATE`
+  flag says so; timing is never silently wrong.
+- Every protocol is a C file in [`sw/lib/`](sw/lib/). Several protocols can run at the same
+  time on different threads, and each one's pins change on exactly the same cycles as when it
+  runs alone.
+- Any port can also record every edge on a pin with a time stamp, so the chip can decode its
+  own bus (a built-in logic analyzer, "sniffer").
+- Programs are loaded and debugged over a 4-wire SPI port (halt, single step, registers,
+  memory) with the Python tool [`tools/mtload`](tools/mtload/README.md).
 
-# Tiny Tapeout Verilog Project Template
+![UART, SPI and I2C running at the same time](docs/demo/img/all_four_together.png)
 
-- [Read the documentation for project](docs/info.md)
+*`sw/examples/all_four.c` in a simulation of the whole chip: a UART, a SPI flash session and
+an I2C EEPROM session at once, one per thread. Every wire is checked by a device model and by
+sigrok's decoders.*
 
-## What is Tiny Tapeout?
+## Documents
 
-Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
+| Document | What is in it |
+|---|---|
+| [docs/info.md](docs/info.md) | Datasheet: how it works, register map, pin map, C API, how to test, external hardware |
+| [docs/writeup/WRITEUP.md](docs/writeup/WRITEUP.md) | Competition write-up: design choices, verification, physical design, lessons |
+| [fpga/README.md](fpga/README.md) | Running the same RTL on a Real Digital Boolean Board (Spartan-7) |
+| [tools/mtload/README.md](tools/mtload/README.md) | Loader/debugger: FPGA, Tiny Tapeout demo board and simulation backends |
+| [test/README.md](test/README.md) | The cocotb test benches, Icarus and Verilator, gate-level runs |
+| [docs/superpowers/specs/2026-12-08-protocol-emulator-design.md](docs/superpowers/specs/2026-12-08-protocol-emulator-design.md) | Design document (source of truth for the architecture) |
+| [docs/demo/VIDEO_SCRIPT.md](docs/demo/VIDEO_SCRIPT.md) | Demo video script |
+| [docs/SUBMISSION_CHECKLIST.md](docs/SUBMISSION_CHECKLIST.md) | Every step to submit, and how to check each one |
+| [docs/STATUS.md](docs/STATUS.md) | Progress log and decisions |
 
-To learn more and get started, visit https://tinytapeout.com.
+## Quick start
 
-## Set up your Verilog project
+Everything installs into `tools/` inside the repository (no system-wide installs, no sudo).
+Linux, bash. The repository path must not contain spaces.
 
-1. Add your Verilog files to the `src` folder.
-2. Edit the [info.yaml](info.yaml) and update information about your project, paying special attention to the `source_files` and `top_module` properties. If you are upgrading an existing Tiny Tapeout project, check out our [online info.yaml migration tool](https://tinytapeout.github.io/tt-yaml-upgrade-tool/).
-3. Edit [docs/info.md](docs/info.md) and add a description of your project.
-4. Adapt the testbench to your design. See [test/README.md](test/README.md) for more information.
+```bash
+# 1. Tools (once per machine; RISC-V GCC, Icarus, Verilator, Yosys, SymbiYosys, sigrok, ...)
+scripts/setup-tools.sh
+source scripts/env.sh              # in every new shell
+scripts/check-tools.sh             # prints each tool's version; fails if one is missing
 
-The GitHub action will automatically build the ASIC files using [LibreLane](https://www.zerotoasiccourse.com/terminology/librelane/).
+# 2. Tests
+scripts/run-tests.sh               # every suite, in parallel (SIM=verilator is faster, SIM=both runs both)
+make -C test TB=tb TESTS=test_all_four     # one demo: four protocols at once on the full chip
+python -m pytest model/tests       # golden model (instruction-set simulator) and C runtime
 
-## Enable GitHub actions to build the results page
+# 3. Build a C program
+make -C sw build/uart_hello.elf    # any file in sw/examples/ or sw/tests/
+```
 
-- [Enabling GitHub Pages](https://tinytapeout.com/faq/#my-github-action-is-failing-on-the-pages-part)
+A minimal program (UART transmit at 115200 baud on `uo_out[0]`). Save it as
+`sw/examples/hello.c` and build it with `make -C sw build/hello.elf`:
 
-## Resources
+```c
+#include "metronome.h"
 
-- [FAQ](https://tinytapeout.com/faq/)
-- [Digital design lessons](https://tinytapeout.com/digital_design/)
-- [Learn how semiconductors work](https://tinytapeout.com/siliwiz/)
-- [Join the community](https://tinytapeout.com/discord)
-- [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
+int main(void) {
+    mt_port_cfg_t c = { .out_pin = MT_PIN_UO(0), .in_pin = MT_PIN_NONE, .clk_pin = MT_PIN_NONE,
+                        .period = 521, .width = 10, .lsb_first = 1, .idle_level = 1 };
+    mt_port_config(0, &c);
+    for (const char *s = "hello\r\n"; *s; s++)
+        mt_port_put(0, 0x200u | ((unsigned)*s << 1));   /* start bit, 8 data bits, stop bit */
+    return 0;
+}
+```
 
-## What next?
+For real programs use the drivers in `sw/lib/` (`uart.c`, `spi.c`, `i2c.c`, ...); see the
+examples in [`sw/examples/`](sw/examples/). Settings such as the baud period are plain
+variables in data memory that the host may change after loading; several examples default
+to short periods that suit simulation (for example `uart_hello.c`: 16 clocks per bit, 3.75
+Mbaud), which a logic analyzer decodes fine.
 
-- [Submit your design to the next shuttle](https://app.tinytapeout.com/).
-- Edit [this README](README.md) and explain your design, how it works, and how to test it.
-- Share your project on your social network of choice:
-  - LinkedIn [#tinytapeout](https://www.linkedin.com/search/results/content/?keywords=%23tinytapeout) [@TinyTapeout](https://www.linkedin.com/company/100708654/)
-  - Mastodon [#tinytapeout](https://chaos.social/tags/tinytapeout) [@matthewvenn](https://chaos.social/@matthewvenn)
-  - X (formerly Twitter) [#tinytapeout](https://twitter.com/hashtag/tinytapeout) [@tinytapeout](https://twitter.com/tinytapeout)
-  - Bluesky [@tinytapeout.com](https://bsky.app/profile/tinytapeout.com)
+### 4. Load and run it
+
+```bash
+# Boolean Board FPGA (bitstream and board steps: fpga/README.md)
+PYTHONPATH=tools/mtload python -m mtload --backend fpga-uart --port /dev/ttyUSB1 sw/build/uart_hello.elf
+
+# Tiny Tapeout demo board with the real chip (the RP2350 bridges USB to the SPI port)
+PYTHONPATH=tools/mtload python -m mtload --backend demoboard --port /dev/ttyACM0 sw/build/uart_hello.elf
+```
+
+The loader writes the program over SPI, starts thread 0 and prints the thread status. With no
+hardware, the same loader code runs inside the cocotb benches (`SimBackend`).
+
+## Pins
+
+| Pins | Use |
+|---|---|
+| `ui_in[0..2]`, `uo_out[7]` | SPI load/debug port: SCK, CS_n, MOSI, MISO |
+| `uo_out[0..6]` | GPIO 0-6, outputs |
+| `uio[0..7]` | GPIO 7-14, inputs or outputs, open-drain capable |
+| `ui_in[3..7]` | GPIO 15-19, inputs |
+
+Any timed port can use any pin. Full details: [docs/info.md](docs/info.md#pin-map).
+
+## Verification summary
+
+Each feature is checked by several independent methods, so a bug has to fool all of them.
+Numbers come from the write-up and `docs/STATUS.md`, which cite the commit, log or file behind
+each one.
+
+| Check | Result | Where |
+|---|---|---|
+| RTL vs instruction-set simulator, every instruction and every pad every cycle | 2000/2000 core and 6000/6000 port random programs | [test/lockstep.py](test/lockstep.py), write-up 5.1 |
+| Second simulator model written separately (PyTorch, GPU) | 100,000 programs x 6000 cycles, 0 disagreements | [model/gpu_port_fuzz.py](model/gpu_port_fuzz.py), write-up 5.1 |
+| Protocols on the full chip, each checked by a device model and by sigrok decoders | 10 protocols + sniffer + four at once, all pass | [test/](test/), write-up 4 |
+| Icarus and Verilator | all 32 suites pass on both | [scripts/run-tests.sh](scripts/run-tests.sh), write-up 5.2 |
+| riscv-formal on the core | 44/44 | [formal/](formal/), write-up 5.4 |
+| Formal property proofs (thread isolation, timed port, pin mux, SPI port, MMIO, CRC) | proved; injected bugs caught 11/11 (port), 4/4 (pin mux) | [formal/](formal/), write-up 5.4 |
+| RISC-V architectural tests (RV32E) | 39/39 tests, 156/156 checks | [verif/arch-test/README.md](verif/arch-test/README.md) |
+| Code coverage (Verilator) | line 99.6%, toggle 91.3%, expression 99.4% | [scripts/coverage.sh](scripts/coverage.sh), write-up 5.5 |
+| Mutation testing (mcy) | 92-95.5% killed; 97.9-99.5% excluding proved-equivalent mutants | [mutation/RESULTS.txt](mutation/RESULTS.txt) |
+| RTL vs netlist, formal equivalence (EQY) | 927/927 partitions proved, on the synthesized netlist and on the final post-layout netlist | [scripts/eqy.sh](scripts/eqy.sh), write-up 5.7 |
+| Gate-level simulation of the final post-layout netlist | 11/11 full-chip suites pass | [scripts/gl-test.sh](scripts/gl-test.sh), write-up 5.7 |
+| Tiny Tapeout CI on the final chip (commit 1cd0faa) | `gds`, `precheck`, `gl_test` and `viewer` all pass | [.github/workflows/gds.yaml](.github/workflows/gds.yaml) |
+| Local sign-off of the final layout | DRC-clean routing, LVS and antenna pass; setup and hold met at every corner (worst setup slack +0.18 ns, slow corner, 60 MHz) | [docs/STATUS.md](docs/STATUS.md) |
+| IR drop (OpenROAD PSM, separate analysis) | worst 2.77% of VDD over 30 cases | [verif/irdrop/README.md](verif/irdrop/README.md) |
+| I2C pads at transistor level (ngspice, PDK models, corners) | works with 4.7 kOhm pull-ups; see datasheet | [verif/analog/README.md](verif/analog/README.md) |
+| FPGA (Vivado netlist of the same RTL) | timing met at 60 MHz; all full-chip suites pass on the netlist | [fpga/README.md](fpga/README.md) |
+
+## Repository map
+
+| Path | Contents |
+|---|---|
+| `src/` | Chip RTL (Verilog), Tiny Tapeout top `tt_um_metronome_protocol_emu` in `project.v`; LibreLane config `config.json` |
+| `sw/` | C runtime and protocol drivers (`lib/`), header (`include/metronome.h`), examples, C tests, Makefile |
+| `model/` | Cycle-accurate Python instruction-set simulator (the reference), GPU fuzzers, pytest suites |
+| `test/` | cocotb benches, device models (`models/`), sigrok decoding, lockstep harness |
+| `formal/` | SymbiYosys proofs, riscv-formal harness, injected-bug checks |
+| `mutation/` | mcy mutation testing setup and results |
+| `verif/` | RISC-V architectural tests, ngspice pad simulation |
+| `fpga/` | Boolean Board wrapper, constraints, Vivado scripts, FPGA simulation |
+| `tools/mtload/` | Python loader/debugger and the demo-board firmware (`tools/` is otherwise git-ignored tool installs) |
+| `scripts/` | Tool setup, test runners, netlist checks, estimators, `render-waves.py` |
+| `docs/` | Datasheet, write-up, design spec and plans, demo script, submission checklist |
+
+## Credits and license
+
+Team: OWNER: team member names here.
+
+Apache-2.0 ([LICENSE](LICENSE)). This project started from Tiny Tapeout's
+[ttihp-verilog-template](https://github.com/TinyTapeout/ttihp-verilog-template); the SRAM power
+integration follows
+[ttihp-cmos5l-sram-example](https://github.com/TinyTapeout/ttihp-cmos5l-sram-example). How AI
+assistance was used is described in section 9 of the write-up.
