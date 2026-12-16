@@ -87,7 +87,15 @@ PORT_FEATS = ([f"port_read:{r}" for r in PREG] + [f"port_write:{r}" for r in PRE
               # edge capture (Plan 3 Task 2)
               ["sniff:push_rise", "sniff:push_fall", "sniff:overflow", "sniff:while_busy",
                "sniff:uo_loopback_pin", "sniff:input_pin", "sniff:enabled_off",
-               "sniff:push_and_pop_same_cycle"])
+               "sniff:push_and_pop_same_cycle"] +
+              # external clock (Plan 3 Task 3)
+              ["ext:sample", "ext:advance", "ext:drive_before_sample", "ext:word_end",
+               "ext:back_to_back", "ext:rx_push", "ext:rx_overflow", "ext:stretch_set",
+               "ext:stretch_release", "ext:stretch_holds_pin", "ext:frame_start",
+               "ext:frame_stop", "ext:abort", "ext:w1c_start", "ext:w1c_stop",
+               "ext:mode0", "ext:mode1", "ext:mode2", "ext:mode3", "ext:lsb_first",
+               "ext:crc_feed", "ext:clk_uo_loopback", "ext:clk_input_pin",
+               "ext:edge_at_load_cycle"])
 PF = {nm: F_PORT + i for i, nm in enumerate(PORT_FEATS)}
 NFEAT = F_PORT + len(PORT_FEATS)
 
@@ -503,7 +511,10 @@ PSTATE = ["cfg", "period", "width", "txlen", "rxlen", "late", "timed_out", "rx_o
           "w_armed", "w_fired", "w_cond", "w_hasdl", "w_dl", "w_armcyc", "event_time",
           "prev_in", "busy", "t0", "word", "rxword", "crc_cfg", "crc_poly", "crc_val",
           "cw_cfg", "cw_poly", "cw_val", "cw_cfg_f", "cw_poly_f", "cw_val_f",
-          "soe", "st_ev", "oat_now"]
+          "soe", "st_ev", "oat_now",
+          # external clock: CFG at the start of the cycle, last clock level, bit sampled,
+          # bit index, cycles since t0 (mod P), stretch, START / STOP flags
+          "ecfg", "prev_ck", "smp", "xbit", "xph", "stretch", "f_start", "f_stop"]
 
 
 def _reached(now, t):
@@ -558,7 +569,8 @@ def _pset(self, name, pk, m, val):
 def _port_status(P):
     return (P["txlen"] | (P["rxlen"] << 3) | (P["busy"] << 6) | (P["late"] << 7) |
             (P["timed_out"] << 8) | (P["rx_ovf"] << 9) |
-            (((P["w_armed"] == 1) & (P["w_fired"] == 0)).long() << 10))
+            (((P["w_armed"] == 1) & (P["w_fired"] == 0)).long() << 10) |
+            (P["f_start"] << 11) | (P["f_stop"] << 12))
 
 
 def _port_read(self, pk, poff, ld, st):
@@ -566,7 +578,8 @@ def _port_read(self, pk, poff, ld, st):
     are not ready (blocking: replay with no side effect)."""
     g = lambda nm: self._pg(nm, pk)  # noqa: E731
     stat = _port_status({k: g(k) for k in ("txlen", "rxlen", "busy", "late", "timed_out",
-                                            "rx_ovf", "w_armed", "w_fired")})
+                                            "rx_ovf", "w_armed", "w_fired",
+                                            "f_start", "f_stop")})
     crc_cfg = g("crc_cfg")
     vals = {0x00: g("cfg"), 0x04: g("period"), 0x08: g("width"),
             0x10: self.rxq[self.ar, pk, 0], 0x14: stat, 0x1C: g("out_val"),
@@ -613,7 +626,7 @@ def _port_commit(self, h, pk, poff, ld, st, v, size):
     S("rxlen", pop, g("rxlen") - 1)
     w = lambda o: st & (poff == o)  # noqa: E731
     m = w(0x00)
-    S("cfg", m, v & 0xC01F_FFFF)                         # [20:0], [30] SNIFF, [31] enable
+    S("cfg", m, v & 0xC07F_FFFF)              # [22:0] (EXTCLK, FRAME), [30] SNIFF, [31] enable
     S("out_level", m, (v >> 16) & 1)
     S("period", w(0x04), torch.clamp(v & 0xFFFF, min=2))
     S("width", w(0x08), torch.clamp(v & 63, 1, 32))
@@ -625,7 +638,8 @@ def _port_commit(self, h, pk, poff, ld, st, v, size):
     S("txlen", m, tl + 1)
     m = w(0x14)                                            # STATUS: write 1 to clear
     for bit, nm, f in ((7, "late", "w1c:clear_late"), (8, "timed_out", "w1c:clear_timeout"),
-                       (9, "rx_ovf", "w1c:clear_overflow")):
+                       (9, "rx_ovf", "w1c:clear_overflow"), (11, "f_start", "ext:w1c_start"),
+                       (12, "f_stop", "ext:w1c_stop")):
         c = m & (((v >> bit) & 1) == 1)
         self._hit(c & (g(nm) == 1), PF[f])
         S(nm, c, 0)
@@ -671,12 +685,14 @@ def _port_data_clk(self):
     P = self.P
     cfg, per, busy = P["cfg"], P["period"], P["busy"] == 1
     off = (self.now - P["t0"]) & M
-    i, ph = off // per, off % per
+    ext = ((cfg >> 21) & 1) == 1
+    i, ph = torch.where(ext, P["xbit"], off // per), off % per
     pos = torch.where(((cfg >> 15) & 1) == 1, i, P["width"] - 1 - i).clamp(0, 31)
     dout = torch.where(busy, (P["word"] >> pos) & 1, P["out_level"])
     cpol = (cfg >> 18) & 1
     active = torch.where(((cfg >> 19) & 1) == 0, ph >= per // 2, ph < per // 2).long()
     cout = torch.where(busy, cpol ^ active, cpol)
+    cout = torch.where(ext, 1 - P["stretch"], cout)      # external clock: hold low = stretch
     return dout, cout
 
 
@@ -713,6 +729,9 @@ def _pads(self):
             self._hit(odm & (lvl == 0), PF["pin:od_drive0"])
             self._hit(pp & (pin < 7), PF["pin:port_drives_uo"])
             self._hit(pp & (pin >= 7), PF["pin:port_drives_uio"])
+            if pin is clkp:
+                self._hit(take & (((cfg >> 21) & 1) == 1) & (lvl == 0),
+                          PF["ext:stretch_holds_pin"])
     return val, oe
 
 
@@ -725,6 +744,26 @@ def _port_tick(self):
     inpin = (cfg >> 5) & 31
     pin_in = torch.where(inpin < 7, (self.pad_val.unsqueeze(1) >> inpin) & 1,
                          torch.where(inpin < 20, (self.gpio_in.unsqueeze(1) >> inpin) & 1, 0))
+    # ---- external clock (Plan 3 Task 3): clock pin and mode bits from CFG as it was at the
+    # start of this cycle (before this cycle's write)
+    ecfg = P["ecfg"]
+    xon = ((ecfg >> 21) & 1) == 1
+    ckp = (ecfg >> 10) & 31
+    ck = torch.where(ckp < 7, (self.pad_val.unsqueeze(1) >> ckp) & 1,
+                     torch.where(ckp < 20, (self.gpio_in.unsqueeze(1) >> ckp) & 1, 0))
+    toggled = xon & (ck != P["prev_ck"])
+    s_level = 1 - (((ecfg >> 18) ^ (ecfg >> 19)) & 1)
+    e_samp = toggled & (ck == s_level)
+    e_drive = toggled & (ck != s_level)
+    framing = (xon & (((ecfg >> 22) & 1) == 1) & (ck == 1) & (P["prev_ck"] == 1) &
+               (pin_in != P["prev_in"]))
+    P["prev_ck"] = ck
+    hit(framing & (pin_in == 0), "ext:frame_start")
+    hit(framing & (pin_in == 1), "ext:frame_stop")
+    P["f_start"] = torch.where(framing & (pin_in == 0), 1, P["f_start"])
+    P["f_stop"] = torch.where(framing & (pin_in == 1), 1, P["f_stop"])
+    x_was_busy = P["busy"] == 1
+    x_half = P["xph"] == P["period"] // 2
     # watcher
     armed = (P["w_armed"] == 1) & (P["w_fired"] == 0)
     cond, prev = P["w_cond"], P["prev_in"]
@@ -755,12 +794,13 @@ def _port_tick(self):
     busy = P["busy"] == 1
     per, width = P["period"], P["width"]
     off = (n - P["t0"]) & M
-    i, ph = off // per, off % per
+    xb, tb = busy & xon, busy & ~xon            # external-clock / timed transfer running
+    i, ph = torch.where(xon, P["xbit"], off // per), off % per
     pos = torch.where(((cfg >> 15) & 1) == 1, i, width - 1 - i).clamp(0, 31)
     feed = (P["crc_cfg"] >> 7) & 3
-    c1 = busy & (ph == 0) & (feed == 1)
+    c1 = torch.where(xon, xb & e_samp, tb & (ph == 0)) & (feed == 1)
     crc_bit = torch.where(c1, (P["word"] >> pos) & 1, 0)
-    samp = busy & (ph == per // 2)
+    samp = torch.where(xon, xb & e_samp, tb & (ph == per // 2))
     conn = inpin != 31
     P["rxword"] = torch.where(samp & conn, P["rxword"] | (pin_in << pos), P["rxword"])
     c2 = samp & (feed == 2)
@@ -795,7 +835,27 @@ def _port_tick(self):
     hit(last & (inpin >= 7) & (inpin < 15), "rx:in_pin_uio")
     hit(last & (inpin >= 15) & (inpin < 20), "rx:in_pin_input_only")
     hit(last & (inpin >= 20), "rx:in_pin_unbonded")
-    end = busy & (off == width * per - 1)
+    adv = xb & e_drive & (P["smp"] == 1)
+    x_end = adv & (P["xbit"] == width - 1)
+    x_abort = xb & framing
+    hit(xb & e_samp, "ext:sample")
+    hit(adv & ~x_end, "ext:advance")
+    hit(xb & e_drive & (P["smp"] == 0), "ext:drive_before_sample")
+    hit(x_end, "ext:word_end")
+    hit(x_abort, "ext:abort")
+    hit(push & xb, "ext:rx_push")
+    hit(ovf & xb, "ext:rx_overflow")
+    hit(c1 & xb | (c2 & xb), "ext:crc_feed")
+    hit(xb & e_samp & (((cfg >> 15) & 1) == 1), "ext:lsb_first")
+    for md in range(4):
+        hit(xb & e_samp & ((((ecfg >> 18) & 1) * 2 + ((ecfg >> 19) & 1)) == md), f"ext:mode{md}")
+    hit(xb & e_samp & (ckp < 7), "ext:clk_uo_loopback")
+    hit(xb & e_samp & (ckp >= 7) & (ckp < 20), "ext:clk_input_pin")
+    hit(~busy & toggled & (P["txlen"] > 0), "ext:edge_at_load_cycle")
+    P["smp"] = torch.where(xb & e_samp, 1, torch.where(adv, 0, P["smp"]))
+    P["xbit"] = torch.where(adv & ~x_end, P["xbit"] + 1, P["xbit"])
+    P["xph"] = torch.where(xb, (P["xph"] + 1) % per, P["xph"])
+    end = (tb & (off == width * per - 1)) | x_end | x_abort
     P["busy"] = torch.where(end, 0, P["busy"])
     # CRC: this cycle's register writes and fed bit (writes and bit see the old state;
     # a VALUE write wins over a bit)
@@ -845,6 +905,7 @@ def _port_tick(self):
     hit(go & sa & ~late, "start:start_at_on_time")
     hit(late, "start:start_at_late")
     hit(go & end, "start:back_to_back")
+    hit(go & x_end, "ext:back_to_back")
     hit(go & ~end, "start:after_idle_gap")
     P["late"] = torch.where(late, 1, P["late"])
     P["st_armed"] = torch.where(go, 0, P["st_armed"])
@@ -852,6 +913,18 @@ def _port_tick(self):
     P["t0"] = torch.where(go, n1, P["t0"])
     P["word"] = torch.where(go, self.txq[:, :, 0], P["word"])
     P["rxword"] = torch.where(go, 0, P["rxword"])
+    P["xbit"] = torch.where(go, 0, P["xbit"])
+    P["smp"] = torch.where(go, 0, P["smp"])
+    P["xph"] = torch.where(go, 0, P["xph"])
+    # clock stretching: held from a drive edge that leaves the port without a transfer, let go
+    # P//2 cycles into the next transfer
+    running = P["busy"] == 1
+    st_old = P["stretch"] == 1
+    st_new = torch.where(running, xon & st_old & ~(x_was_busy & x_half), xon & (st_old | e_drive))
+    hit(~st_old & st_new, "ext:stretch_set")
+    hit(st_old & ~st_new & running, "ext:stretch_release")
+    P["stretch"] = st_new.long()
+    P["ecfg"] = cfg.clone()
     self.txq = torch.where(go.unsqueeze(2), torch.roll(self.txq, -1, 2), self.txq)
     P["txlen"] = P["txlen"] - go.long()
     # OUT_AT
@@ -884,7 +957,8 @@ def port_snapshot(g, i):
                     P["crc_cfg"][k], P["crc_poly"][k],
                     P["crc_val"][k] & ((1 << ((P["crc_cfg"][k] & 31) + 1)) - 1),
                     P["soe"][k], P["st_armed"][k],
-                    P["st_time"][k] if P["st_armed"][k] else 0))
+                    P["st_time"][k] if P["st_armed"][k] else 0,
+                    P["stretch"][k], P["f_start"][k], P["f_stop"][k]))
     return out
 
 
@@ -894,7 +968,8 @@ def python_port_snapshot(m):
         out.append((p.cfg, p.period, p.width, list(p.txq), list(p.rxq), p.late, p.timed_out,
                     p.rx_overflow, p.out_val, p.out_level, int(p.oat_pending), p.event_time,
                     int(p.busy), p.crc.cfg, p.crc.poly, p.crc.value,
-                    int(p.soe), int(p.start_armed), p.start_time if p.start_armed else 0))
+                    int(p.soe), int(p.start_armed), p.start_time if p.start_armed else 0,
+                    int(p.stretch), p.st_start, p.st_stop))
     return out
 
 

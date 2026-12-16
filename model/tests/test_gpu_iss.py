@@ -166,3 +166,31 @@ def test_plan3_port_features_match_python_iss(device):
               "out_at:wrap_edge", "gpio:out_set", "gpio:out_clr", "gpio:oe_set", "gpio:oe_clr",
               "gpio:alias_subword"):
         assert f in hit, f
+
+
+@pytest.mark.parametrize("device", ["cpu"] + (["cuda"] if torch.cuda.is_available() else []))
+def test_extclk_features_match_python_iss(device):
+    """Plan 3 Task 3 (external clock, framing, stretching): the programs of test_extclk.py
+    on both models, every cycle's pads and the final port state."""
+    from test_extclk import EXT_PROGRAMS
+    cycles = 1500
+    lanes = [(prog(li(R_PORT, BASE), w, EBREAK), [], [0, 0, 0, 0], 1, inp)
+             for w, inp in EXT_PROGRAMS.values()]
+    g = BatchISS([w + [0] * (1024 - len(w)) for w, *_ in lanes],
+                 [[0] * 1024 for _ in lanes], [s for _, _, s, *_ in lanes],
+                 mask=[x[3] for x in lanes], device=device, ports=True,
+                 inputs=[x[4] for x in lanes]).run_cycles(cycles)
+    bad = []
+    for i, lane in enumerate(lanes):
+        exp = _python_ports(*lane, cycles)
+        got = (g.regs[i].tolist(), g.pc[i].tolist(), g.status[i].tolist(), g.dmem[i].tolist(),
+               int(g.gpio_out[i]), int(g.gpio_oe[i]), port_snapshot(g, i),
+               int(g.trace_hash[i]) & M64)
+        if got != exp:
+            bad.append(list(EXT_PROGRAMS)[i])
+    assert not bad, f"programs where the models disagree: {bad}"
+    names = feature_names()
+    hit = {names[j] for j in range(F_PORT, len(names)) if g.feat[:, j].any()}
+    missing = [f for f in names if f.startswith("ext:") and f not in hit and
+               f not in ("ext:edge_at_load_cycle",)]
+    assert not missing, missing

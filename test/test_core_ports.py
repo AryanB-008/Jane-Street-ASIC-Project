@@ -99,6 +99,11 @@ for mode in range(4):
 from test_ports_plan3 import PLAN3_PROGRAMS  # noqa: E402
 for _n, (_w, _inp) in PLAN3_PROGRAMS.items():
     PROGRAMS["plan3_" + _n] = (wrap(_w), _inp)
+# Plan 3 Task 3: external clock (SPI target modes 0-3, RX overflow, CRC TX feed, I2C-like
+# START / stretch / ACK / STOP, framing flags W1C, controller->target loopback on one chip)
+from test_extclk import EXT_PROGRAMS  # noqa: E402
+for _n, (_w, _inp) in EXT_PROGRAMS.items():
+    PROGRAMS["ext_" + _n] = (wrap(_w), _inp)
 
 
 @cocotb.test()

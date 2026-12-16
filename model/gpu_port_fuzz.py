@@ -35,7 +35,9 @@ def _gen(seed):
     p = gen_port_program(seed)
     return (np.array(p.imem + [0] * (1024 - len(p.imem)), dtype=np.int64),
             np.array(p.dmem + [0] * (1024 - len(p.dmem)), dtype=np.int64),
-            np.array(p.start_pc, dtype=np.int64), p.inputs)
+            np.array(p.start_pc, dtype=np.int64),
+            # only the run's RUN_CYCLES matter (the external clock schedule runs far longer)
+            {c: v for c, v in p.inputs.items() if c < RUN_CYCLES})
 
 
 def python_final(seed, cycles=RUN_CYCLES):

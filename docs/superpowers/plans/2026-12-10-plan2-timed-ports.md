@@ -23,12 +23,12 @@ four ports usable at once from four threads.
 
 | Offset | Name | Access | Meaning |
 |---|---|---|---|
-| 0x00 | CFG | RW | [4:0] out pin, [9:5] in pin, [14:10] clock-out pin (pin 31 = none); [15] LSB first; [16] idle level of out pin; [17] clock out enable; [18] CPOL; [19] CPHA; [20] open-drain out; [30] SNIFF edge capture (Plan 3 Task 2, see below); [31] port enable . Do not change [15] (bit order) during a transfer: undefined (found by mutation testing; owner 2026-12-14) |
+| 0x00 | CFG | RW | [4:0] out pin, [9:5] in pin, [14:10] clock-out pin (pin 31 = none); [15] LSB first; [16] idle level of out pin; [17] clock out enable; [18] CPOL; [19] CPHA; [20] open-drain out; [21] EXTCLK external clock, [22] FRAME START/STOP detection (Plan 3 Task 3, see below); [30] SNIFF edge capture (Plan 3 Task 2, see below); [31] port enable . Do not change [15] (bit order) during a transfer: undefined (found by mutation testing; owner 2026-12-14) |
 | 0x04 | PERIOD | RW | bit period P in cycles, 2..65535. Must not change during a transfer or while a WAIT with a timeout or with start on event is armed and has not fired (undefined; found by the GPU cross-check and formal) |
 | 0x08 | WIDTH | RW | bits per word, 1..32 |
 | 0x0C | TX | W, blocking | push a word; blocks (replay) while the TX FIFO (depth 4) is full |
 | 0x10 | RX | R, blocking | pop a word; blocks while the RX FIFO (depth 4) is empty |
-| 0x14 | STATUS | R / W1C | [2:0] TX level, [5:3] RX level, [6] busy, [7] LATE (sticky, write 1 to clear), [8] last WAIT timed out, [9] RX overflow (W1C), [10] a WAIT is armed and has not fired (read only; Plan 3) |
+| 0x14 | STATUS | R / W1C | [2:0] TX level, [5:3] RX level, [6] busy, [7] LATE (sticky, write 1 to clear), [8] last WAIT timed out, [9] RX overflow (W1C), [10] a WAIT is armed and has not fired (read only; Plan 3), [11] START, [12] STOP: FRAME events (sticky, W1C; Plan 3 Task 3) |
 | 0x18 | START_AT | W | first bit of the next transfer starts at absolute time T |
 | 0x1C | OUT_VAL | RW | value that OUT_AT drives |
 | 0x20 | OUT_AT | W, blocking | captures OUT_VAL now; from cycle T the out pin rests at that level; blocks while one is pending |
@@ -46,6 +46,25 @@ while sniffing; TX/OUT_AT/WAIT/CRC unchanged. SNIFF works without ENABLE (captur
 claims no pins). Do not change the in pin in a CFG write whose result has SNIFF set (select
 the pin first). Pins 0..6 are captured at the pin-mux output: pad edge = word time + 1.
 Hardware: a 2:1 mux on the RX FIFO write data/strobe, no new registers.
+
+**External clock (Plan 3 Task 3, CFG[21] EXTCLK, CFG[22] FRAME):** the port shifts on edges of
+the pin in CFG[14:10] (an input here, same 20-pin selection as the in pin) instead of its
+PERIOD timer, so the chip can be an SPI or I2C target. Edges and mode bits are taken with CFG
+as it was at the start of the cycle. A "sample" edge goes to level !(CPOL ^ CPHA) and reads the
+in pin (bit i; the last bit pushes the RX word in that cycle); a "drive" edge after the bit
+was sampled shows bit i+1 from the next cycle, or after the last bit ends the word (the next
+queued word starts back to back); a drive edge before the sample does nothing. Bit 0 shows
+from the first cycle of the transfer; words start as in timed mode. FRAME: an in-pin change
+with the clock high in this and the previous cycle sets STATUS[11] (fall, START) or [12]
+(rise, STOP) and aborts the running word. Clock stretching: after a drive edge that leaves the
+port without a transfer, the clock-out level (= !stretch with EXTCLK; on the pin only with
+CLK_OUT, meant open-drain) holds the clock low until a transfer has run PERIOD/2 cycles
+(data set-up before the clock may rise). Pad timing: input edge -> data pad change in
+(3, 4] cycles; each clock level >= 2 cycles; a controller reading us half a period after its
+drive edge needs a half period >= 4 cycles + its set-up (6 recommended: 5 MHz SCK). Do not
+change EXTCLK, FRAME, CPOL, CPHA, LSB first, the clock pin, PERIOD or WIDTH during a word.
+Hardware: 5 flops (prev_ck, sampled, stretch, two flags) + 2 CFG bits per port, a 20:1 clock
+pin select; shifter, counters, FIFOs, CRC shared.
 
 **Time rule:** a command for time T acts on the first cycle c with `(int32)(c − T) >= 0`. If T
 is already past when the store commits, it acts on the next cycle and sets **LATE**. (Plan 3:

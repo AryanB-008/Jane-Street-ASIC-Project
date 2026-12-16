@@ -142,7 +142,7 @@ def test_timestamp_is_now_low_31_bits_across_wrap():
 
 def test_cfg_bit30_reads_back_and_undefined_bits_still_dropped():
     m, _ = run(prog(setreg(P.CFG, 0xFFFF_FFFF), lw(5, R_PORT, P.CFG)), 200)
-    assert m.regs[0][5] == 0xC01F_FFFF
+    assert m.regs[0][5] == 0xC07F_FFFF          # [22:21] EXTCLK, FRAME since Plan 3 Task 3
 
 
 def test_random_port_programs_exercise_sniff():

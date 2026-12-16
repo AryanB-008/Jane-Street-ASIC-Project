@@ -51,7 +51,7 @@ module mt_periph #(
         .clk(clk), .rst_n(rst_n), .now(now),
         .sel(valid & port_sel), .we(we), .addr(addr), .wdata(wdata & bm),
         .rdata(pt_rdata), .ready(pt_ready),
-        .pins({pins_in[19:7], mux_val[6:0]}),
+        .pins({pins_in[19:7], mux_val[6:0]}), .gpio_lo(gpio_out[6:0]),
         .data_out(p_data), .clk_out(p_clk), .cfg(p_cfg)
     );
 

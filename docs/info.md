@@ -39,12 +39,12 @@ Port k (0..3) is at `0x2000_1000 + 0x100*k` in the processor's address space.
 
 | Offset | Name | Access | Meaning |
 |---|---|---|---|
-| 0x00 | CFG | RW | [4:0] out pin, [9:5] in pin, [14:10] clock-out pin (31 = none); [15] LSB first; [16] idle level; [17] clock out enable; [18] CPOL; [19] CPHA; [20] open-drain; [30] SNIFF edge capture; [31] enable |
+| 0x00 | CFG | RW | [4:0] out pin, [9:5] in pin, [14:10] clock-out pin (31 = none); [15] LSB first; [16] idle level; [17] clock out enable; [18] CPOL; [19] CPHA; [20] open-drain; [21] EXTCLK external clock; [22] FRAME START/STOP; [30] SNIFF edge capture; [31] enable |
 | 0x04 | PERIOD | RW | bit period P in clocks, 2..65535 |
 | 0x08 | WIDTH | RW | bits per word, 1..32 |
 | 0x0C | TX | W, blocking | push a word (waits while the 4-word FIFO is full) |
 | 0x10 | RX | R, blocking | pop a word (waits while the 4-word FIFO is empty) |
-| 0x14 | STATUS | R / W1C | [2:0] TX level, [5:3] RX level, [6] busy, [7] LATE, [8] last WAIT timed out, [9] RX overflow, [10] WAIT armed and not fired (read only) |
+| 0x14 | STATUS | R / W1C | [2:0] TX level, [5:3] RX level, [6] busy, [7] LATE, [8] last WAIT timed out, [9] RX overflow, [10] WAIT armed and not fired (read only), [11] START / [12] STOP seen (FRAME; write 1 to clear) |
 | 0x18 | START_AT | W | the next transfer's first bit starts at cycle T |
 | 0x1C | OUT_VAL | RW | level that OUT_AT will drive |
 | 0x20 | OUT_AT | W, blocking | from cycle T the out pin rests at OUT_VAL (waits while one is pending) |
@@ -69,6 +69,18 @@ word is dropped and STATUS[9] RX overflow is set. The port's own received words 
 pushed while sniffing. SNIFF works with enable = 0 (the port claims no pins). Do not change
 the in pin in the same CFG write that sets SNIFF. Pins 0..6 are captured at the pin-mux
 output, so the pad edge is one cycle after the captured time.
+
+External clock (CFG[21] EXTCLK, for SPI/I2C target roles): the port shifts on edges of the
+pin in CFG[14:10] instead of its PERIOD timer. CPOL/CPHA choose the edges as in SPI: an edge to
+level !(CPOL^CPHA) samples the in pin, the opposite edge shows the next bit (only after the
+current bit was sampled). Bit 0 shows as soon as a word is loaded; a word is clocked only
+while one is queued. CFG[22] FRAME: an in-pin change while the clock pin is high (I2C START /
+STOP) sets STATUS[11] / [12] and aborts the running word. With clock out enabled (open-drain)
+the port stretches the clock: it holds it low after a drive edge that leaves it without a
+word, and lets go PERIOD/2 + 1 cycles after the next word's first bit shows. Timing: from the
+clock's pad edge to our data pad change is more than 3 and at most 4 clocks; each clock level
+must last 2 clocks or more; an SPI controller needs a half period of 6 clocks or more (5 MHz
+SCK at 60 MHz). Demos: `sw/examples/spi_target.c`, `sw/examples/i2c_target.c`.
 
 Other registers: `THREAD_ENABLE` 0x2000_0000 (write 1 to start a thread), `START_PC[h]`
 0x2000_0010+4h, `GPIO_OUT` 0x2000_0100 (20 bits), `GPIO_OE` 0x2000_0104 (8 bits, uio),

@@ -236,7 +236,7 @@ class _Gen:
              r.getrandbits(1) << 17 | r.getrandbits(1) << 18 | r.getrandbits(1) << 19 |
              r.getrandbits(1) << 20 | 1 << 31)
         if r.random() < 0.15:
-            v |= r.getrandbits(10) << 21               # undefined bits: CFG drops them
+            v |= (r.getrandbits(10) << 21) & ~(3 << 21)   # undefined bits (not EXTCLK, FRAME)
         return v & ~(1 << 30)          # bit 30 = SNIFF (edge capture; rgen_ports.py covers it)
 
     def rand_period(self):
