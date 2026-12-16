@@ -3,6 +3,15 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
+## Write-up: final physical design (2026-12-16)
+
+- WRITEUP.md section 6 rewritten for the final chip (CI run 49620049692 all green; local sign-off;
+  routing/LVS/timing/latch/IR story) plus 5.7, 8, 9, appendix. Numbers added from the local
+  sign-off run (IR worktree agent-aebb8ed88016a15d4, runs/wokwi/final/metrics.json): std-cell
+  utilization 72.8% (79.1% incl. SRAMs); IR (verif/irdrop/results/summary.md there): worst 2.77%
+  = fast/stress/EDGE_T, typ/default/EDGE2 0.55%. TODO: CI result of the patched-LEF IR build;
+  external-clock (009fe08) full build; owner merge decisions.
+
 ## LVS blocker: root cause found and fixed (2026-12-15, worktree agent-abfcac342e4c314fc)
 
 - Cause (real shorts, not a netgen setup issue): OpenROAD.FillInsertion runs AFTER detailed
