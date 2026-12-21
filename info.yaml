@@ -1,8 +1,8 @@
 # Tiny Tapeout project information
 project:
   title:        "Metronome: C-programmable protocol emulator"
-  author:       "Metronome team (TODO: owner fills in names)"      # Your name
-  discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
+  author:       "OWNER: team member names here"      # Your name (owner fills in before submission; see docs/SUBMISSION_CHECKLIST.md)
+  discord:      ""      # OWNER (optional): your discord username, for communication and automatically assigning you a Tapeout role (optional)
   description:  "4-thread RISC-V core programmed in C, with cycle-exact timed I/O, for emulating hardware protocols"
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
   clock_hz:     60000000
@@ -37,9 +37,9 @@ project:
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: "SPI SCK"
-  ui[1]: "SPI CS_n"
-  ui[2]: "SPI MOSI"
+  ui[0]: "SPI SCK (load/debug)"
+  ui[1]: "SPI CS_n (load/debug)"
+  ui[2]: "SPI MOSI (load/debug)"
   ui[3]: "GPIO 15 (in)"
   ui[4]: "GPIO 16 (in)"
   ui[5]: "GPIO 17 (in)"
@@ -54,7 +54,7 @@ pinout:
   uo[4]: "GPIO 4"
   uo[5]: "GPIO 5"
   uo[6]: "GPIO 6"
-  uo[7]: "SPI MISO"
+  uo[7]: "SPI MISO (load/debug)"
 
   # Bidirectional pins
   uio[0]: "GPIO 7"

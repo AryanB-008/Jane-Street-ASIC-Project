@@ -6,6 +6,10 @@
 // Pin outputs (data_out, clk_out) come straight from registers.
 // Plan 3 Task 1: WAIT[2] start on event (wait_soe), STATUS[10] = WAIT armed and not fired,
 // a late OUT_AT acts next cycle even at the counter-wrap edge.
+// Plan 3 Task 3: CFG[21] EXTCLK (shift on edges of the clock pin ck_in instead of the PERIOD
+// timer), CFG[22] FRAME (in-pin change while the clock is high: STATUS[11] START / [12] STOP,
+// aborts the transfer), clock stretching (clock-out = ~stretch with EXTCLK). Five new flops
+// (prev_ck, smp, stretch, two flags) + two CFG bits; the shifter, counters and FIFOs are shared.
 `default_nettype none
 module mt_port (
     input  wire        clk,
@@ -20,9 +24,11 @@ module mt_port (
     output wire        ready,        // 0 -> the core replays the access
     // pins
     input  wire        pin_in,       // synchronized level of the selected in pin
+    input  wire        ck_in,        // synchronized level of the clock pin (CFG[14:10])
     output wire        data_out,
     output wire        clk_out,
     output wire [31:0] cfg_o,
+    output wire [31:0] cfg_n,        // CFG of the next cycle (this cycle's write, reset)
     // CRC unit
     output wire        crc_bit_valid,
     output wire        crc_bit
@@ -49,6 +55,11 @@ module mt_port (
     reg [15:0] wait_tcnt, wait_pcnt;
     reg [31:0] event_time;
     reg        prev_in;
+    // external clock (Plan 3 Task 3)
+    reg        prev_ck;          // clock pin level last cycle
+    reg        smp;              // EXTCLK: the current bit has been sampled
+    reg        stretch;          // EXTCLK: hold the clock pin low
+    reg        fl_start, fl_stop; // FRAME: in pin fell / rose while the clock was high
     // shifter
     reg        busy;
     reg [15:0] phase;
@@ -61,6 +72,8 @@ module mt_port (
     wire       cpha      = cfg[19];
     wire       in_none   = cfg[9:5] == 5'd31;
     wire [15:0] half     = {1'b0, period[15:1]};
+    wire        ext       = cfg[21];
+    wire        frame     = cfg[22];
 
     // ------------------------------------------------------------------ FIFOs (4 deep)
     reg [31:0] txq [0:3];
@@ -97,7 +110,8 @@ module mt_port (
             R_PERIOD: rdata = {16'd0, period};
             R_WIDTH:  rdata = {26'd0, width};
             R_RX:     rdata = rxq[rx_rd];
-            R_STATUS: rdata = {21'd0, ev_wait, rx_ovf, timed_out, late, busy, rx_cnt, tx_cnt};
+            R_STATUS: rdata = {19'd0, fl_stop, fl_start, ev_wait, rx_ovf, timed_out, late, busy,
+                               rx_cnt, tx_cnt};
             R_OUTVAL: rdata = {31'd0, out_val};
             R_EVENT:  rdata = event_time;
             R_CPOLY:  rdata = crc_poly;
@@ -112,24 +126,35 @@ module mt_port (
     wire msb_bit = sh_tx[wm1];                            // MSB-first: word is not pre-shifted
     assign data_out = busy ? (lsb_first ? sh_tx[0] : msb_bit) : out_level;
     wire clk_active = cpha ? (phase < half) : (phase >= half);
-    assign clk_out  = busy ? (cpol ^ clk_active) : cpol;
+    assign clk_out  = ext ? ~stretch : busy ? (cpol ^ clk_active) : cpol;
 
     // ------------------------------------------------------------------ tick (combinational
     // view of "this cycle" for the shifter, using registers + this cycle's writes)
     wire        n_cfg_w = wr & woff == R_CFG;
+    // cfg's next value exactly as the register update below computes it (mt_ports registers
+    // pin selections derived from it, so they always match the current cfg)
+    assign cfg_n = !rst_n ? 32'd0 : n_cfg_w ? (wdata & 32'hC07F_FFFF) : cfg;
     wire        en_n    = n_cfg_w ? wdata[31] : cfg[31];   // enable after this cycle's write
     wire [31:0] now1    = now + 32'd1;
 
+    // external clock: edges of ck_in; S = ~(CPOL ^ CPHA) is the level a sample edge goes to
+    wire ck_edge    = ext & (ck_in ^ prev_ck);
+    wire s_edge     = ck_edge & (ck_in ^ cpol ^ cpha);
+    wire d_edge     = ck_edge & ~(ck_in ^ cpol ^ cpha);
+    wire frame_ev   = ext & frame & ck_in & prev_ck & (pin_in ^ prev_in);
+    wire ph_half    = phase == half;
     // sample / feed / end of transfer during this cycle
     wire last_phase = phase == period - 16'd1;
     wire last_bit   = bitcnt == width - 6'd1;
-    wire sample     = busy & (phase == half);
-    wire feed_tx    = busy & (phase == 16'd0) & (crc_feed == 2'd1);
+    wire sample     = busy & (ext ? s_edge : ph_half);
+    wire adv        = ext ? (d_edge & smp) : last_phase;     // next bit (or end) after this cycle
+    wire x_abort    = busy & frame_ev;
+    wire feed_tx    = (ext ? sample : busy & (phase == 16'd0)) & (crc_feed == 2'd1);
     wire feed_rx    = sample & (crc_feed == 2'd2);
     assign crc_bit_valid = feed_tx | feed_rx;
     assign crc_bit       = feed_tx ? data_out : pin_in;
     wire rx_done    = sample & last_bit & ~in_none;
-    wire xfer_end   = busy & last_phase & last_bit;
+    wire xfer_end   = busy & adv & last_bit;
 
     // watcher (state after this cycle's WAIT write)
     wire        wait_w   = wr & woff == R_WAIT;
@@ -153,10 +178,11 @@ module mt_port (
     // NOW + PERIOD (it never starts in the same cycle: PERIOD >= 2)
     wire        soe_n       = wait_w ? wdata[2] : (~start_w & wait_soe);
     wire        ev_start    = warm & whit & soe_n;
-    wire        can_start   = (~busy | xfer_end) & tx_any_n & en_n & ~soe_n &
+    wire        can_start   = (~busy | xfer_end | x_abort) & tx_any_n & en_n & ~soe_n &
                               (~armed_n | start_reach);
 
     wire [31:0] load_tx = tx_head;
+    wire        busy_n  = (busy & ~xfer_end & ~x_abort) | can_start;   // a transfer runs next cycle
 
     // OUT_AT (state after this cycle's write)
     wire        oat_w    = wr & woff == R_OUTAT & ~oat_pending;
@@ -199,18 +225,21 @@ module mt_port (
             wait_soe <= 1'b0;
             wait_tcnt <= 16'd0; wait_pcnt <= 16'd0; event_time <= 32'd0; prev_in <= 1'b0;
             busy <= 1'b0; phase <= 16'd0; bitcnt <= 6'd0; sh_tx <= 32'd0; sh_rx <= 32'd0;
+            prev_ck <= 1'b0; smp <= 1'b0; stretch <= 1'b0; fl_start <= 1'b0; fl_stop <= 1'b0;
             tx_rd <= 2'd0; tx_wr <= 2'd0; tx_cnt <= 3'd0;
             rx_rd <= 2'd0; rx_wr <= 2'd0; rx_cnt <= 3'd0;
         end else begin
             // ---------------- register writes of this cycle
             if (wr) case (woff)
-                R_CFG:    begin cfg <= wdata & 32'hC01F_FFFF; out_level <= wdata[16]; end
+                R_CFG:    begin cfg <= wdata & 32'hC07F_FFFF; out_level <= wdata[16]; end
                 R_PERIOD: period <= w_period;
                 R_WIDTH:  width <= w_width;
                 R_STATUS: begin
                     if (wdata[7]) late <= 1'b0;
                     if (wdata[8]) timed_out <= 1'b0;
                     if (wdata[9]) rx_ovf <= 1'b0;
+                    if (wdata[11]) fl_start <= 1'b0;
+                    if (wdata[12]) fl_stop <= 1'b0;
                 end
                 R_START:  begin start_armed <= 1'b1; start_time <= wdata; wait_soe <= 1'b0; end
                 R_OUTVAL: out_val <= wdata[0];
@@ -244,6 +273,10 @@ module mt_port (
                 end
             end
             prev_in <= pin_in;
+            prev_ck <= ck_in;
+            if (frame_ev) begin
+                if (pin_in) fl_stop <= 1'b1; else fl_start <= 1'b1;
+            end
             // start on event: as if START_AT(NOW + PERIOD) were written in this cycle
             if (ev_start) begin
                 wait_soe <= 1'b0; start_armed <= 1'b1; start_time <= now + {16'd0, period};
@@ -251,16 +284,24 @@ module mt_port (
 
             // ---------------- shifter
             if (busy) begin
-                if (sample) sh_rx <= sh_rx_n;
-                if (last_phase) begin
-                    phase  <= 16'd0;
+                if (sample) begin sh_rx <= sh_rx_n; smp <= 1'b1; end
+                if (adv) begin
+                    smp    <= 1'b0;
                     bitcnt <= bitcnt + 6'd1;
                     sh_tx  <= lsb_first ? {1'b0, sh_tx[31:1]} : {sh_tx[30:0], 1'b0};
-                end else phase <= phase + 16'd1;
-                if (xfer_end) busy <= 1'b0;
+                end
+                // phase within the bit (timed); with EXTCLK the same counter only times the
+                // stretch release (first cycle with phase == PERIOD/2)
+                if (last_phase) phase <= 16'd0;
+                else phase <= phase + 16'd1;
+                if (xfer_end | x_abort) busy <= 1'b0;
             end
+            // clock stretching: held from a drive edge that leaves the port without a transfer,
+            // released when a transfer has run PERIOD/2 cycles
+            if (busy_n) stretch <= ext & stretch & ~(busy & ph_half);
+            else        stretch <= ext & (stretch | d_edge);
             if (can_start) begin
-                busy <= 1'b1; phase <= 16'd0; bitcnt <= 6'd0; sh_rx <= 32'd0;
+                busy <= 1'b1; phase <= 16'd0; bitcnt <= 6'd0; sh_rx <= 32'd0; smp <= 1'b0;
                 sh_tx <= load_tx;
                 if (armed_n && sdiff != 32'd0) late <= 1'b1;
                 start_armed <= 1'b0;
@@ -304,16 +345,21 @@ module mt_port (
     //     has not fired (the RTL reloads its period counter from PERIOD and adds PERIOD at the
     //     event; the ISS fixes the deadline at commit; documented as undefined in the plan's
     //     pinned rules).
-    // A CFG write during a transfer is allowed; the bit-content checks skip that transfer.
+    //   - EXTCLK (CFG[21]) is not changed while a transfer is running (Plan 3 Task 3).
+    // A CFG write during a transfer is allowed otherwise; the bit-content checks skip that
+    // transfer.
     reg f_past;
     initial f_past = 1'b0;
     always @(posedge clk) f_past <= 1'b1;
     initial assume (!rst_n);
     always @(posedge clk) if (f_past && $past(rst_n)) assume (now == $past(now) + 32'd1);
+    // cfg_n is exactly the next cycle's CFG (mt_ports registers its pin selects from it)
+    always @(posedge clk) if (f_past) assert (cfg == $past(cfg_n));
     always @(*) begin
         if (busy) assume (!(wr && (woff == R_PERIOD || woff == R_WIDTH)));
         if (wait_armed && !wait_fired && (wait_has_to || wait_soe))
             assume (!(wr && woff == R_PERIOD));
+        if (busy) assume (!(wr && woff == R_CFG && wdata[21] != cfg[21]));
         // (The OUT_AT corner T = NOW - (2^31 - 1) is no longer excluded: Plan 3 Task 1 made
         // every late OUT_AT act next cycle.)
     end
@@ -358,19 +404,34 @@ module mt_port (
     reg [15:0] f_wto;                 // timeout of the last WAIT, in periods
     reg        f_soe;                 // start on event armed: no transfer may start
     reg        f_sev;                 // START_AT was armed by an event (not by a write)
+    // external clock (Plan 3 Task 3), spec side
+    reg        f_pck;                 // clock pin level last cycle
+    reg        f_smp;                 // the current bit has been sampled
+    reg        f_fs, f_fp;            // START / STOP flags
 
     wire [15:0] f_half  = period >> 1;
-    // last cycle of the transfer: last phase of the last bit
-    wire        f_xend  = busy & (f_ph == period - 16'd1) & (f_bi == width - 6'd1);
+    // external clock: an edge of the clock pin; a sample edge goes to S = ~(CPOL ^ CPHA), a
+    // drive edge away from it; framing = in-pin change with the clock high now and before
+    wire        f_ext   = cfg[21];
+    wire        f_ce    = f_ext & (ck_in != f_pck);
+    wire        f_se    = f_ce & (ck_in == ~(cfg[18] ^ cfg[19]));
+    wire        f_de    = f_ce & (ck_in == (cfg[18] ^ cfg[19]));
+    wire        f_fev   = f_ext & cfg[22] & ck_in & f_pck & (pin_in != f_prev);
+    wire        f_abort = busy & f_fev;
+    wire        f_adv   = f_ext ? (f_de & f_smp) : (f_ph == period - 16'd1);
+    // last cycle of the transfer: timed = last phase of the last bit; EXTCLK = the drive edge
+    // after the last bit's sample
+    wire        f_xend  = busy & f_adv & (f_bi == width - 6'd1);
     wire        f_sarm_n = f_wstart | f_sarm;
     wire [31:0] f_sT_n   = f_wstart ? wdata : f_sT;
     wire        f_en_n   = f_wcfg ? wdata[31] : cfg[31];
     // a transfer starts at the end of this cycle (first bit driven at NOW + 1)
     wire        f_soe_n  = f_wwait ? wdata[2] : (f_soe & ~f_wstart);
-    wire        f_start  = (~busy | f_xend) & (tx_cnt != 3'd0 | f_push) & f_en_n & ~f_soe_n &
+    wire        f_start  = (~busy | f_xend | f_abort) & (tx_cnt != 3'd0 | f_push) & f_en_n &
+                           ~f_soe_n &
                            (~f_sarm_n | f_reached(now + 32'd1, f_sT_n));
     wire        f_olate  = f_reached(now, wdata);              // OUT_AT time already reached
-    wire        f_samp   = busy & (f_ph == f_half);
+    wire        f_samp   = busy & (f_ext ? f_se : (f_ph == f_half));
     wire [5:0]  f_pos    = cfg[15] ? f_bi : width - 6'd1 - f_bi;
     wire [31:0] f_racc_n = f_samp ? (f_racc | ({31'd0, pin_in} << f_pos)) : f_racc;
     wire        f_rxpush = f_samp & (f_bi == width - 6'd1) & (cfg[9:5] != 5'd31);
@@ -392,7 +453,17 @@ module mt_port (
             f_wa <= 1'b0; f_wd <= 1'b0; f_whas <= 1'b0; f_tout <= 1'b0; f_wc <= 2'd0;
             f_wn <= 32'd0; f_ev <= 32'd0; f_prev <= 1'b0; f_wto <= 16'd0;
             f_wcyc <= 16'd0; f_wper <= 16'd0; f_soe <= 1'b0; f_sev <= 1'b0;
+            f_pck <= 1'b0; f_smp <= 1'b0; f_fs <= 1'b0; f_fp <= 1'b0;
         end else begin
+            // external clock: edges, sampled flag, START / STOP flags (W1C, set wins)
+            f_pck <= ck_in;
+            if (f_wstat && wdata[11]) f_fs <= 1'b0;
+            if (f_wstat && wdata[12]) f_fp <= 1'b0;
+            if (f_fev && !pin_in) f_fs <= 1'b1;
+            if (f_fev && pin_in) f_fp <= 1'b1;
+            if (f_start) f_smp <= 1'b0;
+            else if (f_samp) f_smp <= 1'b1;
+            else if (busy && f_adv) f_smp <= 1'b0;
             // rest level and OUT_AT: the level shows in the cycle whose NOW == T, or in the
             // cycle after the commit when T was already reached (then LATE)
             if (f_wcfg) f_lvl <= wdata[16];
@@ -420,7 +491,12 @@ module mt_port (
             end else begin
                 if (busy) begin
                     f_el <= f_el + 22'd1;
-                    if (f_ph == period - 16'd1) begin f_ph <= 16'd0; f_bi <= f_bi + 6'd1; end
+                    if (f_ext) begin
+                        // bit index moves on a drive edge after the sample; f_ph = cycles since
+                        // the start modulo PERIOD
+                        if (f_adv) f_bi <= f_bi + 6'd1;
+                        f_ph <= (f_ph == period - 16'd1) ? 16'd0 : f_ph + 16'd1;
+                    end else if (f_ph == period - 16'd1) begin f_ph <= 16'd0; f_bi <= f_bi + 6'd1; end
                     else f_ph <= f_ph + 16'd1;
                 end
                 if (busy && f_wcfg) f_xclean <= 1'b0;
@@ -469,7 +545,7 @@ module mt_port (
                       if (f_tpos == 3'd0) f_tst <= 2'd2;
                       else f_tpos <= f_tpos - 3'd1;
                   end
-            2'd2: if (f_xend) f_tst <= 2'd3;
+            2'd2: if (f_xend || f_abort) f_tst <= 2'd3;      // shifted out, or aborted (FRAME)
             default: ;
         endcase
     end
@@ -503,7 +579,7 @@ module mt_port (
     end
 
     // ---------------------------------------------------------------- assertions
-    wire [5:0]  f_k     = f_bi + {5'd0, f_ph > f_half};          // RX samples taken so far
+    wire [5:0]  f_k     = f_bi + {5'd0, f_ext ? f_smp : (f_ph > f_half)}; // RX samples so far
     wire [1:0]  f_tidx  = tx_rd + f_tpos[1:0];
     wire [1:0]  f_ridx  = rx_rd + f_rpos[1:0];
     always @(*) if (f_past) begin
@@ -528,11 +604,13 @@ module mt_port (
         assert (late == f_late);
         assert (start_armed == f_sarm);
         if (f_sarm) assert (start_time == f_sT);
-        if (!busy) assert (data_out == out_level && clk_out == cpol);
+        if (!busy) assert (data_out == out_level);
+        assert (clk_out == (cfg[21] ? ~stretch : busy ? clk_out : cpol));
         // transfers: start exactly when the rules say, last exactly W*P cycles
         assert (can_start == f_start);
         if (busy) begin
             assert (f_ph < period && f_bi < width);
+            if (f_ext) assert (smp == f_smp);
             assert (phase == f_ph && bitcnt == f_bi);
             assert (sample == f_samp);
         end
@@ -581,13 +659,20 @@ module mt_port (
     // transitions
     always @(posedge clk) if (f_past && rst_n && $past(rst_n)) begin
         // the transfer runs without a gap for exactly W*P cycles
-        if ($past(busy) && !$past(f_xend)) assert (busy && !$past(can_start));
+        if ($past(busy) && !$past(f_xend) && !$past(f_abort)) assert (busy && !$past(can_start));
         if (!$past(busy) && busy) assert ($past(can_start));
         // while shifting, the out pin changes only at a bit boundary, the clock pin only at
         // a bit boundary or half way through the bit
-        if (busy && f_ph != 16'd0 && !$past(f_wcfg)) assert (data_out == $past(data_out));
-        if (busy && f_ph != 16'd0 && f_ph != f_half && !$past(f_wcfg))
+        if (busy && !cfg[21] && f_ph != 16'd0 && !$past(f_wcfg))
+            assert (data_out == $past(data_out));
+        if (busy && !cfg[21] && !$past(cfg[21]) && f_ph != 16'd0 && f_ph != f_half &&
+            !$past(f_wcfg))
             assert (clk_out == $past(clk_out));
+        // EXTCLK: the out pin changes only after a drive edge that followed the bit's sample
+        // (or by the start of a word), never at a sample edge or between edges
+        if (busy && $past(busy) && cfg[21] && !$past(f_wcfg) && !$past(f_adv) &&
+            !$past(f_start))
+            assert (data_out == $past(data_out));
         // the rest level changes only by a CFG write or an OUT_AT coming due
         if (out_level != $past(out_level))
             assert ($past(f_wcfg) || ($past(f_opend) && now == $past(f_oT)) ||
@@ -627,12 +712,35 @@ module mt_port (
         if (!rx_ovf && $past(rx_ovf)) assert ($past(f_wstat && wdata[9]));
     end
 
+    // ---------------------------------------------------------------- external clock
+    // (Plan 3 Task 3) prev_ck tracks the clock pin; the START / STOP flags rise exactly for a
+    // framing event of that polarity and fall only by W1C; a framing event aborts the transfer;
+    // stretching: rises only at a drive edge that leaves the port without a transfer, holds
+    // while the port has no word, falls only when a transfer has run PERIOD/2 cycles.
+    always @(*) if (f_past) begin
+        assert (prev_ck == f_pck);
+        assert (fl_start == f_fs && fl_stop == f_fp);
+        if (sel && !we && woff == R_STATUS) assert (rdata[12:11] == {f_fp, f_fs});
+        if (f_fev) assert (!s_edge && !d_edge);            // a framing cycle is not an edge
+    end
+    always @(posedge clk) if (f_past && rst_n && $past(rst_n)) begin
+        if (stretch) assert ($past(cfg[21]));
+        if (stretch && !$past(stretch)) assert ($past(f_de) && !busy);
+        if ($past(stretch) && $past(cfg[21]) && !busy) assert (stretch);
+        if (!stretch && $past(stretch) && $past(cfg[21]))
+            assert ($past(busy) && $past(f_ph) == $past(f_half) && busy);
+        if ($past(f_abort)) assert (!busy || $past(f_start));
+        if ($past(f_abort) && busy) assert (f_ph == 16'd0 && f_bi == 6'd0);
+        if (fl_start && !$past(fl_start)) assert ($past(f_fev) && !$past(pin_in));
+        if (fl_stop && !$past(fl_stop)) assert ($past(f_fev) && $past(pin_in));
+    end
+
 `ifdef F_ARITH
     // Absolute-time forms of the two counting rules, with multiplications (nonlinear, so
     // checked by BMC only; the unbounded proof covers the counter forms above):
     //   a transfer lasts exactly WIDTH*PERIOD cycles; a WAIT timeout fires at commit + to*P.
     wire [21:0] f_len = {16'd0, width} * {6'd0, period};
-    always @(*) if (f_past && busy) begin
+    always @(*) if (f_past && busy && !cfg[21]) begin
         assert (f_el < f_len);
         if (f_xend) assert (f_el == f_len - 22'd1);
     end
@@ -685,6 +793,17 @@ module mt_port (
         cover (f_soe && f_wd && f_tout && tx_cnt != 3'd0 && !busy);
         cover (sel && !we && woff == R_STATUS && rdata[10]);
         cover ($past(f_owrap) && out_level != $past(out_level));
+        // external clock: a tracked word fully shifted in on clock edges (two bits or more),
+        // a drive edge before the sample (ignored), stretch set and released, both framing
+        // flags, an abort followed by a queued word, back-to-back EXTCLK words
+        cover (cfg[21] && f_rst == 2'd1 && f_rpos == 3'd0 && f_pop && width >= 6'd2);
+        cover (cfg[21] && busy && f_de && !f_smp && f_bi == 6'd0);
+        cover (stretch && !$past(stretch));
+        cover (!stretch && $past(stretch) && busy);
+        cover (fl_start && !$past(fl_start));
+        cover (fl_stop && !$past(fl_stop));
+        cover ($past(f_abort) && busy);
+        cover (cfg[21] && $past(f_xend) && busy && $past(busy));
     end
 `endif
 endmodule

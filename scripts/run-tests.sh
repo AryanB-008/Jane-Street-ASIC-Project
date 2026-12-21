@@ -38,6 +38,8 @@ onewire|make -s -C test TB=tb TESTS=test_onewire WAVES=0 SIM_BUILD=sim_build/rtl
 jtag|make -s -C test TB=tb TESTS=test_jtag_swd WAVES=0 SIM_BUILD=sim_build/rtl_jtag COCOTB_TEST_FILTER=test_jtag_idcode
 swd|make -s -C test TB=tb TESTS=test_jtag_swd WAVES=0 SIM_BUILD=sim_build/rtl_swd COCOTB_TEST_FILTER=test_swd
 sniff|make -s -C test TB=tb TESTS=test_sniff WAVES=0 SIM_BUILD=sim_build/rtl_sniff
+targets_spi|make -s -C test TB=tb TESTS=test_targets WAVES=0 SIM_BUILD=sim_build/rtl_targets_spi COCOTB_TEST_FILTER=test_spi_target
+targets_i2c|make -s -C test TB=tb TESTS=test_targets WAVES=0 SIM_BUILD=sim_build/rtl_targets_i2c COCOTB_TEST_FILTER=test_i2c_target
 ps2_12k5|make -s -C test TB=tb TESTS=test_ps2 WAVES=0 SIM_BUILD=sim_build/rtl_ps2a COCOTB_TEST_FILTER=test_ps2_keyboard_12k5
 ps2_limits|make -s -C test TB=tb TESTS=test_ps2 WAVES=0 SIM_BUILD=sim_build/rtl_ps2b COCOTB_TEST_FILTER=test_ps2_keyboard_limits
 nec_realtime|make -s -C test TB=tb TESTS=test_nec_ir WAVES=0 SIM_BUILD=sim_build/rtl_nec_rt COCOTB_TEST_FILTER=test_nec_realtime
@@ -128,6 +130,11 @@ run_suite() {
   fi
 }
 export -f run_suite; export REPO LOG
+# Build every C program once up front: suites run in parallel and several (model tests, cocotb
+# benches) `make` the same ELF; two writers racing on one file gave a truncated ELF ("Magic
+# number does not match") in a 2026-12-16 run.
+make -s -C "$REPO/sw" -j"$JOBS" all >"$LOG/sw_build.log" 2>&1 \
+  || { echo "FAIL  sw_build   (log: test/sim_build/logs/sw_build.log)"; exit 1; }
 echo "$SUITES" | xargs -P "$JOBS" -I{} bash -c 'run_suite "$@"' _ {}
 rc=$?
 [ $rc -eq 0 ] && echo "All suites passed." || echo "Some suites FAILED."
