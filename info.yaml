@@ -1,8 +1,8 @@
 # Tiny Tapeout project information
 project:
   title:        "Metronome: C-programmable protocol emulator"
-  author:       "OWNER: team member names here"      # Your name (owner fills in before submission; see docs/SUBMISSION_CHECKLIST.md)
-  discord:      ""      # OWNER (optional): your discord username, for communication and automatically assigning you a Tapeout role (optional)
+  author:       "Aryan Bansal, Akshay Burela, Raghav Aggarwal"      # Your name
+  discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
   description:  "4-thread RISC-V core programmed in C, with cycle-exact timed I/O, for emulating hardware protocols"
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
   clock_hz:     60000000

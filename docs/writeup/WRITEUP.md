@@ -9,7 +9,7 @@ Conventions: every number cites a file or a commit hash in brackets (`git show <
 the measurement). Unmerged results are marked **preliminary**; anything not yet measured is
 **TODO**.
 
-Team: TODO (owner fills in names).
+Team: Aryan Bansal, Akshay Burela, Raghav Aggarwal.
 
 ---
 

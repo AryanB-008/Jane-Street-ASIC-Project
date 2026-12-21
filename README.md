@@ -157,7 +157,7 @@ each one.
 
 ## Credits and license
 
-Team: OWNER: team member names here.
+Team: Aryan Bansal, Akshay Burela, Raghav Aggarwal.
 
 Apache-2.0 ([LICENSE](LICENSE)). This project started from Tiny Tapeout's
 [ttihp-verilog-template](https://github.com/TinyTapeout/ttihp-verilog-template); the SRAM power
