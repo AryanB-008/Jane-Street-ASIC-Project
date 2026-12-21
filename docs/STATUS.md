@@ -40,6 +40,14 @@ attribution, C only, no installs, no feature cuts without asking, long runs via
    (`docs/demo/VIDEO_SCRIPT.md`), tag + Tiny Tapeout form + competition form by 2027-01-18 AoE
    (`docs/SUBMISSION_CHECKLIST.md`).
 
+**Cleanup 2026-12-21 (owner-approved):** all agent worktrees under `.claude/worktrees/` were
+deleted (85 GB -> 21 GB). Every branch is kept (code history intact). Their evidence (reports,
+metrics, logs, summaries, result tables, pictures, untracked files) is in
+`archive/agent-evidence-2026-12-21.tar.zst` (211 MB, untracked; index + worktree->branch map in
+`archive/README.txt`). Large layout databases were not kept (rebuild from the branch if needed).
+`test/sim_build` (cache) removed; it rebuilds itself. Paths in older notes that point into
+`.claude/worktrees/...` now live inside that archive.
+
 **Key facts / decisions to remember**
 - Final config (src/config.json, commented): SRAMs at x 868.84/1295.96 FS, no Metal4 obstruction,
   GRT adj 0.20, calibrated LAYERS_RC, MAX_TRANSITION 1.0, post-GRT repair, Project.ClearFillers,
