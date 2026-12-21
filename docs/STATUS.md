@@ -3,7 +3,7 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-21 18:00; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 01:45; keep this block current)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -35,12 +35,20 @@ attribution, C only, no installs, no feature cuts without asking, long runs via
   unbounded port_prove was stopped by the owner (2026-12-21) and is not part of the reported
   results; the owner handles it separately. Full regression SIM=both: 142/142 PASS (with the
   ELF-race fix 618142a).
-**CI of main 0d65261 (2026-12-21): gds FAILED on hold** — one path spi_wdata[11] -> DMEM A_DIN
-missed hold by 19 ps (fast) / 9 ps (typ); everything else passed (DRT 0, setup +0.10 ns). Local
-build of the same design had +0.043 ns: run-to-run placement variation. Fix (owner-approved):
-hold slack margin 0.05 -> 0.1 ns (local main 9b1d61d, NOT pushed). Checks running: local full
-build `runs/harden_hold01.done`; CI on explore-routing b49bc2b (main's exact sources) watched by
-`runs/ci_hold01.done` (~4.5 h). If both pass: ask the owner to push main.
+**Hold fix saga (2026-12-21/22).** CI of main 0d65261 failed gds on hold: one path
+spi_wdata[11] -> DMEM A_DIN missed by 19 ps (fast); everything else passed. Local had +0.043 ns.
+- Chip-wide hold margin 0.1 (main 27a1ef4, pushed): CI on main AND explore b49bc2b were CANCELLED
+  at GitHub's 6 h limit (detailed routing too slow); local build plateaued at ~85 DRT, stopped.
+- Chip-wide margin 0.08 (local main 6394e67, NOT pushed; worktree .claude/worktrees/hold008):
+  routed (4 antenna/reroute rounds) but FAILED timing: hold -0.295 ns (81 paths, mostly SRAM
+  inputs), setup -0.92 ns. Lesson: chip-wide margin adds ~2,000 cells, crowding breaks timing.
+- Split margin PL 0.05 / GRT 0.1: CI on explore-routing 148132a (watcher runs/ci_split.done).
+- **Targeted fix (running locally):** margins 0.05 + `src/pnr.sdc` (base SDC + extra hold clock
+  uncertainty on the two SRAM A_CLK pins only; signoff SDC unchanged). Two variants:
+  +0.10 (branch hold-tgt10, `.claude/worktrees/tgt10/runs/harden_tgt10.done`) and +0.20
+  (hold-tgt20). Verified in STA that the setting moves only SRAM-input slacks.
+- Owner's plan: push the passing variant(s) so CI can compare; owner picks which to keep.
+  Every push to main still needs explicit permission.
 Logs of the failed run: ~/Downloads/GDS_logs.zip, ~/Downloads/logs_137096946320.zip.
 
 **Next steps**
