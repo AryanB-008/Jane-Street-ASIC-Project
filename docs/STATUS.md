@@ -3,7 +3,7 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-16 16:30; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-21 10:40; keep this block current)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -23,12 +23,17 @@ attribution, C only, no installs, no feature cuts without asking, long runs via
      registered pin selects (merged; local full flow rc=0, setup +0.22 ns, 6 test steps + 4 formal).
   Plus docs: final write-up, README, info.yaml (OWNER placeholders), demo script, checklist.
 
-**Running right now (detached, main repo `runs/`)**: `regress_z` (full regression SIM=both),
-`formal_z` (make -C formal), `rvfi_z` (riscv-formal), `harden_combined` (full local build of
-local main). Read their `.done` files.
+**Verification of local main (Z feature + IR-drop report on)** — results in main repo `runs/`:
+- `harden_combined` PASS: full local flow rc=0, DRT 0, LVS + antenna pass, setup +0.22 ns slow /
+  +6.39 typ, hold met (+0.04), std-cell util 75.9%, in-flow IR report runs: VPWR 0.45 mV,
+  VGND 0.45 mV worst drop (typ).
+- `rvfi_z` PASS (riscv-formal). `regress_z`: 141 suites PASS; the only FAIL was 2 model tests
+  (ELF read race while the parallel regression rebuilt the same ELF); `pytest model/tests` alone:
+  758/758 PASS.
+- `formal_z` (make -C formal): relaunched 2026-12-21 (PC was off); result in runs/formal_z.done.
 
 **Next steps**
-1. When all four pass: ask the owner for permission to push main -> official CI (~3-3.5 h on
+1. When formal_z passes: ask the owner for permission to push main -> official CI (~3-3.5 h on
    GitHub; the PC may be off during it). Then update write-up numbers (Z feature, IR report).
 2. Owner-only: team names (`grep -rn OWNER info.yaml README.md`), review write-up section 9 (AI
    use), FPGA board bring-up (pin finder, demo; `fpga/README.md`), demo video
