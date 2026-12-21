@@ -355,10 +355,14 @@ SymbiYosys (`formal/`, `make -C formal`, `make -C formal rvfi`):
 - **Timed port** [d9b243d]: a shadow model from the ISS rules; OUT_AT exact, START_AT never
   early, FIFO no loss/duplicate/reorder, gap-free bit timing, WAIT returns the true event
   cycle, sniffer [3b578e5], start on event; a late `OUT_AT` acts next cycle even at the 2^31
-  wrap (an RTL fix, after removing the formal assumption that hid it) [c332cff].
+  wrap (an RTL fix, after removing the formal assumption that hid it) [c332cff]. On the
+  final design these port properties pass bounded model checking to depth 24, and the
+  port cover checks reach every target.
 - **External clock** [009fe08]: a spec model of the sample and drive edges, the
   sampled flag, START/STOP flags and the abort; stretch hold and release; covers for each
-  role; the registered pin selects equal `pins[pin]`. BMC, proof and cover pass.
+  role. Equivalence: the registered one-hot in-pin and clock-pin selects equal `pins[pin]`
+  every cycle (BMC to depth 8 and a bounded proof to depth 12, both pass); BMC and cover of
+  the external-clock properties pass.
 - **Pin mux**: at most one driver per pad, lower port wins, open-drain never drives 1.
 - Injected bugs: port formal caught 11/11, pin-mux formal 4/4 [af4e108].
 
