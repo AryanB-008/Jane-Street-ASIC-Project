@@ -30,10 +30,13 @@ attribution, C only, no installs, no feature cuts without asking, long runs via
 - `rvfi_z` PASS (riscv-formal). `regress_z`: 141 suites PASS; the only FAIL was 2 model tests
   (ELF read race while the parallel regression rebuilt the same ELF); `pytest model/tests` alone:
   758/758 PASS.
-- `formal_z` (make -C formal): relaunched 2026-12-21 (PC was off); result in runs/formal_z.done.
-
+- Formal on local main: 14/14 reported proofs PASS (crc, isolation, mmio, pinmux, spi_dbg bmc+prove;
+  port_bmc depth 24; ports bmc + bounded prove (pin-select equivalence); regfile_equiv). The
+  unbounded port_prove was stopped by the owner (2026-12-21) and is not part of the reported
+  results; the owner handles it separately. Full regression SIM=both: 142/142 PASS (with the
+  ELF-race fix 618142a).
 **Next steps**
-1. When formal_z passes: ask the owner for permission to push main -> official CI (~3-3.5 h on
+1. main pushed 2026-12-21 (owner-approved) -> official CI running; read result with scripts/ci-watch.sh (~3-3.5 h on
    GitHub; the PC may be off during it). Then update write-up numbers (Z feature, IR report).
 2. Owner-only: team names (`grep -rn OWNER info.yaml README.md`), review write-up section 9 (AI
    use), FPGA board bring-up (pin finder, demo; `fpga/README.md`), demo video
