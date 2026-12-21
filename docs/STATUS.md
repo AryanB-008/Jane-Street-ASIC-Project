@@ -3,7 +3,7 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 01:45; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 04:26; keep this block current)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -50,6 +50,15 @@ spi_wdata[11] -> DMEM A_DIN missed by 19 ps (fast); everything else passed. Loca
 - Owner's plan: push the passing variant(s) so CI can compare; owner picks which to keep.
   Every push to main still needs explicit permission.
 Logs of the failed run: ~/Downloads/GDS_logs.zip, ~/Downloads/logs_137096946320.zip.
+
+**Autopilot result (2026-12-22 04:26, runs/autopilot.log):** pick = tgt20; pushed to main: yes (73affe8).
+- tgt10: rc=1 route_drc=0 magic_drc=None klayout_drc=None lvs=0 antenna_nets=0 setup_vios=10 hold_vios=1 setup_ws=-0.02776090547127914 hold_ws=-0.00686495324462133 -> FAIL
+- tgt20: rc=0 route_drc=0 magic_drc=None klayout_drc=None lvs=0 antenna_nets=0 setup_vios=0 hold_vios=0 setup_ws=0.07393552646055672 hold_ws=0.03211031531556036 -> PASS
+- pick: 20
+- PUSHED main 73affe8
+- gl-test rc=0 passed 11/11
+- eqy rc=0 EQY  4:26:45 [metronome] Successfully proved equivalence of partition tt_um_metronome_protocol_emu.u_top.u_dmem.g_1k.u_mem.A_REN EQY  4:26:45 [metronome] Successfully proved designs equivalent EQY  4:26:45 [metronome] DONE (PASS, rc=0) 
+- Next: read the official CI of main (scripts/ci-watch.sh <sha> gds) and the split-margin CI (explore-routing 148132a, run 50873792132); owner decides which to keep.
 
 **Next steps**
 1. main pushed 2026-12-21 (owner-approved) -> official CI running; read result with scripts/ci-watch.sh (~3-3.5 h on
