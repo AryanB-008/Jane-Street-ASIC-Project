@@ -27,11 +27,21 @@ edge or level with an optional timeout (`WAIT` / `EVENT_TIME`), open-drain outpu
 programmable CRC unit (width 1 to 32, normal or reflected) fed by the bits the port shifts
 out or in. Queued words leave back to back with no gap. In **edge-capture (sniffer) mode**
 the port pushes `{level, NOW[30:0]}` into its RX FIFO on every change of its input pin,
-without claiming any pin.
+without claiming any pin. In **external-clock mode** the port shifts on another device's clock
+edges instead of its own timer, so the chip can also be an SPI target or an I2C target (with
+START/STOP detection and clock stretching).
 
 **Timing rules.** A command for time T acts on the first cycle c with `(int32)(c - T) >= 0`.
 A transfer starting at cycle t0 drives bit i from `t0 + i*P` and samples the input pin at
 `t0 + i*P + P/2`. Pads are registered: every pin changes one clock after its internal time.
+
+**Physical design.** 60 MHz on IHP SG13CMOS5L, 8x4 tiles, two 4 KB SRAM macros. The final
+layout (with the target roles) routes with 0 violations, passes LVS and antenna checks, and
+meets setup (+0.22 ns slow corner) and hold at every corner in a local build with the CI tool
+versions. The flow's IR-drop report runs with a SRAM LEF checked against the SRAM GDS
+(`verif/irdrop/`): worst drop 0.45 mV on VPWR and on VGND at the typical corner; a separate
+30-case analysis of the previous CI-verified layout gave at most 2.77% of VDD. Details:
+`docs/writeup/WRITEUP.md` section 6.
 
 ### Timed-port registers
 
@@ -39,12 +49,12 @@ Port k (0..3) is at `0x2000_1000 + 0x100*k` in the processor's address space.
 
 | Offset | Name | Access | Meaning |
 |---|---|---|---|
-| 0x00 | CFG | RW | [4:0] out pin, [9:5] in pin, [14:10] clock-out pin (31 = none); [15] LSB first; [16] idle level; [17] clock out enable; [18] CPOL; [19] CPHA; [20] open-drain; [21] EXTCLK external clock; [22] FRAME START/STOP; [30] SNIFF edge capture; [31] enable |
+| 0x00 | CFG | RW | [4:0] out pin, [9:5] in pin, [14:10] clock pin: clock output, or the clock input with EXTCLK (31 = none); [15] LSB first; [16] idle level; [17] clock out enable; [18] CPOL; [19] CPHA; [20] open-drain; [21] EXTCLK: shift on the clock pin's edges, not the PERIOD timer; [22] FRAME: detect START/STOP (with EXTCLK); [30] SNIFF edge capture; [31] enable |
 | 0x04 | PERIOD | RW | bit period P in clocks, 2..65535 |
 | 0x08 | WIDTH | RW | bits per word, 1..32 |
 | 0x0C | TX | W, blocking | push a word (waits while the 4-word FIFO is full) |
 | 0x10 | RX | R, blocking | pop a word (waits while the 4-word FIFO is empty) |
-| 0x14 | STATUS | R / W1C | [2:0] TX level, [5:3] RX level, [6] busy, [7] LATE, [8] last WAIT timed out, [9] RX overflow, [10] WAIT armed and not fired (read only), [11] START / [12] STOP seen (FRAME; write 1 to clear) |
+| 0x14 | STATUS | R / W1C | [2:0] TX level, [5:3] RX level, [6] busy, [7] LATE, [8] last WAIT timed out, [9] RX overflow, [10] WAIT armed and not fired (read only), [11] START seen (in pin fell while the clock pin was high), [12] STOP seen (in pin rose while the clock pin was high); FRAME only, sticky, write 1 to clear |
 | 0x18 | START_AT | W | the next transfer's first bit starts at cycle T |
 | 0x1C | OUT_VAL | RW | level that OUT_AT will drive |
 | 0x20 | OUT_AT | W, blocking | from cycle T the out pin rests at OUT_VAL (waits while one is pending) |
@@ -55,7 +65,8 @@ Port k (0..3) is at `0x2000_1000 + 0x100*k` in the processor's address space.
 | 0x48 | CRC_CFG | RW | [4:0] width-1, [5] reflected, [8:7] feed: 0 off, 1 TX bits, 2 RX bits |
 
 Software rules: do not change PERIOD, WIDTH or the bit order (CFG[15] LSB first) during a transfer, and do not change PERIOD
-while a WAIT with a timeout or with start on event is armed.
+while a WAIT with a timeout or with start on event is armed. With EXTCLK, also do not change
+EXTCLK, FRAME, CPOL, CPHA or the clock pin during a transfer.
 
 Start on event (WAIT[2]): a receiver queues the word that clocks the reception in advance and
 arms `WAIT` with bit 2; the port starts the transfer P cycles after the edge, so each bit is
@@ -71,7 +82,7 @@ the in pin in the same CFG write that sets SNIFF. Pins 0..6 are captured at the 
 output, so the pad edge is one cycle after the captured time.
 
 External clock (CFG[21] EXTCLK, for SPI/I2C target roles): the port shifts on edges of the
-pin in CFG[14:10] instead of its PERIOD timer. CPOL/CPHA choose the edges as in SPI: an edge to
+pin in CFG[14:10] (any of the 20 pins, as an input) instead of its PERIOD timer. CPOL/CPHA choose the edges as in SPI: an edge to
 level !(CPOL^CPHA) samples the in pin, the opposite edge shows the next bit (only after the
 current bit was sampled). Bit 0 shows as soon as a word is loaded; a word is clocked only
 while one is queued. CFG[22] FRAME: an in-pin change while the clock pin is high (I2C START /
@@ -79,8 +90,13 @@ STOP) sets STATUS[11] / [12] and aborts the running word. With clock out enabled
 the port stretches the clock: it holds it low after a drive edge that leaves it without a
 word, and lets go PERIOD/2 + 1 cycles after the next word's first bit shows. Timing: from the
 clock's pad edge to our data pad change is more than 3 and at most 4 clocks; each clock level
-must last 2 clocks or more; an SPI controller needs a half period of 6 clocks or more (5 MHz
-SCK at 60 MHz). Demos: `sw/examples/spi_target.c`, `sw/examples/i2c_target.c`.
+must last 2 clocks or more; data on the in pin must be stable from 2 clocks before to 2 clocks
+after a sample edge; an SPI controller that samples half a period after its drive edge needs a
+half period of 6 clocks or more (SCK up to 5 MHz at 60 MHz). PERIOD only sets the stretch
+release delay. Words are clocked only while one is queued: a target that expects N words
+queues N words to send (0xFF when it has nothing to say); with stretching on, the clock is held
+instead of losing edges. Demos: `sw/examples/spi_target.c`, `sw/examples/i2c_target.c` (pins
+below).
 
 Other registers: `THREAD_ENABLE` 0x2000_0000 (write 1 to start a thread), `START_PC[h]`
 0x2000_0010+4h, `GPIO_OUT` 0x2000_0100 (20 bits), `GPIO_OE` 0x2000_0104 (8 bits, uio),
@@ -143,7 +159,8 @@ mt_port_put(0, 0x200u | ('A' << 1));   /* start bit, 8 data bits, stop bit */
 Programs are built with `-flto`; all of them fit the 4 KB instruction memory. Code size
 (.text): uart_hello 940 B, uart_echo 2580, spi_flash 1560, i2c_eeprom 2581, jtag_idcode
 2108, swd_mem 2164, ws2812_chain 780, onewire_ds18b20 2496, ps2_keyboard 1704, nec_remote
-2176, dmx_frames 996, sniff 1324, and the largest, all_four, 3428 bytes.
+2176, dmx_frames 996, sniff 1324, spi_target 336, i2c_target 872, and the largest, all_four,
+3428 bytes.
 
 ### Protocols demonstrated (in simulation of the full chip)
 
@@ -152,7 +169,9 @@ I2C controller in standard and fast mode (93.75 and 366 kHz) talking to a 24C02 
 enumerating a two-device scan chain, an SWD host reading and writing target memory through a
 MEM-AP (with WAIT and FAULT handling), a WS2812 LED chain, a 1-Wire DS18B20 temperature
 sensor, a PS/2 keyboard host, NEC infrared send and receive (the chip decodes its own
-transmission), and a DMX512 transmitter at real E1.11 timing. Also: the chip capturing and decoding its own UART output with the sniffer, and
+transmission), and a DMX512 transmitter at real E1.11 timing. The chip also plays the device:
+an SPI target in modes 0-3 at up to 5 MHz SCK and an I2C target at 100 and 400 kHz controller
+timing with clock stretching, each against a controller model. Also: the chip capturing and decoding its own UART output with the sniffer, and
 UART, SPI and I2C at once on four threads (`sw/examples/all_four.c`), where each protocol's
 pins change on exactly the same cycles as when it runs alone. Every wire is checked by a
 device model and by sigrok's decoders, and every cocotb test passes on both Icarus and
@@ -226,12 +245,20 @@ variables in data memory that the host may change after loading and before start
 More examples: `ps2_keyboard.c` (PS/2 host: CLK uio[0], DATA uio[1], open-drain, pull-ups
 to the keyboard's 5 V through a level shifter), `nec_remote.c` (NEC infrared: IR LED driver
 on uo_out[2], 38 kHz; IR receiver module output on uio[4]), `dmx_frames.c` (DMX512 TX on
-uo_out[1] into an RS-485 driver).
+uo_out[1] into an RS-485 driver). Target roles (the chip is the device, an outside controller
+drives the clock): `spi_target.c` (SPI target, modes 0-3, a 16-byte register file: SCK
+ui_in[3], MOSI ui_in[4], CS# ui_in[5], MISO uo_out[0]; ready flag on uo_out[6]; write
+`[addr][data]`, read `[0x80|addr][dummy][reply]`), `i2c_target.c` (I2C target at address
+0x42, 16-byte register file with pointer, repeated START and current-address reads, NACK for
+other addresses, clock stretching: SDA uio[0], SCL uio[1], both open-drain with external
+pull-ups).
 
 ## External hardware
 
 - An SPI host for loading programs (the demo board's RP2350, or any USB-SPI adapter at up to
   clk/4).
+- For the target-role demos: any SPI controller (up to 5 MHz SCK, 3.3 V) or I2C controller
+  (pull-ups as below).
 - For the demos: a USB-UART adapter (3.3 V), a SPI NOR flash (25-series), an I2C EEPROM
   (24C02-style at address 0x50) with pull-up resistors on SDA and SCL (see below), a JTAG device or an
   Arm Cortex-M target with SWD (pull-up on SWDIO), WS2812 LEDs, a DS18B20, a PS/2 keyboard

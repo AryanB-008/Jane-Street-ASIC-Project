@@ -51,6 +51,15 @@ attribution, C only, no installs, no feature cuts without asking, long runs via
 ---
 # History (newest first; older blocks below are not current)
 
+## Docs: target roles + IR report in write-up, info.md, README (2026-12-21)
+
+- WRITEUP.md: new 4.5 (SPI/I2C target roles), external-clock formal bullet, 6.1 table with the
+  final-main local flow (+0.22/+6.39/+9.81 ns, hold +0.04, util 75.9%, in-flow IR 0.45 mV) next to
+  1cd0faa, 6.5/6.7 updated (009fe08, IR report CI run 49722746268, 89f8ffd); old preliminary
+  paragraph removed; trimmed to ~6000 words. info.md: CFG[21]/[22], STATUS[11]/[12], timing
+  limits, demo pins, physical-design/IR note. README: target roles, verification rows. TODO: CI
+  result of the final main; formal_z on merged main.
+
 ## Submission readiness (2026-12-16)
 
 - info.yaml: author/discord are OWNER placeholders; SPI pins labelled "(load/debug)"; source_files
