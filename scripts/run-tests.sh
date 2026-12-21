@@ -130,6 +130,11 @@ run_suite() {
   fi
 }
 export -f run_suite; export REPO LOG
+# Build every C program once up front: suites run in parallel and several (model tests, cocotb
+# benches) `make` the same ELF; two writers racing on one file gave a truncated ELF ("Magic
+# number does not match") in a 2026-12-16 run.
+make -s -C "$REPO/sw" -j"$JOBS" all >"$LOG/sw_build.log" 2>&1 \
+  || { echo "FAIL  sw_build   (log: test/sim_build/logs/sw_build.log)"; exit 1; }
 echo "$SUITES" | xargs -P "$JOBS" -I{} bash -c 'run_suite "$@"' _ {}
 rc=$?
 [ $rc -eq 0 ] && echo "All suites passed." || echo "Some suites FAILED."
