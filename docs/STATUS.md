@@ -3,7 +3,7 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-21 10:40; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-21 18:00; keep this block current)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -35,6 +35,14 @@ attribution, C only, no installs, no feature cuts without asking, long runs via
   unbounded port_prove was stopped by the owner (2026-12-21) and is not part of the reported
   results; the owner handles it separately. Full regression SIM=both: 142/142 PASS (with the
   ELF-race fix 618142a).
+**CI of main 0d65261 (2026-12-21): gds FAILED on hold** — one path spi_wdata[11] -> DMEM A_DIN
+missed hold by 19 ps (fast) / 9 ps (typ); everything else passed (DRT 0, setup +0.10 ns). Local
+build of the same design had +0.043 ns: run-to-run placement variation. Fix (owner-approved):
+hold slack margin 0.05 -> 0.1 ns (local main 9b1d61d, NOT pushed). Checks running: local full
+build `runs/harden_hold01.done`; CI on explore-routing b49bc2b (main's exact sources) watched by
+`runs/ci_hold01.done` (~4.5 h). If both pass: ask the owner to push main.
+Logs of the failed run: ~/Downloads/GDS_logs.zip, ~/Downloads/logs_137096946320.zip.
+
 **Next steps**
 1. main pushed 2026-12-21 (owner-approved) -> official CI running; read result with scripts/ci-watch.sh (~3-3.5 h on
    GitHub; the PC may be off during it). Then update write-up numbers (Z feature, IR report).
