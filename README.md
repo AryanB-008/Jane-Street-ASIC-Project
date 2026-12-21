@@ -4,7 +4,7 @@
 
 Metronome is a small chip that can speak almost any digital protocol (UART, SPI, I2C, JTAG,
 SWD, WS2812, 1-Wire, PS/2, NEC infrared, DMX512, and new ones written later) without any
-protocol-specific hardware. It is our entry for the
+protocol-specific hardware, as the controller or, for SPI and I2C, as the target device. It is our entry for the
 [Jane Street protocol emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/),
 built on IHP SG13CMOS5L through [Tiny Tapeout](https://tinytapeout.com) (8x4 tiles, 60 MHz).
 
@@ -20,6 +20,9 @@ The idea in one line: **hardware owns timing, C owns logic.**
   runs alone.
 - Any port can also record every edge on a pin with a time stamp, so the chip can decode its
   own bus (a built-in logic analyzer, "sniffer").
+- A port can shift on another device's clock instead of its own timer, so the chip can be the
+  device: an SPI target (modes 0-3, up to 5 MHz SCK) or an I2C target (address match, repeated
+  START, clock stretching). Demos: `sw/examples/spi_target.c`, `sw/examples/i2c_target.c`.
 - Programs are loaded and debugged over a 4-wire SPI port (halt, single step, registers,
   memory) with the Python tool [`tools/mtload`](tools/mtload/README.md).
 
@@ -118,19 +121,21 @@ each one.
 | Check | Result | Where |
 |---|---|---|
 | RTL vs instruction-set simulator, every instruction and every pad every cycle | 2000/2000 core and 6000/6000 port random programs | [test/lockstep.py](test/lockstep.py), write-up 5.1 |
-| Second simulator model written separately (PyTorch, GPU) | 100,000 programs x 6000 cycles, 0 disagreements | [model/gpu_port_fuzz.py](model/gpu_port_fuzz.py), write-up 5.1 |
-| Protocols on the full chip, each checked by a device model and by sigrok decoders | 10 protocols + sniffer + four at once, all pass | [test/](test/), write-up 4 |
+| Second simulator model written separately (PyTorch, GPU) | 100,000 programs x 6000 cycles, 0 disagreements; a later 100,000-program run including external-clock sessions: 0 disagreements | [model/gpu_port_fuzz.py](model/gpu_port_fuzz.py), write-up 5.1 |
+| Protocols on the full chip, each checked by a device model and by sigrok decoders | 10 controller-side protocols + SPI/I2C target roles + sniffer + four at once, all pass | [test/](test/), write-up 4 |
 | Icarus and Verilator | all 32 suites pass on both | [scripts/run-tests.sh](scripts/run-tests.sh), write-up 5.2 |
 | riscv-formal on the core | 44/44 | [formal/](formal/), write-up 5.4 |
-| Formal property proofs (thread isolation, timed port, pin mux, SPI port, MMIO, CRC) | proved; injected bugs caught 11/11 (port), 4/4 (pin mux) | [formal/](formal/), write-up 5.4 |
+| Formal property proofs (thread isolation, timed port incl. external clock, pin mux, SPI port, MMIO, CRC) | proved; injected bugs caught 11/11 (port), 4/4 (pin mux) | [formal/](formal/), write-up 5.4 |
 | RISC-V architectural tests (RV32E) | 39/39 tests, 156/156 checks | [verif/arch-test/README.md](verif/arch-test/README.md) |
 | Code coverage (Verilator) | line 99.6%, toggle 91.3%, expression 99.4% | [scripts/coverage.sh](scripts/coverage.sh), write-up 5.5 |
 | Mutation testing (mcy) | 92-95.5% killed; 97.9-99.5% excluding proved-equivalent mutants | [mutation/RESULTS.txt](mutation/RESULTS.txt) |
-| RTL vs netlist, formal equivalence (EQY) | 927/927 partitions proved, on the synthesized netlist and on the final post-layout netlist | [scripts/eqy.sh](scripts/eqy.sh), write-up 5.7 |
-| Gate-level simulation of the final post-layout netlist | 11/11 full-chip suites pass | [scripts/gl-test.sh](scripts/gl-test.sh), write-up 5.7 |
-| Tiny Tapeout CI on the final chip (commit 1cd0faa) | `gds`, `precheck`, `gl_test` and `viewer` all pass | [.github/workflows/gds.yaml](.github/workflows/gds.yaml) |
-| Local sign-off of the final layout | DRC-clean routing, LVS and antenna pass; setup and hold met at every corner (worst setup slack +0.18 ns, slow corner, 60 MHz) | [docs/STATUS.md](docs/STATUS.md) |
-| IR drop (OpenROAD PSM, separate analysis) | worst 2.77% of VDD over 30 cases | [verif/irdrop/README.md](verif/irdrop/README.md) |
+| RTL vs netlist, formal equivalence (EQY) | 927/927 partitions proved, on the synthesized netlist and on the post-layout netlist of 1cd0faa | [scripts/eqy.sh](scripts/eqy.sh), write-up 5.7 |
+| Gate-level simulation of the post-layout netlist (1cd0faa) | 11/11 full-chip suites pass | [scripts/gl-test.sh](scripts/gl-test.sh), write-up 5.7 |
+| Tiny Tapeout CI on commit 1cd0faa (before the target roles) | `gds`, `precheck`, `gl_test` and `viewer` all pass | [.github/workflows/gds.yaml](.github/workflows/gds.yaml) |
+| Tiny Tapeout CI with the in-flow IR-drop report on (explore-routing 0f64e24) | `gds`, `precheck`, `gl_test` and `viewer` all pass | write-up 6.7 |
+| Tiny Tapeout CI on the final main (target roles + IR report) | TODO: pending | write-up 6.1 |
+| Local full flow of the final main | 0 routing violations, LVS and antenna pass; setup met at every corner (+0.22 ns slow, +6.39 typ, +9.81 fast, 60 MHz), hold met (+0.04 ns); std-cell utilization 75.9% | [docs/STATUS.md](docs/STATUS.md), write-up 6.1 |
+| IR drop | in-flow report on the final main: worst 0.45 mV (VPWR and VGND, typ); separate 30-case analysis of 1cd0faa: worst 2.77% of VDD | [verif/irdrop/README.md](verif/irdrop/README.md) |
 | I2C pads at transistor level (ngspice, PDK models, corners) | works with 4.7 kOhm pull-ups; see datasheet | [verif/analog/README.md](verif/analog/README.md) |
 | FPGA (Vivado netlist of the same RTL) | timing met at 60 MHz; all full-chip suites pass on the netlist | [fpga/README.md](fpga/README.md) |
 
