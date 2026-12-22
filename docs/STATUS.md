@@ -3,7 +3,7 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 13:25; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 13:55; keep this block current)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -136,6 +136,17 @@ Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is
   PASS, riscv-formal 43/44 (pc_fwd running), GL running (runs/gl_rfpipe.done). Write-up 6.8 drafted
   on branch rfpipe. Local TT precheck: 7 checks pass; 3 KLayout DRC decks need a Ruby KLayout
   (downloading klayout 0.30.14 deb to tools/downloads, runs/dl_klayout.done; then runs/precheck.sh).
+- **MODEL bug found and fixed (13:45), RTL unchanged:** the ISS and GPU ISS selected a port's in pin
+  with the NEW CFG in the cycle of a CFG write; the RTL (always, also main) uses it one cycle later.
+  Visible only with FRAME (false START/STOP in the model). 6 of the 50 random port programs that only
+  scripts/coverage.sh ran failed on main too. Fix = branch rfpipe 823e9c7 (ports.py, gpu_iss.py, unit
+  test, info.md note, new suite `ports_random` in run-tests.sh); 250 random programs + directed + model
+  tests PASS after it. MUST go into main with rfpipe. TODO after mutation testing ends: same note
+  (clear STATUS[11]/[12] after changing pins with FRAME) in sw/include/metronome.h.
+- rfpipe also: full local TT precheck PASS incl. IHP DRC (tools/klayout-ruby); FPGA bitstreams rebuilt
+  (fpga/out/build_60, build_50 in the worktree): 60 MHz WNS +0.061, 50 MHz +1.519 ns, 6,146 LUTs.
+  Running (rfpipe/runs/*.done): gl_rfpipe, pc_fwd_rfpipe (yices; the -j2 run never started it),
+  coverage_rfpipe, quality_rfpipe (mutation mt_core), portfuzz_rfpipe (1,800 more random programs).
 - **`rfpipe` local build: ROUTED AND TIMING-CLEAN (12:56).** Setup slow corner +0.725 ns (tgt20
   +0.074), hold fast corner +0.039 (tgt20 +0.032), 0 routing / 0 antenna violations, wire 2.22 m
   (2.45), slew warnings 29 (55). Layout checks (DRC/LVS) running; then GL tests + EQY on its final
