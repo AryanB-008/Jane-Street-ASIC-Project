@@ -1,4 +1,4 @@
-/* 10BASE-T transmitter on two timed ports. Overview and timing in include/eth10.h. */
+/* 10BASE-T transmitter and receiver on timed ports. Overview and timing in include/eth10.h. */
 #include "eth10.h"
 
 /* Cycles between reading NOW and a scheduled start: room for the stores that set it up (12

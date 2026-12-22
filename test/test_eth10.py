@@ -1,5 +1,5 @@
-"""10BASE-T Ethernet transmitter in C on the full chip (sw/examples/eth_udp.c, sw/lib/eth10.c), at
-real timing for a 60 MHz chip: 50 ns half-bits = 3 clocks.
+"""10BASE-T Ethernet in C on the full chip (sw/lib/eth10.c; sw/examples/eth_udp.c sends,
+eth_rx.c receives), at real timing for a 60 MHz chip: 50 ns half-bits = 3 clocks.
 
 TD+ uo_out[0], TD- uo_out[1]. Independent checks:
 1. the receiver model (test/models/eth10_rx.py, written from IEEE 802.3): clock recovery from
@@ -11,6 +11,9 @@ TD+ uo_out[0], TD- uo_out[1]. Independent checks:
 3. the ISS running the same program with the same settings: every edge of both pins on the
    same cycle (relative to the first edge);
 4. what the program reports (frames sent, frames damaged).
+Receiver (test_eth10_rx_*): RD uio[2] gets the standard's signal from a station with its own
+clock (+-200 ppm, random phase, +-5 ns jitter on every edge, edges at any picosecond between
+the chip's clock edges); every byte must arrive, and the program answers over TD+ / TD-.
 Run: make -C test TB=tb TESTS=test_eth10 WAVES=0 SIM_BUILD=sim_build/rtl_eth10 [COCOTB_TEST_FILTER=...]
 """
 import os
@@ -19,10 +22,12 @@ import sys
 import zlib
 
 import cocotb
-from cocotb.triggers import ClockCycles
+from cocotb.triggers import ClockCycles, Timer
+from cocotb.utils import get_sim_time
 
 from system_util import HERE, setup, wait_status
-from models.eth10_rx import Eth10Receiver, parse_udp
+from models.eth10_rx import Eth10Receiver, line_signal, parse_udp
+from models.pins import Pin
 from test_protocols import CLK_NS, Program
 
 sys.path.insert(0, os.path.join(HERE, "..", "model"))
@@ -83,7 +88,6 @@ async def run(dut, cycles, blobs=(), link_ms=(8.0, 24.0), compare=True, **settin
     await ClockCycles(dut.clk, cycles)
     s = await wait_status(ld, lambda s: s[0] == ST_EBREAK, timeout_frames=4000)
     assert s[0] == ST_EBREAK and await prog.get("done") == 0x600D
-    from cocotb.utils import get_sim_time
     # the program has ended; what follows it is not judged as "line silent"
     end = rx.edges[-1][0] / NS + 1000
     assert end <= int(get_sim_time("ns")) / CLK_NS + 1000
@@ -205,3 +209,73 @@ async def test_eth10_link_realtime(dut):
     t = [p[0] for p in r.pulses]
     assert all(abs(p[1] - 100) < 1e-3 for p in r.pulses)
     assert abs(t[1] - t[0] - 16e6) < 1e-2 and abs(t[2] - r.frames[0].t_end - 16e6) < 1e-2
+
+
+# ------------------------------------------------------------------------------ receiver
+
+RD_UIO = 2                      # uio[2]: the line receiver's output
+
+
+async def station(dut, frames, rng, ppm, jitter_ns, gap_ns, first_ns):
+    """Another station on the line: sends the frames with its own clock (`ppm` off), a random
+    phase and jitter on every edge. Times in ns of real time; one chip cycle is CLK_NS of
+    simulation time."""
+    scale = CLK_NS / NS * 1000                                     # ns -> ps of simulation
+    pin = Pin((dut.uio_in, RD_UIO))
+    pin.write(0)
+    t0, now, last = first_ns + rng.uniform(0, NS), 0, 0
+    for f in frames:
+        for t, p, _ in line_signal(f):
+            if p == last:
+                continue
+            at = round((t0 + t * (1 + ppm * 1e-6) + rng.uniform(-jitter_ns, jitter_ns)) * scale)
+            await Timer(at - now, "ps")
+            now, last = at, p
+            pin.write(p)
+        t0 = now / scale + gap_ns
+
+
+async def receive(dut, sizes, ppm, echo):
+    """Random frames of the given sizes from a station `ppm` off; the program must return every
+    byte (last frame, read back) and, with echo, send every frame back."""
+    rng = random.Random(SEED * 31 + sizes[0] + ppm)
+    frames = [with_fcs(rng.randbytes(n)) for n in sizes]
+    ld = await setup(dut, div=4)
+    prog = Program(ld, "eth_rx")
+    await prog.load()
+    await prog.set("want", len(frames))
+    await prog.set("echo", echo)
+    rx = Eth10Receiver(NS).start((dut.uo_out, 0), (dut.uo_out, 1), CLK_NS)
+    gap = 100_000 + 3.0 * 1000 * max(sizes) * (1 + echo)          # time to check and answer
+    await ld.run(1)
+    await station(dut, frames, rng, ppm, 5.0, gap, 20_000)
+    await ClockCycles(dut.clk, int(gap / NS))
+    s = await wait_status(ld, lambda s: s[0] == ST_EBREAK, timeout_frames=4000)
+    assert s[0] == ST_EBREAK and await prog.get("done") == 0x600D
+    assert (await prog.get("good"), await prog.get("bad")) == (len(frames), 0)
+    n = await prog.get("result")
+    assert n == len(frames[-1]) - 4
+    got = await prog.get_bytes("frame", (n + 7) & ~3)
+    f = frames[-1]
+    assert got[:n] == (f[6:12] + f[:6] + f[12:-4] if echo else f[:-4])
+    r = rx.decode(rx.edges[-1][0] / NS + 1000)
+    assert r.errors == [], r.errors[:3]
+    assert [x.data for x in r.frames] == \
+        [with_fcs(f[6:12] + f[:6] + f[12:-4]) for f in frames] * echo
+    assert await prog.get("echo_errors") == 0
+    dut._log.info("%d frames received, %d sent back", len(frames), len(r.frames))
+
+
+@cocotb.test()
+@cocotb.parametrize(ppm=[-200, 200])
+async def test_eth10_rx_short(dut, ppm):
+    """Five short frames and one of 300 bytes, each answered; clocks +-200 ppm apart (both
+    stations at the standard's limit), +-5 ns jitter."""
+    await receive(dut, [60, 61, 62, 63, 97, 300], ppm, 1)
+
+
+@cocotb.test()
+@cocotb.parametrize(ppm=[-200, 200])
+async def test_eth10_rx_large(dut, ppm):
+    """The largest frame."""
+    await receive(dut, [1514], ppm, 0)

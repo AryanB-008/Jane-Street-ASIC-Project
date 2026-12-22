@@ -1,5 +1,5 @@
 /* 10BASE-T receiver: `want` frames on RD = uio[2] (the output of a line receiver behind the
- * transformer, low when the line is idle). Ports 0 and 1 sample, port 2 captures edges.
+ * transformer, steady when the line is idle). Ports 0 and 1 sample, port 2 captures edges.
  * With echo = 1 each good frame goes back to its sender (the two MAC addresses swapped) on
  * TD+ uo_out[0] / TD- uo_out[1]. Link pulses are sent all the time. The last frame stays in
  * `frame`; the host may change the settings after loading. */

@@ -51,6 +51,8 @@ eth10_large|make -s -C test TB=tb TESTS=test_eth10 WAVES=0 SIM_BUILD=sim_build/r
 eth10_udp|make -s -C test TB=tb TESTS=test_eth10 WAVES=0 SIM_BUILD=sim_build/rtl_eth10_udp COCOTB_TEST_FILTER=test_eth10_udp
 eth10_timing|make -s -C test TB=tb TESTS=test_eth10 WAVES=0 SIM_BUILD=sim_build/rtl_eth10_timing COCOTB_TEST_FILTER=test_eth10_timing
 eth10_link|make -s -C test TB=tb TESTS=test_eth10 WAVES=0 SIM_BUILD=sim_build/rtl_eth10_link COCOTB_TEST_FILTER=test_eth10_link
+eth10_rx_short|make -s -C test TB=tb TESTS=test_eth10 WAVES=0 SIM_BUILD=sim_build/rtl_eth10_rx_short COCOTB_TEST_FILTER=test_eth10_rx_short
+eth10_rx_large|make -s -C test TB=tb TESTS=test_eth10 WAVES=0 SIM_BUILD=sim_build/rtl_eth10_rx_large COCOTB_TEST_FILTER=test_eth10_rx_large
 mtload|python -m pytest -q tools/mtload/tests
 fpga_wrapper|make -s -C fpga/sim WAVES=0
 fpga_bridge|make -s -C fpga/sim TB=tb_bridge TESTS=test_bridge WAVES=0

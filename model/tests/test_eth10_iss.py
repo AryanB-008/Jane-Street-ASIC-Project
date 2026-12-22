@@ -373,6 +373,19 @@ def test_receive_random_stations_iss(wire, ppm, n):
         assert margin > 2.0
 
 
+def test_receive_idle_high_iss():
+    """A line receiver whose output rests high instead of low."""
+    rng = random.Random(12)
+    for k in range(12):
+        f = with_fcs(rng.randbytes(rng.choice([60, 61, 200])))
+        t0 = 15000 + rng.uniform(0, 2000)
+        ev = station(f, rng, t0, rng.choice([-200, 200]), 5.0)
+        # high before the first bit, whose first half is low, and high after the last
+        ev = [(0, 1), (t0 + rng.uniform(-5, 5), 0)] + ev[:-1]
+        p = run_line(ev, rng.uniform(0, NS), want=1)
+        assert (result(p), p.bytes("frame", len(f))) == (len(f) - 4, f), k
+
+
 def test_receive_needs_the_tracking():
     """The simple receiver (one port, never corrected) for comparison: at 100 ppm it is good for
     minimum frames only, at 200 ppm not even for these."""
@@ -456,7 +469,7 @@ def test_receive_then_answer_iss():
             last[0] = v
     p.m.step = spy
     ev, ends = frames_on_line(rng, [f, f], 400_000, ppm=100)
-    run_line(ev, 5.0, prog=p, echo=1, link_cycles=12000, until=400_000)
+    run_line(ev, 5.0, prog=p, echo=1, link_cycles=12000, until=900_000)
     r = rx.decode(p.m.cycle)
     assert r.errors == [] and len(r.pulses) >= 2 and p.word("echo_errors") == 0
     assert [x.data for x in r.frames] == [with_fcs(f[6:12] + f[:6] + f[12:-4])] * 2

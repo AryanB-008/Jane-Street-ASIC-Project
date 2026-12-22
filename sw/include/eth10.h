@@ -15,8 +15,8 @@
  *                without them, so an idle program calls eth10_idle() or eth10_poll().
  *
  * The frame is encoded while it is sent: 16 data bits become one 32-bit port word every 96
- * cycles = 24 instructions of one thread; the loop needs 19. The threads' slots are fixed, so
- * no other thread can slow it down. The FCS comes from port kn's CRC unit in a pass over the
+ * cycles = 24 instructions of one thread; the loop needs 19. The threads' slots are fixed: no
+ * other thread can slow it down. The FCS comes from port kn's CRC unit in a pass over the
  * buffer before the frame (16 cycles per byte; the pins stay low). Largest frame: the
  * standard's 1514 bytes + FCS; it fits in DMEM.
  *
@@ -30,12 +30,12 @@
  * one cycle (17 ns) between two words. The third port captures edges with their cycle; one
  * edge per word tells whether the grid is still in place. That follows any clock difference
  * two Ethernet stations may have, for any frame length. The FCS decides whether a frame was
- * received correctly. After a frame the program needs time (1.2 us per byte, at least 70 us) to
- * align and check it; frames that arrive meanwhile are lost.
+ * received correctly. After a frame the program needs time to align and check it (75 us for the
+ * shortest, 0.8 ms for the longest); frames that arrive meanwhile are lost.
  *
  * No carrier sense or collision detection: use a full-duplex link or one where only one end
  * talks at a time. TD+ / TD- need a line driver and a transformer, RD a transformer and a
- * line receiver that gives one logic signal, low when the line is idle.
+ * line receiver that gives one logic signal, steady (low or high) when the line is idle.
  */
 #ifndef ETH10_H
 #define ETH10_H
