@@ -3,7 +3,7 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 13:55; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 14:00; keep this block current)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -127,6 +127,12 @@ Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is
   re-measured (rfpipe +0.026, latch +0.01, m2b -0.11). Wire 3.12 m (rfpipe 2.94), overflow 0.
   Only quick suites + the adder proof done so far: full regression, riscv-formal, GL, EQY to do.
 - Routing CPU, first 3 passes: tgt20 13.8 h, m2b 4.9, latch 3.9, rfpipe 4.1 (local, machine shared).
+- **`rfpipe` PASSED OFFICIAL CI (13:51): gds 2 h 09 min, precheck, gl_test, viewer all green**
+  (explore-routing 66e206d, run 50986086388; test and docs workflows green too). Its src/, test/ and
+  info.yaml are identical to branch rfpipe. NEXT: finish gl_rfpipe, pc_fwd_rfpipe, quality_rfpipe
+  (mutation); update README / info.md / write-up numbers (6.1, 6.8, 5.5, 7) and the pnr.sdc comment;
+  merge rfpipe into main (trial merge: no conflicts); ASK the owner before pushing main (one push,
+  it starts a new ~2 h 10 min CI run). Other CI runs (ant30, m2b, fastmem) no longer matter.
 - **LEADING CANDIDATE = `rfpipe`** (branch rfpipe; CI = explore-routing round 14, 66e206d, limit ~17:30).
   After routing it beats `fastmem` (+0.725 vs +0.196 ns setup slow, +0.039 vs +0.021 ns hold fast,
   wire 2.22 vs 2.38 m), although fastmem looked better before routing (+0.31 vs +0.19): do not rank
