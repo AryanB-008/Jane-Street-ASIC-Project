@@ -350,3 +350,114 @@ def test_model_checks_ip_and_udp():
         with pytest.raises(ValueError, match=text):
             parse_udp(bytes(d))
     assert inet_sum(good[14:34]) == 0xFFFF
+
+
+# ------------------------------------------------------------------------------ receiver
+# eth10_recv() in sw/examples/eth_rx.c. The signal is the standard's (line_signal() above, which
+# the receiver model accepts), sent by a station with its own clock, phase and edge jitter.
+# Larger numbers of trials: model/eth10_rx_trials.py.
+
+sys.path.insert(0, os.path.join(HERE, ".."))
+from eth10_rx_trials import result, run_line, single_port, station, trial  # noqa: E402
+
+
+@pytest.mark.parametrize("wire,ppm,n", [(72, 200, 40), (72, -200, 40), (73, 100, 20),
+                                        (300, -200, 15), (1526, 200, 5), (1526, -200, 5)])
+def test_receive_random_stations_iss(wire, ppm, n):
+    """+-200 ppm is both stations at the standard's limit (100 ppm each), 1526 bytes the longest
+    frame. Edges jitter by +-5 ns; no sample may come closer than 2 ns to an edge."""
+    rng = random.Random(wire + ppm)
+    for k in range(n):
+        ok, r, margin = trial(rng, wire, ppm, 5.0)
+        assert ok, (k, r)
+        assert margin > 2.0
+
+
+def test_receive_needs_the_tracking():
+    """The simple receiver (one port, never corrected) for comparison: at 100 ppm it is good for
+    minimum frames only, at 200 ppm not even for these."""
+    assert 72 <= single_port(5000, 100).min() // 16 < 150
+    assert single_port(5000, 200).min() // 16 < 72
+
+
+def frames_on_line(rng, bodies, gap_ns, ppm=0.0, jitter=5.0, t0=20000.0, **kw):
+    ev, ends = [], []
+    for b in bodies:
+        ev += station(b, rng, t0, ppm, jitter, **kw)
+        ends.append(ev[-1][0])
+        t0 = ends[-1] + gap_ns
+    return ev, ends
+
+
+def collect(got):
+    def each(p, ns):
+        r = result(p)
+        got.append((r, p.bytes("frame", r + 4) if r > 0 else b"", ns))
+    return each
+
+
+def test_receive_a_sequence_iss():
+    """Good frames of many sizes, a damaged one, one too short, link pulses and noise between
+    them: every good frame arrives, everything else is an error or nothing."""
+    rng = random.Random(8)
+    good = [with_fcs(rng.randbytes(n)) for n in (60, 61, 200, 62, 700, 63)]
+    bad = bytearray(good[2])
+    bad[77] ^= 4
+    runt = with_fcs(rng.randbytes(40))
+    seq = [good[0], good[1], bytes(bad), good[2], runt, good[3], good[4], good[5]]
+    ev, ends = frames_on_line(rng, seq, 1_200_000, ppm=-150)
+    extra = []
+    for e in ends[:-1]:                       # after each frame: a link pulse, then noise
+        t = e + 700_000
+        extra += [(t, 1), (t + 100, 0)]
+        t += 100_000
+        for _ in range(rng.randrange(3, 40)):
+            t += rng.uniform(20, 900)
+            extra.append((t, 1))
+            t += rng.uniform(20, 900)
+            extra.append((t, 0))
+    got = []
+    p = run_line(sorted(ev + extra), 3.0, each=collect(got), timeout=30_000)
+    frames = [f for r, f, _ in got if r > 0]
+    assert frames == good
+    assert all(r == -3 for r, f, _ in got if r <= 0) and sum(r <= 0 for r, _, _ in got) >= 2
+    assert p.word("timeouts") >= 1 and p.m.status[0] == RUNNING
+
+
+def test_receive_back_to_back_iss():
+    """Two frames with the minimum gap: the first is received, the second is lost (the program is
+    checking the first), the third, 0.1 ms later, is received."""
+    rng = random.Random(9)
+    f = [with_fcs(rng.randbytes(60)) for _ in range(3)]
+    a, ends = frames_on_line(rng, f[:2], 9600)
+    b, _ = frames_on_line(rng, f[2:], 0, t0=ends[1] + 100_000)
+    got = []
+    run_line(a + b, 0.0, each=collect(got), until=300_000)
+    assert [d for r, d, _ in got if r > 0] == [f[0], f[2]]
+
+
+def test_receive_then_answer_iss():
+    """echo = 1: the frame goes back with the addresses swapped, from the ports that received
+    it; the transmit model finds nothing wrong, link pulses included. (Pulses 0.2 ms apart here;
+    one that falls due during a reception waits for its end, hence the limit of 0.5 ms. At real
+    size: 16 ms + at most 2 ms, limit 24.)"""
+    rng = random.Random(10)
+    f = with_fcs(rng.randbytes(99))
+    p = Prog("eth_rx")
+    rx, last = Eth10Receiver(NS, link_ms=(.05, .5)), [None]
+    rx.edge(0, 0, 0)
+    step = p.m.step
+
+    def spy():
+        step()
+        v = p.m.pad_val & 3
+        if v != last[0]:
+            rx.edge(p.m.cycle - 1, v & 1, v >> 1)
+            last[0] = v
+    p.m.step = spy
+    ev, ends = frames_on_line(rng, [f, f], 400_000, ppm=100)
+    run_line(ev, 5.0, prog=p, echo=1, link_cycles=12000, until=400_000)
+    r = rx.decode(p.m.cycle)
+    assert r.errors == [] and len(r.pulses) >= 2 and p.word("echo_errors") == 0
+    assert [x.data for x in r.frames] == [with_fcs(f[6:12] + f[:6] + f[12:-4])] * 2
+    assert r.frames[0].t_start > ends[0] + 9600                      # keeps the gap

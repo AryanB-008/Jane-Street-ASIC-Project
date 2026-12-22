@@ -1,4 +1,5 @@
-/* 10BASE-T Ethernet transmitter on two timed ports. Plain C over metronome.h.
+/* 10BASE-T Ethernet on timed ports: transmitter (two ports) and receiver (these two and a
+ * third). Plain C over metronome.h.
  *
  * Wire: 10 Mbit/s, Manchester: a data bit is two half-bits of 50 ns, 1 = low then high,
  * 0 = high then low, each byte LSB first. 50 ns = 3 cycles at 60 MHz, so a port with
@@ -23,8 +24,18 @@
  * reported: the end-of-frame word is given its exact start cycle, and the port's LATE flag is
  * set if the words before it did not end on that cycle.
  *
- * Transmit only: no carrier sense or collision detection. Use a full-duplex link or one where
- * the other end is quiet. The pins need a line driver and a transformer (docs).
+ * Receiver (eth10_recv(), same thread, nothing else runs in it meanwhile): the two ports take
+ * turns to sample 32 bits each, one sample per bit (PERIOD 6) in the bit's second half, which
+ * is the data bit itself. Each word is started by START_AT, so the sampling grid can move by
+ * one cycle (17 ns) between two words. The third port captures edges with their cycle; one
+ * edge per word tells whether the grid is still in place. That follows any clock difference
+ * two Ethernet stations may have, for any frame length. The FCS decides whether a frame was
+ * received correctly. After a frame the program needs time (1.2 us per byte, at least 70 us) to
+ * align and check it; frames that arrive meanwhile are lost.
+ *
+ * No carrier sense or collision detection: use a full-duplex link or one where only one end
+ * talks at a time. TD+ / TD- need a line driver and a transformer, RD a transformer and a
+ * line receiver that gives one logic signal, low when the line is idle.
  */
 #ifndef ETH10_H
 #define ETH10_H
@@ -35,6 +46,7 @@
 #define ETH10_OK        0
 #define ETH10_ERR_LATE (-1)     /* started late or ran dry: the frame on the wire is damaged */
 #define ETH10_ERR_LEN  (-2)     /* length outside 14..1514; nothing was sent */
+#define ETH10_ERR_FCS  (-3)     /* received something that is not a frame with a correct FCS */
 
 #define ETH10_MIN 60u           /* shorter frames are padded to this (without FCS) */
 #define ETH10_MAX 1514u         /* MAC header + 1500 bytes */
@@ -52,6 +64,7 @@ typedef struct {
     uint32_t t_free;            /* earliest start of the next frame */
     uint32_t t_link;            /* when the next link pulse is due */
     uint32_t t_start;           /* first cycle of the last frame */
+    unsigned ks, pin_rd;        /* receiver: edge-capture port and input pin */
 } eth10_t;
 
 /* Ports kp, kn and the TD+ / TD- pins (push-pull output pins). Both pins low. The fields
@@ -75,6 +88,16 @@ void eth10_idle(eth10_t *e, uint32_t until);
  * every 8 ms). Returns 1 if it sent one, 0 if not, ETH10_ERR_LATE if the line had been silent
  * for more than 24 ms (the other end may have dropped the link). */
 int eth10_poll(eth10_t *e);
+
+/* Receiver, after eth10_init(): port ks captures the edges of pin_rd (any pin; the line
+ * receiver's output). */
+void eth10_rx_init(eth10_t *e, unsigned ks, unsigned pin_rd);
+/* Buffer size to receive frames of up to n bytes (preamble and end of the last words too). */
+#define ETH10_RX_BUF(n) (((n) + 4 + 16 + 3) & ~3)
+/* Wait for a frame until cycle `until` (link pulses go on). Returns its length without the FCS
+ * (60..1514, padding included; data from buf[0], 4-byte aligned), 0 if none came, or
+ * ETH10_ERR_FCS / ETH10_ERR_LATE. */
+int eth10_recv(eth10_t *e, uint8_t *buf, unsigned size, uint32_t until);
 
 /* UDP over IPv4. Port numbers in normal byte order. (The driver copies the addresses in this
  * order: keep it.) */
