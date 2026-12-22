@@ -3,6 +3,8 @@
 //   rdata then holds until the next read.
 // - Byte write mask; a write does not change rdata.
 // - AW selects the macro: 10 -> 1024x32 (4 KB), 11 -> 2048x32 (8 KB).
+// - The macro ignores A_WEN/A_REN while A_MEN is low (and its liberty checks their setup only
+//   when A_MEN is high), so en drives A_MEN alone.
 // - BIST port tied off, A_DLY tied high as the macro requires.
 `default_nettype none
 module mt_sram #(
@@ -21,7 +23,7 @@ module mt_sram #(
     generate
         if (AW == 10) begin : g_1k
             RM_IHPSG13_1P_1024x32_c2_bm_bist u_mem (
-                .A_CLK(clk), .A_MEN(en), .A_WEN(en & we), .A_REN(en & ~we),
+                .A_CLK(clk), .A_MEN(en), .A_WEN(we), .A_REN(~we),
                 .A_ADDR(addr), .A_DIN(wdata), .A_DLY(1'b1), .A_DOUT(rdata), .A_BM(bm),
                 .A_BIST_CLK(1'b0), .A_BIST_EN(1'b0), .A_BIST_MEN(1'b0), .A_BIST_WEN(1'b0),
                 .A_BIST_REN(1'b0), .A_BIST_ADDR({AW{1'b0}}), .A_BIST_DIN(32'd0),
@@ -29,7 +31,7 @@ module mt_sram #(
             );
         end else if (AW == 11) begin : g_2k
             RM_IHPSG13_1P_2048x32_c2_bm_bist u_mem (
-                .A_CLK(clk), .A_MEN(en), .A_WEN(en & we), .A_REN(en & ~we),
+                .A_CLK(clk), .A_MEN(en), .A_WEN(we), .A_REN(~we),
                 .A_ADDR(addr), .A_DIN(wdata), .A_DLY(1'b1), .A_DOUT(rdata), .A_BM(bm),
                 .A_BIST_CLK(1'b0), .A_BIST_EN(1'b0), .A_BIST_MEN(1'b0), .A_BIST_WEN(1'b0),
                 .A_BIST_REN(1'b0), .A_BIST_ADDR({AW{1'b0}}), .A_BIST_DIN(32'd0),

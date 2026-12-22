@@ -202,9 +202,11 @@ module mt_core #(
         else                              next_pc = pc_plus4;
     end
 
-    // memory access (address = rs1 + imm, computed by the ALU as an add)
+    // memory access: address = rs1 + imm, on its own adder. The ALU gives the same value, but
+    // through its operation select, which made the SRAM enables the slowest path in X.
     wire        mem_op   = op_load | op_store;
-    wire [31:0] maddr    = alu_y;
+    wire [31:0] maddr    = x_rs1 + {{20{x_insn[31]}}, x_insn[31:25],
+                                    op_store ? x_insn[11:7] : x_insn[24:20]};
     wire        mis_data = (f3[1:0] == 2'd1 & maddr[0]) | (f3[1:0] == 2'd2 & maddr[1:0] != 2'd0);
     wire        in_dmem  = maddr[31:28] == 4'h1 & maddr[27:DAW+2] == {(26-DAW){1'b0}};
     wire        in_mmio  = maddr[31:16] == 16'h2000;
@@ -489,6 +491,8 @@ module mt_core #(
     always @(*) if (rst_n && rf_wen && rf_widx != 4'd0)
         assert ((w_rf_we && rf_whart == w_hart && rf_widx == w_insn[10:7]) ||
                 (rf_dbg_wr && rf_whart == rf_pend_hart && rf_widx == rf_pend_idx));
+    // the memory address adder agrees with the ALU for every load and store
+    always @(*) if (mem_op) assert (maddr == alu_y);
     // a debug write never lands on a running thread's register in the same cycle as that
     // thread's own write (the port is shared, the debug write waits)
     always @(*) if (rf_dbg_wr) assert (!w_rf_we);
