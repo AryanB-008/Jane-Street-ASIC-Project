@@ -154,22 +154,33 @@ mt_port_put(0, 0x200u | ('A' << 1));   /* start bit, 8 data bits, stop bit */
 - `sw/lib/nec_ir.c`: NEC infrared send (38 kHz carrier from a port) and receive (from
   edge-capture time stamps), repeat codes, extended addresses;
 - `sw/lib/dmx.c`: DMX512 transmitter, E1.11 BREAK/MAB, short packets padded to the minimum
-  packet time.
+  packet time;
+- `sw/lib/usb_ls.c`: USB low-speed device (1.5 Mbit/s, 40 clocks per bit): control endpoint and one
+  interrupt IN endpoint, enumeration, standard and HID requests, answers within 7.3 bit times
+  (limit for a device with a fixed cable: 7.5). Uses all four ports and two threads;
+- `sw/lib/can.c`: CAN 2.0A/B node, 11-bit and 29-bit identifiers, data and remote frames,
+  arbitration with retry, ACK, error flags, error counters and bus off; 125, 250 and 500 kbit/s; two
+  ports and two threads. It does not send overload frames;
+- `sw/lib/eth10.c`: 10BASE-T Ethernet. Transmit on two ports (TD+/TD-, 50 ns half-bits = 3 clocks):
+  frames up to 1514 bytes + FCS, UDP/IPv4 with checksums, link pulses, late data reported. Receive
+  with a third port: full-size frames, +-200 ppm clock difference, +-5 ns edge jitter, FCS checked.
 
 Programs are built with `-flto`; all of them fit the 4 KB instruction memory. Code size
-(.text): uart_hello 940 B, uart_echo 2580, spi_flash 1560, i2c_eeprom 2581, jtag_idcode
-2108, swd_mem 2164, ws2812_chain 780, onewire_ds18b20 2496, ps2_keyboard 1704, nec_remote
-2176, dmx_frames 996, sniff 1324, spi_target 336, i2c_target 872, and the largest, all_four,
-3428 bytes.
+(.text): uart_hello 940 B, uart_echo 2580, spi_flash 1560, i2c_eeprom 2536, jtag_idcode
+2092, swd_mem 2164, ws2812_chain 780, onewire_ds18b20 2496, ps2_keyboard 1704, nec_remote
+2176, dmx_frames 996, sniff 1324, spi_target 336, i2c_target 872, all_four 3360, eth_udp
+2728, eth_rx 3056, can_node 3900, and the largest, usb_keyboard, 4076 bytes.
 
 ### Protocols demonstrated (in simulation of the full chip)
 
-Ten protocols: UART TX/RX, SPI controller in modes 0-3 talking to a SPI NOR flash model,
+Thirteen protocols: UART TX/RX, SPI controller in modes 0-3 talking to a SPI NOR flash model,
 I2C controller in standard and fast mode (93.75 and 366 kHz) talking to a 24C02 EEPROM model, a JTAG host
 enumerating a two-device scan chain, an SWD host reading and writing target memory through a
 MEM-AP (with WAIT and FAULT handling), a WS2812 LED chain, a 1-Wire DS18B20 temperature
 sensor, a PS/2 keyboard host, NEC infrared send and receive (the chip decodes its own
-transmission), and a DMX512 transmitter at real E1.11 timing. The chip also plays the device:
+transmission), a DMX512 transmitter at real E1.11 timing, a low-speed USB keyboard plugged into a
+model of a PC, a CAN node on a bus with other nodes, and 10BASE-T Ethernet frames sent and received.
+The chip also plays the device:
 an SPI target in modes 0-3 at up to 5 MHz SCK and an I2C target at 100 and 400 kHz controller
 timing with clock stretching, each against a controller model. Also: the chip capturing and decoding its own UART output with the sniffer, and
 UART, SPI and I2C at once on four threads (`sw/examples/all_four.c`), where each protocol's
@@ -245,7 +256,9 @@ variables in data memory that the host may change after loading and before start
 More examples: `ps2_keyboard.c` (PS/2 host: CLK uio[0], DATA uio[1], open-drain, pull-ups
 to the keyboard's 5 V through a level shifter), `nec_remote.c` (NEC infrared: IR LED driver
 on uo_out[2], 38 kHz; IR receiver module output on uio[4]), `dmx_frames.c` (DMX512 TX on
-uo_out[1] into an RS-485 driver). Target roles (the chip is the device, an outside controller
+uo_out[1] into an RS-485 driver), `usb_keyboard.c` (USB low-speed keyboard that types a line: D+
+uio[0], D- uio[1]), `can_node.c` (CAN: TXD uio[7], RXD uio[6]), `eth_udp.c` (10BASE-T: UDP packets,
+TD+ uo_out[0], TD- uo_out[1]), `eth_rx.c` (receives frames on uio[2] and can send them back). Target roles (the chip is the device, an outside controller
 drives the clock): `spi_target.c` (SPI target, modes 0-3, a 16-byte register file: SCK
 ui_in[3], MOSI ui_in[4], CS# ui_in[5], MISO uo_out[0]; ready flag on uo_out[6]; write
 `[addr][data]`, read `[0x80|addr][dummy][reply]`), `i2c_target.c` (I2C target at address
@@ -264,6 +277,10 @@ pull-ups).
   Arm Cortex-M target with SWD (pull-up on SWDIO), WS2812 LEDs, a DS18B20, a PS/2 keyboard
   with a level shifter, an IR LED driver and a 38 kHz IR receiver module, an RS-485 driver
   for DMX512, an LED, or a logic analyzer on the pins listed above.
+- For USB: about 68 Ohm in series with D+ and D-, 1.5 kOhm from D- to 3.3 V. For CAN: a 3.3 V CAN
+  transceiver. For Ethernet: a line driver, a line receiver and a 10BASE-T transformer; never connect
+  the pins to the cable directly. None of the three has been tried on hardware
+  (`fpga/HARDWARE_TESTS.md`).
 
 **I2C pull-ups.** The `uio` pins use Tiny Tapeout's 4 mA IHP pad, which is weak for I2C: it
 does not reach the spec's VOL <= 0.4 V at a 3 mA sink, and with 1 kOhm pull-ups the line never

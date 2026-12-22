@@ -139,6 +139,11 @@ Save every capture as `docs/demo/hw/<number>.sr`.
       A1): what you type comes back. Then paste 1000 characters: none lost. (Needs the adapter.)
 - [ ] **E2** Which Pmod B pinout is right: the pin finder, `fpga/README.md` section 4. Only needed to use
       Pmods A + B side by side.
+- [ ] **E3** CAN with one jumper, no CAN parts: wire C10 (TXD, `uio[7]`) to C9 (RXD, `uio[6]`) and run
+      `can_node --show tx_res:2 done:1x` -> `tx_res = 2 2` (2 = nobody acknowledged, which is right: it is
+      alone), `done = 0x600D`. Capture C10 at 24 MS/s, decoder CAN at 250000 bit/s: identifier 0x123 with
+      data `01 02 ... 08`, then the extended identifier 0x18DAF110 with `02 10 03`, each sent three times
+      with a missing acknowledge. Again with `period=480` (125 kbit/s) and `period=120` (500 kbit/s).
 - Not possible on this board: `spi_target` uses `ui_in[4]` and `ui_in[5]`, which are wired to switches
   SW0 and SW1 here. It needs other pins in the C file first, or the demo board.
 
@@ -161,7 +166,7 @@ All need a common ground and 3.3 V supply from the Pmod.
 
 ## Stage G: USB, CAN and Ethernet
 
-These drivers are new (2026-12-22) and still on local branches; commands are final once merged.
+These drivers were added on 2026-12-22, after the chip was finished. None has been on hardware yet.
 
 **USB keyboard** (`usb_keyboard`, 60 MHz bitstream only). Parts: USB breakout board (no need to cut the
 cable), two resistors of about 68 Ohm, one of 1.5 kOhm, ideally an old USB hub between board and PC.
@@ -176,14 +181,18 @@ Leave the 5 V pin open. Start the program first, then plug the cable in.
 - [ ] **G5** Capture D+ and D- at 24 MS/s, decoders "USB signalling" (low-speed) and "USB packet": no CRC
       errors. Measure the time from the end of a PC packet to our answer: at most 5 us (7.5 bits). (*)
 - [ ] **G6** Try a Windows PC and a USB 3 port. (*)
-- [ ] **G7** Signal quality with an oscilloscope, if one is available: edges clean, levels 0 and 3.3 V.
+- [ ] **G7** Signal quality with an oscilloscope, if one is available: edges clean, levels 0 and 3.3 V. On the
+      real chip this matters more: its 4 mA pads are weaker than the FPGA's.
 
 **CAN** (`can_node`). Parts: 3.3 V CAN transceiver (SN65HVD230 module) and a second CAN device (USB-CAN
 adapter or a second board); 120 Ohm at both ends. TXD is `uio[7]` = C10, RXD is `uio[6]` = C9.
 
-- [ ] **G8** 250 kbit/s: the other device receives our two frames and we get its acknowledge. (*)
-- [ ] **G9** It sends to us: data and identifier correct; 125 and 500 kbit/s too. (*)
-- [ ] **G10** Without the other device: `can_node` reports "no acknowledge" and does not hang. (*)
+- [ ] **G8** Do E3 first. Then with the transceiver and the other device at 250 kbit/s: it receives our two
+      frames, and `can_node --show tx_res:2 done:1x` gives `tx_res = 0 0` (both acknowledged). (*)
+- [ ] **G9** `can_node --set n_tx=0 n_rx=5 --wait 30 --show rx_n`: send five frames from the other device;
+      `rx_n = 5`. Then 125 and 500 kbit/s (`period=480`, `period=120`; both ends the same). (*)
+- [ ] **G10** Unplug the bus while it sends: errors are reported, nothing hangs, and it works again after
+      plugging in and restarting the program. (*)
 
 **Ethernet, 10BASE-T** (`eth_udp`, `eth_rx`). Parts: a transformer socket (RJ45 "MagJack") and a line
 driver/receiver; exact circuit to be written before trying. TD+ A1, TD- A2, RD A9. Seeing the signal needs
@@ -192,10 +201,10 @@ an analyzer with 100 MS/s or more.
 - [ ] **G11** `eth_udp --wait 15 --show sent errors done:1x` with only the analyzer (100 MS/s or more, 200 is
       better): for 2 s only link pulses on TD+, 100 ns wide, one every 16 ms; then 10 frames, 1 s apart. In
       a frame the shortest pulse is 50 ns, TD- is always the opposite of TD+, the frame lasts 69.6 us and
-      ends with TD+ high for 300 ns. `sent = 10`, `errors = 0`, `done = 0x600D`. (*)
+      ends with TD+ high for 300 ns. `sent = 10`, `errors = 0`, `done = 0x600D`.
 - [ ] **G12** `eth_udp --set burst=2 frames=3 --keep`: 9.9 us from the last data bit to the next frame. (*)
 - [ ] **G13** The chip notices its own mistakes: `eth_udp --set period=2 frames=3 --wait 8 --show sent errors`:
-      `errors` equals `sent` (the program cannot keep up at that speed, and says so). (*)
+      `errors` equals `sent` (the program cannot keep up at that speed, and says so).
 - [ ] **G14** With transformer and line driver, on a PC's network port set to 10 Mbit/s full duplex: the
       link light comes on. Some 2.5 Gbit/s ports cannot do 10 Mbit/s at all: try an older one. (*)
 - [ ] **G15** `nc -ul 5005` on the PC prints `Hello from Metronome, packet 0000`, `0001`, ... Wireshark shows

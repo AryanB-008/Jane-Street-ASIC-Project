@@ -238,7 +238,7 @@ Screen: the chip layout (the GDS render from the final CI build, `gds` workflow 
 the Tiny Tapeout viewer link) and the README.
 
 Narration:
-> "Ten protocols today, written in C, and new ones are just another C file. Metronome:
+> "Thirteen protocols today, written in C, three of them after the chip was finished. Metronome:
 > hardware owns timing, C owns logic. Thanks for watching."
 
 ---

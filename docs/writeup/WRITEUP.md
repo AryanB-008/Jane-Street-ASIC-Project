@@ -33,8 +33,8 @@ deadline is never silent.
 
 Two decisions follow: **only C** (the one assembly file is the start-up code
 `sw/lib/crt0.S`), and **no protocol-specific hardware**: the ports shift, time and compute CRCs
-but do not know what a UART is. Ten controller-side protocols, plus SPI and I2C target
-(device) roles (section 4), are C code on the same ports; each new driver tested this rule, and
+but do not know what a UART is. Thirteen protocols, plus SPI and I2C target (device) roles
+(section 4), are C code on the same ports, three of them written after the chip was finished (4.6); each new driver tested this rule, and
 its limits are listed in section 8.
 
 ## 2. Architecture
@@ -171,20 +171,20 @@ All results are RTL simulations of the whole chip with the IHP SRAM models, the 
 loaded through the SPI load port by `tools/mtload` as on silicon. Each wire is checked by **at
 least two independent oracles**: a cocotb device model as the far end (`test/models/`), and
 unmodified **sigrok** decoders run on a per-cycle recording of the pads with a 60 MHz time base
-(`test/sigrok_decode.py`). Neither shares code with the chip, the ISS or the drivers.
+(`test/sigrok_decode.py`; it has no 10BASE-T decoder, see 4.6). Neither shares code with the chip, the ISS or the drivers.
 Gate-level: section 5.7. Not yet run on hardware.
 
 ### 4.1 Summary
 
-.text of each example after `-flto`, measured with `riscv-none-elf-size` on `main` at 9eb4f7b
-(IMEM is 4096 B; data and constants live in DMEM, `sw/lib/link.ld`):
+The .text section of each example after `-flto`, i.e. the bytes it takes in the 4096 B IMEM (data and
+constants live in DMEM, `sw/lib/link.ld`):
 
 | Protocol | Driver | Example (.text) | Checked by | Source |
 |---|---|---|---|---|
 | UART TX/RX | `uart.c` | uart_hello 940 B, uart_echo 2580 B | model, sigrok `uart` | 08146ce, 2567cf3, a014200 |
 | SPI controller, modes 0-3 | `spi.c` | spi_flash 1560 B | NOR flash model, sigrok `spi` | 20f6a8b |
-| I2C controller, 93.75/366 kHz | `i2c.c` | i2c_eeprom 2581 B | 24C02 model, UM10204 timings with RC rise, sigrok `i2c` | 954fd9e, 5df4287 |
-| JTAG host | `jtag.c` | jtag_idcode 2108 B | 2-device TAP chain model, sigrok `jtag` | fd7fa81 |
+| I2C controller, 93.75/366 kHz | `i2c.c` | i2c_eeprom 2536 B | 24C02 model, UM10204 timings with RC rise, sigrok `i2c` | 954fd9e, 5df4287 |
+| JTAG host | `jtag.c` | jtag_idcode 2092 B | 2-device TAP chain model, sigrok `jtag` | fd7fa81 |
 | SWD host | `swd.c` | swd_mem 2164 B | SWJ-DP + MEM-AP model, sigrok `swd` | fd7fa81 |
 | WS2812 LED chain | `ws2812.c` | ws2812_chain 780 B | chain model, every edge to the cycle, sigrok `rgb_led_ws281x` | b077d25 |
 | 1-Wire + DS18B20 | `onewire.c` | onewire_ds18b20 2496 B | DS18B20 model (Maxim timing), sigrok `onewire_link`/`onewire_network` | 57f8587 |
@@ -193,11 +193,13 @@ Gate-level: section 5.7. Not yet run on hardware.
 | DMX512 TX | `dmx.c` | dmx_frames 996 B | E1.11 receiver model, sigrok `dmx512` | edd09d4 |
 | SPI target, modes 0-3 | example only | spi_target 336 B* | SPI controller model, sigrok `spi` | c4d0039 |
 | I2C target, stretching | example only | i2c_target 872 B* | I2C controller model with stretching, sigrok `i2c` | c4d0039 |
+| USB low-speed device (keyboard) | `usb_ls.c` | usb_keyboard 4076 B | PC host model, sigrok `usb_signalling`/`usb_packet` | 9b4b2bf, dac7b6f |
+| CAN 2.0A/B node, to 500 kbit/s | `can.c` | can_node 3900 B | bus model with other nodes, sigrok `can` | 4a2f5ec |
+| 10BASE-T Ethernet, TX and RX | `eth10.c` | eth_udp 2728 B, eth_rx 3056 B | receiver and sender models, a second decoder, `tcpdump` | 66c7106, b81c2e7 |
 
 \* measured on main at bec0be3, after the merge.
 
-Also: the sniffer demo `sniff.c` 1324 B, and `all_four.c` (UART + SPI + I2C + blink) 3428 B,
-the largest program. LTO saved 8 to 14% per program [28b3339]; `-fno-ipa-reference-addressable`
+Also: the sniffer demo `sniff.c` 1324 B, and `all_four.c` (UART + SPI + I2C + blink) 3360 B. LTO saved 8 to 14% per program [28b3339]; `-fno-ipa-reference-addressable`
 keeps it from deleting result buffers the host reads by ELF symbol.
 
 ### 4.2 The first five: UART, SPI, I2C, JTAG, SWD
@@ -291,6 +293,43 @@ speed where the target must stretch. Checks: the controller's view against a reg
 model, the program's DMEM, sigrok's `spi` and `i2c` decoders, no pad ever driving 1, and the
 I2C data set-up time. RTL lockstep, the GPU fuzz (100,000 programs including external-clock
 sessions, 0 disagreements [49458c1]) and formal (5.4) cover the same rules.
+
+### 4.6 Three protocols the chip was not designed for: USB, CAN, Ethernet
+
+The hardware was finished and through the Tiny Tapeout flow when we asked whether it could also speak
+low-speed USB, CAN and 10BASE-T. An early plan had assumed that they need line coders and clock
+recovery in hardware. They did not: all three are C code on the unchanged chip.
+
+**USB low-speed device** [9b4b2bf, dac7b6f; `test/test_usb.py`, `model/tests/test_usb_iss.py`]. A host's
+bit clock is accurate to 0.05%, so over the longest packet (112 bits) the sampling point moves by less
+than a tenth of a bit: one start on the first edge is enough. Two ports sample D+ and D- in 4-bit words;
+in the 40 instructions each word lasts, one thread undoes NRZI and bit stuffing with a table look-up and
+runs the CRC-16. The hard part is the answer, due 7.5 bit times after the host's packet: it is queued on
+two more ports while the packet is still arriving, so only the check and the start remain. It answers in
+at most 7.3 bit times. A model of a PC enumerates the device in the order Linux and Windows use and reads
+its keys; the tests include a clock 0.25% off with 25 ns of edge jitter, damaged packets, lost
+handshakes and resets. sigrok sees the same packets.
+
+**CAN 2.0A/B node** [4a2f5ec; `test/test_can.py`, `model/tests/test_can_iss.py`]. One thread follows every
+frame on the bus: it samples each bit through a timed port, corrects its clock on falling edges, removes
+stuff bits, checks the CRC-15 with the port's CRC unit and drives the ACK bit in time. A second thread
+sends, one bit at a time, and stops before the next bit if it loses arbitration. It works at 125, 250 and
+500 kbit/s with clocks 1% apart, against a bus model with other nodes. At 500 kbit/s a thread has 30
+instructions per bit and the tightest register write is 6 clocks early; at 1 Mbit/s 15 remain, and it
+does not work.
+
+**10BASE-T Ethernet** [66c7106, b81c2e7; `test/test_eth10.py`, `model/tests/test_eth10_iss.py`]. At 60 MHz a
+Manchester half-bit is exactly three clocks, so two ports started on the same cycle drive TD+ and TD-. One
+thread encodes the frame while it is sent (19 of the 24 instructions it has per 16 data bits), so the
+largest standard frame fits. To receive, two ports take turns sampling 32 bits while a third time-stamps
+edges, and the C code moves the sampling by one clock when the edges drift. With +-200 ppm clock difference
+and +-5 ns jitter on every edge, 5000 shortest and 600 longest frames arrived without an error
+(`model/eth10_rx_trials.py`); at +-8 ns some are lost. So it receives on a short, clean link; it is not a
+standard-compliant receiver. sigrok has no 10BASE-T decoder: a receiver model written from the standard's
+rules and a second, separately written decoder
+(`model/tests/test_independent_decoders.py`) check the frames instead.
+
+None of the three has been tried on real hardware yet.
 
 ## 5. Verification methodology
 
@@ -653,8 +692,10 @@ model. Not yet tried on a real board (`tools/mtload/README.md`).
    target's clock stretching but does not follow it; PERIOD, WIDTH and bit order must not change
    during a transfer.
 
-**Other limits.** IMEM is 4 KB (largest program 3428 B). Not done: line coders (NRZI, bit
-stuffing, Manchester), clock recovery, USB low speed, CAN. Nothing is verified on hardware.
+**Other limits.** IMEM is 4 KB; the USB keyboard takes 4076 B and all four ports, so nothing else runs
+beside it. Line coding (NRZI, bit stuffing, Manchester) and clock recovery are done in C, which sets the
+limits in 4.6: CAN to 500 kbit/s, Ethernet reception only with little jitter, one frame at a time. Full-speed
+USB and 100 Mbit Ethernet are out of reach. Nothing is verified on hardware.
 
 ## 9. How AI assistance was used
 
@@ -690,6 +731,9 @@ the disclosure instead); and the checks only a human can do on hardware.
   showed it (6.3). The area estimate was taken as a proxy for "will route" (build #4 showed it
   is not), and the flow's own pre-route timing hid an 8 ns miss (6.5). Lesson: before trusting
   an estimate, check what it was calibrated on.
+- **Calling something impossible without trying it.** Claude told the owner that USB and Ethernet
+  needed hardware the chip lacks. The owner asked again; a short test showed that Ethernet
+  transmission already worked, and all three missing protocols followed (4.6).
 - **Runs tied to a session.** Reboots repeatedly killed long runs (sessions 10-12). The owner's
   rule since: every long run goes through `scripts/detach.sh`, which logs to `runs/`, writes a
   `.done` file with the return code and keeps an index the next session reads first [721942b].

@@ -14,7 +14,8 @@ words, `name:4x` in hex, `name:s` a string, `name:16b` 16 bytes. --keep leaves t
 nothing, to look at it with the logic analyzer.
 
 --rehearse runs the same thing on the instruction-set simulator instead of the board (cycle
-exact, about 100,000 clocks per second), with pull-ups on uio[0..7]; --low uio1 ties a pin to 0.
+exact, about 100,000 clocks per second), with pull-ups on uio[0..7]; --low uio1 ties a pin to 0,
+--jumper uio7=uio6 connects two pins.
 fpga/HARDWARE_TESTS.md lists what to run and what to expect."""
 import argparse
 import asyncio
@@ -34,9 +35,10 @@ DMEM_SPI, DMEM = 0x40_0000, 0x1000_0000
 class IssBackend:
     """The SPI load/debug port (docs/info.md, "How to test") in front of the simulator."""
 
-    def __init__(self, low=(), cycles=2_000_000):
+    def __init__(self, low=(), cycles=2_000_000, jumpers=()):
         from metronome.iss import RUNNING, Machine
         self.m, self.running, self.low, self.cycles = Machine(), RUNNING, set(low), cycles
+        self.jumpers = [[7 + int(p[3:]) for p in j.split("=")] for j in jumpers]
         self.sync = [self._pins()] * 2
 
     def _pins(self):
@@ -44,6 +46,9 @@ class IssBackend:
         for i in range(8):                      # uio: driven level, else pulled up / tied low
             lvl = (m.pad_out_val >> (7 + i)) & 1 if (m.pad_out_oe >> i) & 1 else 1
             v |= (lvl and f"uio{i}" not in self.low) << (7 + i)
+        for a, b in self.jumpers:               # joined pins: low if either is low
+            if (v >> a ^ v >> b) & 1:
+                v &= ~(1 << a | 1 << b)
         return v
 
     def run(self):
@@ -112,12 +117,13 @@ async def main():
     ap.add_argument("--port", default="/dev/ttyUSB1")
     ap.add_argument("--rehearse", action="store_true", help="simulator instead of the board")
     ap.add_argument("--low", nargs="+", default=[], metavar="uioN", help="rehearsal: pins tied to 0")
+    ap.add_argument("--jumper", nargs="+", default=[], metavar="uioA=uioB", help="rehearsal: a wire")
     ap.add_argument("--cycles", type=int, default=2_000_000, help="rehearsal: at most this many clocks")
     a = ap.parse_args()
     if not a.program and not a.id and not a.memtest:
         ap.error("give a program, --id or --memtest N")
     if a.rehearse:
-        be = IssBackend(a.low, a.cycles)
+        be = IssBackend(a.low, a.cycles, a.jumper)
     else:
         from mtload.backends import FpgaUartBackend
         be = FpgaUartBackend(a.port)

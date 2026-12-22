@@ -3,8 +3,9 @@
 # Metronome: a protocol emulator you program in C
 
 Metronome is a small chip that can speak almost any digital protocol (UART, SPI, I2C, JTAG,
-SWD, WS2812, 1-Wire, PS/2, NEC infrared, DMX512, and new ones written later) without any
-protocol-specific hardware, as the controller or, for SPI and I2C, as the target device. It is our entry for the
+SWD, WS2812, 1-Wire, PS/2, NEC infrared, DMX512, CAN, low-speed USB, 10 Mbit Ethernet, and new
+ones written later) without any protocol-specific hardware, as the controller or, for SPI, I2C and
+USB, as the device. It is our entry for the
 [Jane Street protocol emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/),
 built on IHP SG13CMOS5L through [Tiny Tapeout](https://tinytapeout.com) (8x4 tiles, 60 MHz).
 
@@ -23,6 +24,8 @@ The idea in one line: **hardware owns timing, C owns logic.**
 - A port can shift on another device's clock instead of its own timer, so the chip can be the
   device: an SPI target (modes 0-3, up to 5 MHz SCK) or an I2C target (address match, repeated
   START, clock stretching). Demos: `sw/examples/spi_target.c`, `sw/examples/i2c_target.c`.
+- Three protocols were added **after the chip was finished**, in C only: a low-speed USB keyboard
+  (`usb_keyboard.c`), a CAN node (`can_node.c`) and 10BASE-T Ethernet (`eth_udp.c`, `eth_rx.c`).
 - Programs are loaded and debugged over a 4-wire SPI port (halt, single step, registers,
   memory) with the Python tool [`tools/mtload`](tools/mtload/README.md).
 
@@ -39,10 +42,12 @@ sigrok's decoders.*
 
 - **Speed.** A port sends or samples at most one bit every 2 clocks (30 Mbit/s at 60 MHz). On
   another device's clock (target roles) the limit is about 5 MHz.
-- **Clock recovery.** A receiver starts on an edge and then counts its own clock. Long or fast
-  streams that must be re-timed on every edge, such as receiving 10 Mbit Ethernet, are out of reach.
-- **Not demonstrated:** low-speed USB, Ethernet and CAN.
-- **Program size.** 4 KB of code and 4 KB of data, shared by the four threads.
+- **Clock recovery is done in C**, so it has limits. The Ethernet receiver loses frames when the
+  edges are more than about 5 ns off (a short, clean cable), takes one frame at a time and does not
+  detect collisions. CAN works up to 500 kbit/s, not at 1 Mbit/s.
+- **Program size.** 4 KB of code and 4 KB of data, shared by the four threads. The USB keyboard
+  fills the code memory and uses all four ports, so nothing else runs beside it.
+- **Not possible:** full-speed USB (12 Mbit/s) and anything faster, such as 100 Mbit Ethernet.
 - **Digital pins only.** Buses with their own voltages (RS-485, CAN, Ethernet) need an external
   transceiver or transformer.
 - Everything so far is shown in simulation and on netlists, not yet on hardware.
@@ -137,7 +142,7 @@ each one.
 |---|---|---|
 | RTL vs instruction-set simulator, every instruction and every pad every cycle | 2000/2000 core and 6000/6000 port random programs; 2,050/2,050 port programs with external clocks on the final design | [test/lockstep.py](test/lockstep.py), write-up 5.1 |
 | Second simulator model written separately (PyTorch, GPU) | 100,000 programs x 6000 cycles, 0 disagreements; a later 100,000-program run including external-clock sessions: 0 disagreements | [model/gpu_port_fuzz.py](model/gpu_port_fuzz.py), write-up 5.1 |
-| Protocols on the full chip, each checked by a device model and by sigrok decoders | 10 controller-side protocols + SPI/I2C target roles + sniffer + four at once, all pass | [test/](test/), write-up 4 |
+| Protocols on the full chip, each checked by a device model and by sigrok decoders | 13 protocols + SPI/I2C target roles + sniffer + four at once, all pass (sigrok has no 10BASE-T decoder: there a second receiver model checks) | [test/](test/), write-up 4 |
 | Icarus and Verilator | all 32 suites pass on both | [scripts/run-tests.sh](scripts/run-tests.sh), write-up 5.2 |
 | riscv-formal on the core | 44/44 | [formal/](formal/), write-up 5.4 |
 | Formal property proofs (thread isolation, timed port incl. external clock, pin mux, SPI port, MMIO, CRC) | proved; injected bugs caught 11/11 (port), 4/4 (pin mux) | [formal/](formal/), write-up 5.4 |
