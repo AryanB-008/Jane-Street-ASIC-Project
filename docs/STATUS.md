@@ -3,7 +3,7 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 12:00; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 12:10; keep this block current)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -122,6 +122,11 @@ Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is
   to the ALU), and mt_sram drives A_WEN = we, A_REN = ~we (macro ignores both while A_MEN is low;
   liberty setup checks are "when A_MEN"). Quick suites pass. Regression/formal/GL/EQY still to do.
 - rfpipe: formal/isolation.sby bmc + prove PASS on the write stage.
+- **`fastmem` pushed to explore-routing as round 15 (970ad02; result runs/ci_fastmem.done).** Best timing
+  before routing of any build: +0.308 ns logged (target 0.3 met, nothing left to repair), +0.213
+  re-measured (rfpipe +0.026, latch +0.01, m2b -0.11). Wire 3.12 m (rfpipe 2.94), overflow 0.
+  Only quick suites + the adder proof done so far: full regression, riscv-formal, GL, EQY to do.
+- Routing CPU, first 3 passes: tgt20 13.8 h, m2b 4.9, latch 3.9, rfpipe 4.1 (local, machine shared).
 - sizing_test result: setup WNS before routing -0.027 -> +0.151 ns on m2b's layout, wire unchanged.
 - `latch` at post-CTS: 991 hold cells (m2b 2,388).
 - `m2a` stopped 11:15: setup repair before routing gave up at -0.44 ns (m2b: -0.03, tgt20: +0.03).
