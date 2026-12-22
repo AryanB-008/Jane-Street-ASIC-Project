@@ -3,7 +3,7 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 11:20; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 11:25; keep this block current)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -98,6 +98,15 @@ Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is
   the latch version registers write data first. Adopting it is the OWNER'S decision: it uses
   lgcp_1 clock gates (on the PDK's exclude list), had a worse slow corner in the old floorplan, and
   needs its own sign-off (EQY setup assumes flops; regfile_equiv proves SRAM vs flop, not latch).
+- **Registered register-file write (`rfpipe`, branch rfpipe = m2b + RTL change + setup repair margin
+  0.3; builds in .claude/worktrees/rfpipe/runs/).** tgt20's path ranking (slow corner): register-file
+  write 0.07 ns, register read 0.35-0.40, everything else >= 1.1. So mt_core now registers the
+  write port (wb_en/hart/idx/data, ordinary flops, entry changes 1 cycle after W, no forwarding
+  needed, retirement timing unchanged). Core suites pass; test/lockstep.py adjusted for the write
+  stage. STILL TO DO: full regression (regress_rfpipe.done), formal (formal_iso.done, other proofs),
+  gate-level, EQY. Owner welcomes RTL changes (2026-12-22); main still needs explicit permission.
+- sizing_test result: setup WNS before routing -0.027 -> +0.151 ns on m2b's layout, wire unchanged.
+- `latch` at post-CTS: 991 hold cells (m2b 2,388).
 - `m2a` stopped 11:15: setup repair before routing gave up at -0.44 ns (m2b: -0.03, tgt20: +0.03).
   Lesson: check slow-corner WNS in the step-45 log before pushing, not only the typical corner.
 - runs/sizing_test: post-GRT setup margin 0.3 (default 0.025) on m2b's layout.
