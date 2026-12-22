@@ -134,14 +134,14 @@ Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is
   WAITING FOR: main's own CI (84ff22e, gds run 51014992574, ~16:30; if the laptop was off, read it
   from GitHub) and the FPGA netlist tests of the new bitstream: rfpipe/runs/fpga_status.sh prints the
   combined result (original suites + split-off tests); if it is incomplete after a shutdown, rerun
-  fpga/sim/netlist-test.sh 60 in the rfpipe worktree. fastmem CI (970ad02) runs on as a backup.  Then: shut the laptop down (owner's request).
+  fpga/sim/netlist-test.sh 60 in the rfpipe worktree. fastmem CI (970ad02) runs on as a backup.  Then: close the Claude terminal; NO shutdown (owner, 14:41).
   NEXT for the owner: board bring-up (fpga/README.md sections 2-3), demo video, write-up section 9,
   then tag v1.0 on a green main and the two forms (docs/SUBMISSION_CHECKLIST.md), by Jan 17.
   Small open items: write-up section 7 / README FPGA row once fpga_netlist is done; two small debug
   test gaps (mutation/RESULTS.txt #89, #130).
 - **OWNER APPROVED (2026-12-22, ~14:05): merge rfpipe into main and push main (this one push) once
   the remaining checks pass** (gl_rfpipe, quality_rfpipe; pc_fwd PASSED, riscv-formal 44/44), then
-  shut the laptop down after everything is done (main's CI result read, fpga_netlist finished).
+  (shutdown request withdrawn by the owner at 14:41: do not shut the laptop down).
 - **`rfpipe` PASSED OFFICIAL CI (13:51): gds 2 h 09 min, precheck, gl_test, viewer all green**
   (explore-routing 66e206d, run 50986086388; test and docs workflows green too). Its src/, test/ and
   info.yaml are identical to branch rfpipe. NEXT: finish gl_rfpipe, pc_fwd_rfpipe, quality_rfpipe
