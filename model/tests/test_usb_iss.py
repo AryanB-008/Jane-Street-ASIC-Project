@@ -165,7 +165,7 @@ def test_damaged_packets_are_ignored():
         return (yield from control_in(5, 0x80, 6, 0x0100, 0, 18))
     p, h = plug_in(script())
     assert h.result == DEVICE
-    assert p.word("usb_errors") == 7            # 6 data packets and the IN with a bad CRC-5
+    assert p.word("usb_errors") == 8            # 6 data packets, IN to endpoint 2, IN with bad CRC-5
 
 
 def test_lost_handshakes_and_keepalives():
