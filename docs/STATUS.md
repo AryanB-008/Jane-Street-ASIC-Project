@@ -3,7 +3,7 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 10:40; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 10:55; keep this block current)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -76,14 +76,19 @@ Logs of the failed run: ~/Downloads/GDS_logs.zip, ~/Downloads/logs_137096946320.
   hold, fast corner, SPEF loaded: +0.066 DMEM / +0.103 IMEM with the extra 0.20, i.e. +0.266 /
   +0.303 ns under the normal 0.15 uncertainty.
 
-**Now running (2026-12-22 10:40): get tgt20 to route inside GitHub's 6 h limit.**
-- `ant30` = tgt20 + GRT_ANTENNA_REPAIR_MARGIN 30 (fix more antennas before detailed routing; the
-  reroute rounds after it cost 80 min in CI run 50873792132). CI: explore-routing d1b4cfe, watcher
-  runs/ci_ant30.done. Local: .claude/worktrees/ant30/runs/harden_ant30.done.
-- `grt25` = tgt20 + GRT_LAYER_ADJUSTMENTS 0.25: local only; global routing already 12.5% more wire.
-- PL_TARGET_DENSITY_PCT 60 vs 65 gives an identical placement (the tool uses ~73% anyway).
-- Baseline tgt20 detailed routing: 19.2 CPU-h locally (39.3 above double-counts nested timers).
-- If ant30 passes CI: owner approves the change for main (push needs explicit permission).
+**Now running (2026-12-22 10:55): get tgt20 to route inside GitHub's 6 h limit.**
+- Where CI routing time goes (4 cores): the first four passes = 104-117 min; "stubborn tiles" passes
+  = 80-140 min; the rest is small. 32k of the 48k first-pass violations are on Metal2 (63% used)
+  while Metal4 (same direction) is 23% used.
+- Fix under test: per-layer GRT_LAYER_ADJUSTMENTS that push wires from Metal2 to Metal4. Global
+  routing alone on tgt20's placement: Metal2 demand -13..-26%, wire -3..-4%, overflow 0.
+  Full local builds: `m2a` [.2,.35,.1,.1,.2] and `m2b` [.2,.45,.1,.05,.2] (branches route-m2a/m2b,
+  .claude/worktrees/m2*/runs/harden_m2*.done). Compare with tgt20: passes 0-3 = 15.3 CPU-h.
+  Only push the better one to explore-routing once it beats tgt20 locally and meets timing.
+- Dead ends: `ant30` (GRT_ANTENNA_REPAIR_MARGIN 30; its CI run d1b4cfe is still going, watcher
+  runs/ci_ant30.done, but it enters detailed routing with the same layout as tgt20, so expect a
+  timeout); `grt25` (0.25 on every layer: 18% more wire); PL_TARGET_DENSITY_PCT 65 (same placement).
+- If one passes CI: owner approves the change for main (push needs explicit permission).
 
 **Next steps**
 1. main pushed 2026-12-21 (owner-approved) -> official CI running; read result with scripts/ci-watch.sh (~3-3.5 h on
