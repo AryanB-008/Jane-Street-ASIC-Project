@@ -82,6 +82,10 @@ async def run_lockstep(dut, imem, dmem=(), start_mask=1, start_pc=(0, 0, 0, 0), 
     dut.rst_n.value = 0
     dut.tb_start.value = 0
     dut.gpio_in.value = gpio_in
+    # one clock in reset first: a write the previous run left in the register write stage lands on
+    # that edge, and must not overwrite the preloaded registers
+    await RisingEdge(dut.clk)
+    await FallingEdge(dut.clk)
     load_memories(dut, imem, dmem)
     for _ in range(3):
         await RisingEdge(dut.clk)
