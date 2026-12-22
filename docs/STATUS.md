@@ -3,7 +3,7 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 12:10; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 12:20; keep this block current)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -127,6 +127,12 @@ Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is
   re-measured (rfpipe +0.026, latch +0.01, m2b -0.11). Wire 3.12 m (rfpipe 2.94), overflow 0.
   Only quick suites + the adder proof done so far: full regression, riscv-formal, GL, EQY to do.
 - Routing CPU, first 3 passes: tgt20 13.8 h, m2b 4.9, latch 3.9, rfpipe 4.1 (local, machine shared).
+- **Local `latch` and `m2b` builds stopped 12:14 to protect memory** (no .done files). The router's
+  "stubborn tiles" stage grows to ~5 GB per build (seen in m2b and tgt20), so at most TWO local builds
+  may be in detailed routing at once; running out could take every build down together (systemd-oomd).
+  Passes at stop: latch 28982 15164 13660 2631 1005 495 296 230; m2b 34343 19802 18905 2888 855 462
+  372 315 286 227 55 23 23 (stuck at 23; same design still runs in CI). Restart latch only if both
+  rfpipe and fastmem fail.
 - sizing_test result: setup WNS before routing -0.027 -> +0.151 ns on m2b's layout, wire unchanged.
 - `latch` at post-CTS: 991 hold cells (m2b 2,388).
 - `m2a` stopped 11:15: setup repair before routing gave up at -0.44 ns (m2b: -0.03, tgt20: +0.03).
