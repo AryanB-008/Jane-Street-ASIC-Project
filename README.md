@@ -128,9 +128,9 @@ each one.
 | Formal property proofs (thread isolation, timed port incl. external clock, pin mux, SPI port, MMIO, CRC) | proved; injected bugs caught 11/11 (port), 4/4 (pin mux) | [formal/](formal/), write-up 5.4 |
 | RISC-V architectural tests (RV32E) | 39/39 tests, 156/156 checks | [verif/arch-test/README.md](verif/arch-test/README.md) |
 | Code coverage (Verilator) | line 99.7%, toggle 91.8%, expression 99.5% | [scripts/coverage.sh](scripts/coverage.sh), write-up 5.5 |
-| Mutation testing (mcy) | 92-95.5% killed; 97.9-99.5% excluding proved-equivalent mutants | [mutation/RESULTS.txt](mutation/RESULTS.txt) |
+| Mutation testing (mcy) | 92.5-95.5% killed; 96.9-99.5% excluding proved-equivalent mutants | [mutation/RESULTS.txt](mutation/RESULTS.txt) |
 | RTL vs netlist, formal equivalence (EQY) | 1,034/1,034 partitions proved on the final post-layout netlist; 927/927 on the synthesized and post-layout netlists of 1cd0faa | [scripts/eqy.sh](scripts/eqy.sh), write-up 5.7 |
-| Gate-level simulation of the post-layout netlist (1cd0faa) | 11/11 full-chip suites pass | [scripts/gl-test.sh](scripts/gl-test.sh), write-up 5.7 |
+| Gate-level simulation of the final post-layout netlist | 11/11 full-chip suites pass (also on 1cd0faa) | [scripts/gl-test.sh](scripts/gl-test.sh), write-up 5.7 |
 | Tiny Tapeout CI on commit 1cd0faa (before the target roles) | `gds`, `precheck`, `gl_test` and `viewer` all pass | [.github/workflows/gds.yaml](.github/workflows/gds.yaml) |
 | Tiny Tapeout CI with the in-flow IR-drop report on (explore-routing 0f64e24) | `gds`, `precheck`, `gl_test` and `viewer` all pass | write-up 6.7 |
 | Tiny Tapeout CI on the final design (explore-routing 66e206d, same RTL and configuration as main) | `gds` (2 h 09 min), `precheck`, `gl_test` and `viewer` all pass | write-up 6.1 |

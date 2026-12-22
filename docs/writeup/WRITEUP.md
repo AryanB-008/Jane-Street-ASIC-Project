@@ -381,14 +381,15 @@ by the full-chip suites; survivors of both go to a Yosys equivalence proof. The 
 survivors showed where the tests were weak, and new test files were written for those gaps:
 illegal encodings, thread restart, a pin-conflict matrix, and port times near the 2^31 wrap,
 every WIDTH in both bit orders and CFG writes swept across a transfer's start cycle. They found
-no RTL bug, and raised the kill rates:
+no RTL bug, and raised the kill rates. mt_core was mutated afresh after 6.8; that led to two more
+tests (stores that must write nothing), again without an RTL bug:
 
 | Module | Round 1 kill rate | Final kill rate | Excl. proved equivalent | Not proved |
 |---|---|---|---|---|
 | mt_alu | 93.5% | 95.0% | 99.5% | 1 |
 | mt_decode | 87.9% | 95.5% | 97.9% | 4 |
 | mt_pinmux | 88.9% | 93.5% | 97.9% | 4 |
-| mt_core | 84.4% | 92.0% | 97.9% | 4 |
+| mt_core (final core, 6.8) | 84.4% | 93.0% | 96.9% | 6 |
 | mt_port | 83.4% | 92.5% | 98.9% | 2 |
 
 Each remaining survivor is judged in `mutation/RESULTS.txt` (illegal-only encodings, rare
@@ -428,7 +429,7 @@ originals load, and the SRAM enable partitions get the logic behind their pins. 
 with the PDK's cell and SRAM models, about 15 times slower than RTL. The register file has no
 reset by design; RTL tests zero it from cocotb, so on gates the chip zeroes it itself (that
 harness gap caused the only gate-level failures seen). **All 11 suites pass on the post-layout
-netlist** of 1cd0faa [e5cdac9], and Tiny Tapeout's own gl_test passed in CI (section 6.1). Vivado's
+netlist** of the final design, as they did on 1cd0faa [e5cdac9], and Tiny Tapeout's own gl_test passed in CI (section 6.1). Vivado's
 netlist passes the ten suites run on it (section 7).
 
 ### 5.8 Transistor-level I2C pad check
@@ -473,7 +474,7 @@ tool versions CI uses:
 | Hold | met at all corners (+0.04 ns) | met at all corners |
 | Standard-cell utilization | 73.7% (79.8% with the SRAMs) | 72.8% (79.1% with the SRAMs) |
 | In-flow IR-drop report (typ) | runs; worst 0.35 mV VPWR, 0.47 mV VGND | off |
-| Gate-level simulation | CI `gl_test`: **TODO** | 11/11 full-chip suites on the post-layout netlist [e5cdac9] |
+| Gate-level simulation | 11/11 full-chip suites on the post-layout netlist; CI `gl_test` | 11/11 full-chip suites on the post-layout netlist [e5cdac9] |
 | Equivalence (EQY) | 1,034/1,034 partitions, post-layout | 927/927 partitions, post-layout and synthesized [5a97e6b] |
 | Static IR drop, 30 cases | not rerun | worst 2.77% of VDD; grid fully connected (6.7) [940e3dd] |
 
