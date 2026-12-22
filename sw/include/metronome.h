@@ -232,6 +232,8 @@ static inline int mt_port_overflowed(unsigned k) {
  * is nothing to say) for every word to receive.
  * MT_CFG_FRAME: an in-pin change while the clock is high (I2C START / STOP) sets
  * MT_STATUS_START (fall) or MT_STATUS_STOP (rise) and aborts the running word.
+ * Selecting another in pin or clock pin with FRAME set can itself set one of them: clear both
+ * (write 1) after such a CFG write.
  * Clock stretching: with MT_CFG_CLK_OUT | MT_CFG_OPEN_DRAIN the port holds its clock pin low
  * from a drive edge that leaves it without a word until a word is queued; the clock is let go
  * PERIOD/2 + 1 cycles after the word's first bit shows (data set-up time). PERIOD has no other
