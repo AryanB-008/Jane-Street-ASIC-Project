@@ -7,7 +7,10 @@ resistor, D+ pulled down by the host); a device may take the two lines over a fe
 only while it drives exactly that level. Protocol code is a generator that yields what to do:
     ("tx", bytes)   send sync + bytes + end of packet          ("idle", bits)
     ("rx", bits)    wait up to `bits` for a packet, gives bytes, or None on timeout
-    ("reset", us)   both lines low
+    ("reset", us)   both lines low (a real reset lasts 10 ms or more; the device may be busy
+                    preparing a packet for 0.2 ms, so a much shorter one can go unnoticed)
+`frame`: a keep-alive (both lines low for two bits, what a low-speed port gets instead of a
+start-of-frame packet) at the first idle moment after every `frame` clocks; 60000 = 1 ms.
 `clock` scales the host's bit time (1.0005 = 0.05% slow). `gap` is the idle time between two of
 the host's packets, in bits, from the end of the previous packet's end-of-packet.
 errors collects every rule the device broke. replies: turnaround in bits (end of the host's SE0
@@ -60,9 +63,11 @@ def levels(packet, stuff=True):
 
 
 class UsbHost:
-    def __init__(self, script=None, clock=1.0, gap=3.0, phase=0.0, jitter=None):
+    def __init__(self, script=None, clock=1.0, gap=3.0, phase=0.0, jitter=None, frame=0):
         self.bit = SOF_BITS * clock
         self.gap, self.phase, self.jitter = gap, phase, jitter
+        self.frame, self.next_frame = frame, frame      # clocks between keep-alives (0 = none)
+        self.keepalives = 0
         self.t = 0
         self.errors, self.replies, self.log = [], [], []
         self.gen = self.act = None
@@ -89,6 +94,14 @@ class UsbHost:
         if kind == "tx":
             t = max(self.t + self.phase, self.free_at + self.gap * self.bit)
             self.wave = [(t, None, None)]
+            # a frame starts between transactions: only before a token
+            if self.frame and self.t >= self.next_frame and isinstance(arg, (bytes, bytearray)) \
+                    and arg[0] in (OUT, IN, SETUP):
+                self.next_frame = self.t + self.frame
+                self.keepalives += 1
+                self.wave += [(t + 2 * self.bit, 0, 0), (t + 3 * self.bit, 0, 1)]
+                t += (3 + self.gap) * self.bit
+                self.wave.append((t, None, None))
             lv = levels(arg) if isinstance(arg, (bytes, bytearray)) else arg
             for i, (p, m) in enumerate(lv):
                 j = self.jitter() if self.jitter else 0.0
@@ -294,4 +307,57 @@ def enumerate_device(addr=5, reset_us=20, part=0):
         r["set_idle"] = yield from control_out(addr, 0x21, 10, 0, 0)
         r["report"] = yield from control_in(addr, 0x81, 6, 0x2200, 0, 63 + 64)
         r["leds"] = yield from control_out(addr, 0x21, 9, 0x0200, 0, b"\x02")
+    return r
+
+
+def linux_plug_in(addr=7):
+    """The order in which the Linux hub and HID drivers talk to a new low-speed keyboard: a first
+    8-byte look with wLength 64, a second reset, address, descriptors, strings, configuration."""
+    r = {}
+    yield ("idle", 200)
+    yield ("reset", 400)
+    yield ("idle", 200)
+    r["first"] = yield from control_in(0, 0x80, 6, 0x0100, 0, 64)
+    yield ("reset", 400)
+    yield ("idle", 200)
+    r["set_address"] = yield from control_out(0, 0x00, 5, addr, 0)
+    yield ("idle", 300)
+    r["device"] = yield from control_in(addr, 0x80, 6, 0x0100, 0, 18)
+    r["cfg9"] = yield from control_in(addr, 0x80, 6, 0x0200, 0, 9)
+    r["config"] = yield from control_in(addr, 0x80, 6, 0x0200, 0, int.from_bytes(r["cfg9"][2:4], "little"))
+    r["langs"] = yield from control_in(addr, 0x80, 6, 0x0300, 0, 255)
+    r["product"] = yield from control_in(addr, 0x80, 6, 0x0302, 0x409, 255)
+    r["maker"] = yield from control_in(addr, 0x80, 6, 0x0301, 0x409, 255)
+    r["set_config"] = yield from control_out(addr, 0x00, 9, 1, 0)
+    r["set_idle"] = yield from control_out(addr, 0x21, 10, 0, 0)
+    r["report"] = yield from control_in(addr, 0x81, 6, 0x2200, 0, r["config"][25])
+    r["leds"] = yield from control_out(addr, 0x21, 9, 0x0200, 0, b"\x00")
+    return r
+
+
+def windows_plug_in(addr=3):
+    """Windows: the device descriptor read is cut off by a reset after its first packet, the
+    configuration is asked for with 255 bytes, and there are requests a USB 1.1 keyboard must
+    refuse (device qualifier, Microsoft OS string)."""
+    r = {}
+    yield ("idle", 200)
+    yield ("reset", 400)
+    yield ("idle", 200)
+    yield from tx_out(0, 0, DATA0, bytes([0x80, 6, 0, 1, 0, 0, 64, 0]), tok=SETUP)
+    r["first"] = yield from tx_in(0, 0, DATA1)
+    yield ("reset", 400)
+    yield ("idle", 200)
+    r["set_address"] = yield from control_out(0, 0x00, 5, addr, 0)
+    yield ("idle", 300)
+    r["device"] = yield from control_in(addr, 0x80, 6, 0x0100, 0, 18)
+    r["config"] = yield from control_in(addr, 0x80, 6, 0x0200, 0, 255)
+    r["os_string"] = yield from control_in(addr, 0x80, 6, 0x03EE, 0, 18)
+    r["langs"] = yield from control_in(addr, 0x80, 6, 0x0300, 0, 255)
+    r["product"] = yield from control_in(addr, 0x80, 6, 0x0302, 0x409, 255)
+    r["qualifier"] = yield from control_in(addr, 0x80, 6, 0x0600, 0, 10)
+    r["status"] = yield from control_in(addr, 0x80, 0, 0, 0, 2)
+    r["set_config"] = yield from control_out(addr, 0x00, 9, 1, 0)
+    r["set_idle"] = yield from control_out(addr, 0x21, 10, 0, 0)
+    r["report"] = yield from control_in(addr, 0x81, 6, 0x2200, 0, 63 + 64)
+    r["leds"] = yield from control_out(addr, 0x21, 9, 0x0200, 0, b"\x02")
     return r

@@ -15,7 +15,7 @@ from test_protocols_iss import Prog  # noqa: E402
 from metronome.iss import RUNNING  # noqa: E402
 from models.usb_host import (  # noqa: E402
     ACK, DATA0, DATA1, IN, NAK, OUT, SETUP, UsbHost, control_in, control_out, crc16, data_packet,
-    enumerate_device, levels, token, tx_in)
+    enumerate_device, levels, linux_plug_in, token, tx_in, windows_plug_in)
 
 DP, DM = 7, 8           # GPIO numbers of uio[0] (D+), uio[1] (D-)
 KEYS = {0x2C: " ", 0x28: "\n", **{4 + i: chr(97 + i) for i in range(26)}}
@@ -214,3 +214,21 @@ def test_new_setup_and_reset_in_the_middle():
         return (yield from read_keys(3, addr=99))
     p, h = plug_in(script(), max_cycles=1_300_000)
     assert h.result == "ab\n" and p.word("usb_resets") == 3
+
+
+@pytest.mark.parametrize("system,addr", [(linux_plug_in, 7), (windows_plug_in, 3)])
+def test_operating_system_order(system, addr):
+    """The order Linux and Windows use, with a keep-alive every millisecond, then typing."""
+    def script():
+        r = yield from system(addr)
+        r["text"] = yield from read_keys(2, addr)
+        return r
+    p, h = plug_in(script(), text=b"ok", frame=60_000, gap=2.7, max_cycles=1_500_000)
+    r = h.result
+    assert h.keepalives >= 5
+    assert r["device"] == DEVICE and r["first"][:8] == DEVICE[:8] and r["text"] == "ok"
+    assert r["set_address"] == r["set_config"] == r["set_idle"] == r["leds"] == "ack"
+    assert len(r["config"]) == 34 and len(r["report"]) == 63
+    assert r.get("os_string", "stall") == r.get("qualifier", "stall") == "stall"
+    assert r.get("status", b"\0\0") == b"\0\0"
+    assert p.word("usb_resets") == 2 and p.word("usb_errors") == 0
