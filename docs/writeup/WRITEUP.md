@@ -67,9 +67,11 @@ its limits are listed in section 8.
 RV32E plus the counter CSRs and `mhartid`, machine mode only, no interrupts (`src/mt_core.v`,
 `mt_decode.v`, `mt_alu.v`, `mt_regfile.v`). Four hardware threads issue in a fixed round
 robin, one instruction per clock, so each thread issues every 4th clock: 15 MIPS per thread at
-60 MHz. A thread's next instruction is fetched only after its previous one has written back,
-so the pipeline needs **no forwarding, no hazard logic and no branch prediction**, and
-single-port IMEM and DMEM see at most one access per cycle.
+60 MHz. A thread's next instruction reads its registers only after its previous one has written
+them, so the pipeline needs **no forwarding, no hazard logic and no branch prediction**, and
+single-port IMEM and DMEM see at most one access per cycle. The barrel also leaves room for a
+registered register-file write: an entry changes one clock after the write-back stage, still
+before its own thread can read it (proved, 5.4), at no cost in cycles (why: 6.8).
 
 Threads replace interrupts. An MMIO access that cannot complete yet (FIFO full or empty,
 `WAIT_UNTIL` not reached) does not commit; the thread replays it in its next slot. An idle
@@ -564,6 +566,41 @@ precheck, gl_test and viewer in CI (run 49722746268), and the owner adopted it o
 On the final main the in-flow report gives a worst drop of 0.45 mV on VPWR and on VGND at the
 typical corner (6.1).
 
+### 6.8 The six-hour limit: fix the path, not the symptom
+
+With the target roles in, the design routed cleanly on our machine but not inside GitHub's 6-hour
+job limit, and each attempt to fix hold time made one of the two worse. A larger hold margin on
+the whole chip (0.1 ns) added so many delay cells that detailed routing ran out of time; a smaller
+one (0.08 ns), or a split of 0.05 ns at placement and 0.1 ns after global routing, missed timing.
+Asking for the extra margin only at the SRAM clock pins (`src/pnr.sdc`) met timing locally, but
+with +0.074 ns of setup slack, and its CI run was cancelled at 6 hours.
+
+Two measurements changed the approach. **1,457 of the 2,401 delay cells hung on register-file
+flip-flops**, and the slowest path in every build was the same one: an MMIO load whose result went
+through a chain of buffers to all 64 registers, about 3 ns of a 16.7 ns clock. Both came from one
+place, the register file's write port, so more margin could only add cells around it. The fixes:
+
+- **Register the write port** (`src/mt_core.v`) [687f04a]. The write data stops at 32 flip-flops
+  and reaches the 64 registers in the next clock. Instructions still retire in the same cycles.
+- **Move wires off Metal2** (`GRT_LAYER_ADJUSTMENTS`). Two thirds of the first-pass violations were
+  on Metal2, while Metal4, which runs the same way, was 23% used.
+- **Let the last repair step aim higher** (`GRT_RESIZER_SETUP_SLACK_MARGIN` 0.3 instead of 0.025):
+  0.18 ns gained in a one-step test, for 43 more resized cells.
+
+| Local build, same tools and machine | Before (73affe8) | After |
+|---|---|---|
+| Setup slack, slow corner | +0.074 ns | **+0.725 ns** |
+| Hold slack, fast corner | +0.032 ns | +0.039 ns |
+| Delay cells before routing | 2,401 | 1,113 |
+| Violations after the first routing pass | 48,216 | 28,018 |
+| Detailed routing, CPU time | 39.3 h | **17.9 h** |
+| Routed wire | 2.45 m | 2.22 m |
+
+Routing, antenna and LVS are clean, all regression suites pass, the thread-isolation proof covers
+the new stage, and EQY proves the final netlist equal to the RTL. The official CI run of this
+version is **TODO**. The lesson: when a tool keeps adding cells in one place, look at the circuit
+there before tuning the tool.
+
 ## 7. FPGA flow and demo-board loader
 
 `fpga/` wraps the unchanged chip RTL for the Real Digital Boolean Board (Spartan-7 XC7S50):
@@ -687,6 +724,7 @@ Single demos: `make -C test TB=tb TESTS=test_protocols` (also `test_i2c`, `test_
 
 ## Appendix: TODO list for the final version
 
+- Once the version of 6.8 passes CI: update 6.1, `docs/info.md` and `README.md` with its numbers.
 - Official CI run (gds, precheck, gl_test, viewer) of the final main with the target roles and
   the IR-drop report on (6.1); needs the owner's permission to push.
 - Full `make -C formal` on the merged main (relaunched; the feature branch passed before the
