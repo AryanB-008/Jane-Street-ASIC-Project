@@ -123,25 +123,26 @@ CI artifacts), then locally:
       Check: `git show v1.0` points at the commit whose four workflows are green;
       the tag is visible on GitHub.
 
-## F. Tiny Tapeout submission (OWNER)
+## F. Tiny Tapeout (not needed to enter)
 
-- [ ] Sign in at <https://app.tinytapeout.com/>, create (or open) the project for this
-      repository, choose the IHP shuttle that matches the workflows (`ttihp27a`, check the
-      exact shuttle name and its closing date on the Tiny Tapeout site), select **8x4 tiles**,
-      and point it at the tagged commit / green `gds` run.
-      Check: the app shows the project with the right commit, tile count and a passing
-      precheck; the purchase/slot is confirmed by e-mail or in the app.
-- [ ] Shuttle closing date is before the competition deadline? Check the date on the Tiny
-      Tapeout site and plan the freeze around the earlier of the two.
+The competition post (read again 2026-12-22) asks only for the repository with a passing Tiny
+Tapeout GDS and precheck. It does not ask entrants to submit to a shuttle: about four winning
+designs are taped out by the organisers (announcement planned for early February). Buying a slot on
+<https://app.tinytapeout.com/> is a separate, optional purchase.
 
 ## G. Competition submission (OWNER)
 
-- [ ] Fill in the competition's form or send the entry as the blog post describes (repository
-      link at the tag, write-up, video link, team names, any required contact details).
-      Check: confirmation received (e-mail or page); save a copy/screenshot in a private place.
-- [ ] Repository is public (or shared as the rules require) and the README front page points
-      to the write-up, datasheet and video.
-      Check: open the repository in a private browser window, signed out.
+- [ ] **Sign-up form filled in** (linked from the post): the link to the final submission form is
+      sent to those who signed up. On 2026-12-22 the submission form was not out yet; check the post
+      again in January.
+- [ ] **Submission form** by 2027-01-18 23:59 AoE: link to the public, open-source repository (RTL,
+      tests, passing GDS/precheck, architecture and programming documentation, toolchain with example
+      programs, write-up of the verification approach).
+      Check: confirmation received; save a copy or screenshot in a private place.
+- [ ] **Use of AI described** in the write-up (section 9): the post asks for this.
+- [ ] Demo video or hardware demo: optional ("we'll look at it if you have one").
+- [ ] Repository opens in a private browser window, signed out, and the README front page points to
+      the write-up, the datasheet and, if made, the video.
 
 ## H. After submitting
 

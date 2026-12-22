@@ -1,13 +1,13 @@
 # Metronome: a protocol emulator you program in C
 
-Write-up for the Jane Street protocol emulator ASIC competition. Draft of 2026-12-21.
+Write-up for the Jane Street protocol emulator ASIC competition, December 2026.
 
 Target: IHP SG13CMOS5L through Tiny Tapeout, 8x4 tiles. Repository layout and commands:
 `CLAUDE.md`. Datasheet: `docs/info.md`. Design doc: `docs/superpowers/specs/`.
 
 Conventions: every number cites a file or a commit hash in brackets (`git show <hash>` prints
-the measurement). Unmerged results are marked **preliminary**; anything not yet measured is
-**TODO**.
+the measurement). Unmerged results are marked **preliminary**; what is still open is listed in the
+appendix.
 
 Team: Aryan Bansal, Akshay Burela, Raghav Aggarwal.
 
@@ -172,7 +172,7 @@ loaded through the SPI load port by `tools/mtload` as on silicon. Each wire is c
 least two independent oracles**: a cocotb device model as the far end (`test/models/`), and
 unmodified **sigrok** decoders run on a per-cycle recording of the pads with a 60 MHz time base
 (`test/sigrok_decode.py`). Neither shares code with the chip, the ISS or the drivers.
-Gate-level: section 5.7. Hardware: TODO.
+Gate-level: section 5.7. Not yet run on hardware.
 
 ### 4.1 Summary
 
@@ -627,11 +627,11 @@ not exist) [33d3207]. Every pin is now checked against Real Digital's constraint
 schematic and manual, recorded by SHA-256 [10bd4d1]. The default map uses Pmods A and C, where
 the documents agree; for Pmod B they disagree on four pins, so a 36-LUT pin-finder bitstream
 settles it on the board first [aca2ac7]. The first Pmod carries all the pins eight demos use,
-so one 8-channel analyzer connector covers them [`fpga/README.md`]. On hardware: TODO.
+so one 8-channel analyzer connector covers them [`fpga/README.md`]. Not yet tried on the board.
 
 **Demo-board loader** [9d368fa]: MicroPython firmware for the demo board's RP2350 bridges
 USB serial to SPI; 14 tests run it under CPython against a fake board and a debug-port
-model. On a real board: TODO (`tools/mtload/README.md`).
+model. Not yet tried on a real board (`tools/mtload/README.md`).
 
 ## 8. Limitations and future work
 
@@ -730,12 +730,10 @@ Single demos: `make -C test TB=tb TESTS=test_protocols` (also `test_i2c`, `test_
 `test_jtag_swd`, `test_sniff`, `test_ws2812`, `test_onewire`, `test_ps2`, `test_nec_ir`,
 `test_dmx512`, `test_targets`). FPGA: `fpga/README.md`. Loader: `tools/mtload/README.md`.
 
-## Appendix: TODO list for the final version
+## Appendix: open items
 
-- Full `make -C formal` on the merged main (relaunched; the feature branch passed before the
-  merge, 5.4).
 - Optional: the 30-case IR-drop analysis on the final netlist (6.1 lists it for 1cd0faa).
 - Analog: confirm the `uio` pad type on the shuttle actually used; the 100-220 Ohm series
   resistor for the 400 kHz minimum fall time is not simulated.
 - FPGA: pin finder on the board (Pmod B), hardware demo. Demo board: VERIFY list on hardware.
-- Team names; owner review of section 9.
+- Review of section 9 by the team.

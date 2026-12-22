@@ -127,6 +127,11 @@ Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is
   re-measured (rfpipe +0.026, latch +0.01, m2b -0.11). Wire 3.12 m (rfpipe 2.94), overflow 0.
   Only quick suites + the adder proof done so far: full regression, riscv-formal, GL, EQY to do.
 - Routing CPU, first 3 passes: tgt20 13.8 h, m2b 4.9, latch 3.9, rfpipe 4.1 (local, machine shared).
+- **Stretch goals, checked 2026-12-22 evening:** 10BASE-T TRANSMIT works from C on the unchanged chip
+  (PERIOD 3 = 20 Mbaud half-bits; two ports as TD+/TD-; 705-byte program; preamble, FCS, link-idle
+  pulse correct on the ISS and in RTL lockstep): prototype on local branch `eth-tx`. Low-speed USB
+  device in C looks possible (40 clocks per bit; a reply is due within 6.5 bit times = 260 clocks),
+  NOT tried. Ethernet receive would need a chip change. Owner to decide what to build (C only).
 - **main 84ff22e PASSED ALL OFFICIAL CI: gds, precheck, gl_test, viewer (gds run 51014992574, 2 h 31 min
   in total), test, docs.** Nothing is running. Backup fastmem (explore-routing 970ad02) passed all
   jobs too, but its gds run took 6 h 00 min in total (at the limit): rfpipe stays the design. The PC was

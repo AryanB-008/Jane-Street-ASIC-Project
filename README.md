@@ -32,6 +32,21 @@ The idea in one line: **hardware owns timing, C owns logic.**
 an I2C EEPROM session at once, one per thread. Every wire is checked by a device model and by
 sigrok's decoders.*
 
+## What it cannot do
+
+"Almost any protocol" has limits. The full list is in section 8 of the
+[write-up](docs/writeup/WRITEUP.md).
+
+- **Speed.** A port sends or samples at most one bit every 2 clocks (30 Mbit/s at 60 MHz). On
+  another device's clock (target roles) the limit is about 5 MHz.
+- **Clock recovery.** A receiver starts on an edge and then counts its own clock. Long or fast
+  streams that must be re-timed on every edge, such as receiving 10 Mbit Ethernet, are out of reach.
+- **Not demonstrated:** low-speed USB, Ethernet and CAN.
+- **Program size.** 4 KB of code and 4 KB of data, shared by the four threads.
+- **Digital pins only.** Buses with their own voltages (RS-485, CAN, Ethernet) need an external
+  transceiver or transformer.
+- Everything so far is shown in simulation and on netlists, not yet on hardware.
+
 ## Documents
 
 | Document | What is in it |
