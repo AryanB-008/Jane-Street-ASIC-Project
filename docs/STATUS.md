@@ -3,7 +3,7 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 10:55; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 11:20; keep this block current)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -92,6 +92,15 @@ Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is
   `m2b` is also in CI: explore-routing 2e7f423 (watcher runs/ci_m2b.done), pushed 2026-12-22 ~10:53
   after its pre-routing check (wire -4%, estimated setup better than tgt20). Owner rule 2026-12-22:
   while local builds run, CI-test the likeliest one on explore-routing in parallel.
+- **Latch register file test (`latch`, branch route-latch = m2b + VERILOG_DEFINES MT_RF_LATCH, local:
+  .claude/worktrees/latch/runs/harden_latch.done).** Why: 1,457 of tgt20's 2,401 hold cells hang on
+  register-file flops, and the last ~3 ns of the critical path is the write-data fanout to 64 words;
+  the latch version registers write data first. Adopting it is the OWNER'S decision: it uses
+  lgcp_1 clock gates (on the PDK's exclude list), had a worse slow corner in the old floorplan, and
+  needs its own sign-off (EQY setup assumes flops; regfile_equiv proves SRAM vs flop, not latch).
+- `m2a` stopped 11:15: setup repair before routing gave up at -0.44 ns (m2b: -0.03, tgt20: +0.03).
+  Lesson: check slow-corner WNS in the step-45 log before pushing, not only the typical corner.
+- runs/sizing_test: post-GRT setup margin 0.3 (default 0.025) on m2b's layout.
 - Dead ends: `ant30` (GRT_ANTENNA_REPAIR_MARGIN 30; its CI run d1b4cfe is still going, watcher
   runs/ci_ant30.done, but it enters detailed routing with the same layout as tgt20, so expect a
   timeout); `grt25` (0.25 on every layer: 18% more wire); PL_TARGET_DENSITY_PCT 65 (same placement).
