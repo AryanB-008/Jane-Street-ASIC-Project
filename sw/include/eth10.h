@@ -28,8 +28,10 @@
  * turns to sample 32 bits each, one sample per bit (PERIOD 6) in the bit's second half, which
  * is the data bit itself. Each word is started by START_AT, so the sampling grid can move by
  * one cycle (17 ns) between two words. The third port captures edges with their cycle; one
- * edge per word tells whether the grid is still in place. That follows any clock difference
- * two Ethernet stations may have, for any frame length. The FCS decides whether a frame was
+ * edge per word tells whether the grid is still in place. That follows the clock difference two
+ * Ethernet stations may have (+-200 ppm), for any frame length. A sample has 17 ns to the edges
+ * on either side at best: with +-5 ns of jitter on every edge no frame was lost in simulation,
+ * with +-8 ns some are (model/eth10_rx_trials.py). The FCS decides whether a frame was
  * received correctly. After a frame the program needs time to align and check it (75 us for the
  * shortest, 0.8 ms for the longest); frames that arrive meanwhile are lost.
  *
