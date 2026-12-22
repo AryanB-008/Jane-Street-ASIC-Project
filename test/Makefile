@@ -20,6 +20,8 @@
 #   make TB=tb TESTS=test_ps2 WAVES=0 SIM_BUILD=sim_build/rtl_ps2 [COCOTB_TEST_FILTER=test_ps2_keyboard_12k5]
 #   make TB=tb TESTS=test_nec_ir WAVES=0 SIM_BUILD=sim_build/rtl_nec [COCOTB_TEST_FILTER=test_nec_realtime]
 #   make TB=tb TESTS=test_dmx512 WAVES=0 SIM_BUILD=sim_build/rtl_dmx512
+# 10BASE-T Ethernet transmitter (sw/lib/eth10.c) at real timing, against the receiver model:
+#   make TB=tb TESTS=test_eth10 WAVES=0 SIM_BUILD=sim_build/rtl_eth10 [COCOTB_TEST_FILTER=test_eth10_udp]
 
 # defaults
 SIM ?= icarus
