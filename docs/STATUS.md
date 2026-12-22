@@ -3,7 +3,7 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 11:45; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 12:00; keep this block current)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -116,6 +116,12 @@ Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is
   +0.192). The mux was an eight-stage chain; now each pad compares all eight sources at once.
   Block area 9,541 -> 4,898 um^2; no cycle change; proven equal to the old one (abc cec) and
   formal/pinmux.sby passes; pinmux + port suites pass.
+- **`fastmem` (branch fastmem = pinpar + memory path; local build .claude/worktrees/fastmem/runs/
+  harden_fastmem.done).** pinpar's own build reached routing at -0.019 ns: one path, data-SRAM
+  A_WEN (stopped 11:55, superseded). Fix: maddr has its own adder (rs1 + load/store imm, proven equal
+  to the ALU), and mt_sram drives A_WEN = we, A_REN = ~we (macro ignores both while A_MEN is low;
+  liberty setup checks are "when A_MEN"). Quick suites pass. Regression/formal/GL/EQY still to do.
+- rfpipe: formal/isolation.sby bmc + prove PASS on the write stage.
 - sizing_test result: setup WNS before routing -0.027 -> +0.151 ns on m2b's layout, wire unchanged.
 - `latch` at post-CTS: 991 hold cells (m2b 2,388).
 - `m2a` stopped 11:15: setup repair before routing gave up at -0.44 ns (m2b: -0.03, tgt20: +0.03).
