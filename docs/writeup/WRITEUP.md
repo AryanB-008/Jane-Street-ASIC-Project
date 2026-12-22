@@ -593,7 +593,7 @@ place, the register file's write port, so more margin could only add cells aroun
 | Hold slack, fast corner | +0.032 ns | +0.039 ns |
 | Delay cells before routing | 2,401 | 1,113 |
 | Violations after the first routing pass | 48,216 | 28,018 |
-| Detailed routing, CPU time | 39.3 h | **17.9 h** |
+| Detailed routing, CPU time | 19.2 h | **8.6 h** |
 | Routed wire | 2.45 m | 2.22 m |
 
 Routing, antenna and LVS are clean, all regression suites pass, the thread-isolation proof covers
