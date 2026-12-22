@@ -61,6 +61,8 @@ debug_threads|make -s -C test TB=tb TESTS=test_debug_threads WAVES=0 SIM_BUILD=s
 S
 )
 # Coverage-selected random PORT programs (model/gpu_port_fuzz.py, generator rgen_ports)
+# random port programs (rgen_ports), a fixed set besides the coverage-selected seeds below
+SUITES+=$'\n'"ports_random|make -s -C test TB=tb_core TESTS=test_core_ports SIM_BUILD=sim_build/ports_rnd COCOTB_TEST_FILTER=test_port_random_lockstep PORT_SEEDS=0-49"
 if [ -s "$REPO/test/selected_port_seeds.txt" ]; then
   SUITES+=$'\n'"ports_selected|make -s -C test TB=tb_core TESTS=test_core_ports SIM_BUILD=sim_build/ports_sel COCOTB_TEST_FILTER=test_port_random_lockstep PORT_SEEDS=$(grep -v '^#' "$REPO/test/selected_port_seeds.txt" | paste -sd,)"
 fi

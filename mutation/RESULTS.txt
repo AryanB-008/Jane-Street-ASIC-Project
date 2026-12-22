@@ -3,6 +3,8 @@ Measured 2026-12-12..14. Mutation: RTL of main as of 3ce9470 (mt_port with the s
 start-on-event WAIT, STATUS[10] and the OUT_AT wrap fix; mt_regfile changed later but is not
 mutated). Coverage: main as of fec211a (same numbers as on 784df40).
 Reproduce: scripts/coverage.sh, scripts/mutation.sh.
+2026-12-22: coverage and the mt_core campaign repeated on the final core (registered register-file
+write); see "Final core" at the end.
 
 === Code coverage: scripts/coverage.sh (Verilator, RANDOM_COUNT=2000) ===
 Merged over every cocotb suite that exercises the chip RTL: test_core, test_core_ports
@@ -118,3 +120,40 @@ inputs that expose a combinational survivor: mutation/cex.sh <module> <id>):
       bit order); the docs only forbid PERIOD/WIDTH changes during a transfer. Reproducer:
       PORT_GAPS_KNOWN_DIFF=1 make -C test TB=tb_core TESTS=test_core_ports_gaps
       (test lsb_change_mid_transfer). Owner to decide: document as undefined, or change one side.
+
+=== Final core, 2026-12-22 (registered register-file write port, target roles) ===
+Coverage (scripts/coverage.sh, defaults), same columns as above:
+  mt_alu                   100.0% (9/9)       100.0% (410/410)           100.0% (8/8)
+  mt_core                100.0% (64/64)      93.8% (2964/3160)       100.0% (164/164)
+  mt_crc                 100.0% (11/11)        99.5% (643/646)           100.0% (2/2)
+  mt_decode              100.0% (21/21)       100.0% (272/272)         100.0% (92/92)
+  mt_mmio                100.0% (30/30)        87.3% (868/994)         100.0% (12/12)
+  mt_periph                100.0% (3/3)        89.0% (886/996)           100.0% (6/6)
+  mt_pinmux                100.0% (9/9)        85.8% (424/494)          92.3% (12/13)
+  mt_port                100.0% (82/82)      90.8% (2398/2642)        99.5% (213/214)
+  mt_ports               100.0% (11/11)      90.3% (1644/1820)         100.0% (66/66)
+  mt_regfile               100.0% (3/3)       100.0% (358/358)           100.0% (7/7)
+  mt_spi_dbg              98.3% (58/59)        92.4% (894/968)         100.0% (29/29)
+  mt_sram                           -         100.0% (226/226)                    -  
+  mt_top                   100.0% (3/3)      86.6% (1013/1170)         100.0% (11/11)
+  tt_um_metronome_protocol_emu                    -            80.2% (69/86)            66.7% (2/3)
+  TOTAL                 99.7% (304/305)    91.8% (13069/14242)        99.5% (624/627)
+
+Mutation, mt_core only (199 new mutants of the new RTL, KILL_SET=2, full-chip stage on Verilator):
+  module     mutants killed (lockstep +chip) equiv  gap unkn untested kill rate lockstep only excl. equiv
+  mt_core        199    185       160     25     8    6    0        0     93.0%         80.4%       96.9%
+The first pass killed 181 and showed that no test had a store in the last IMEM word, or a misaligned
+store checked against DMEM; two tests in test/test_core_illegal.py now cover both (no RTL bug). Only
+the survivors were re-tested with them (kills stand, same mutants).
+Not proved equivalent, judged:
+  #13: a PC write enable during reset: needs a thread start while in reset, and its source
+      (THREAD_ENABLE) is held in reset too -> equivalent in the chip.
+  #38: a single step also from the illegal-instruction status: the step flag is set only for a
+      halted thread and cleared by the step; it needs another thread to start this one in the few
+      cycles between the two -> practically unreachable.
+  #89: bit 0 of the word address in a debug PC write to thread 0: the PC test_debug_threads
+      writes there has that bit 0 -> small test gap.
+  #130: a run command does not clear a pending single step of thread 2 -> small test gap.
+  #141: no wait when a debug read meets the last write of a stopped thread; #158: busy misses the
+      first pipeline stages: both need a debug access within a few cycles of a halt, and an
+      SPI command takes far longer -> not reachable from the pins.

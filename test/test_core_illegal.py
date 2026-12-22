@@ -9,6 +9,10 @@ testing, Plan 2 Task 10, found that most decoder "illegal" conditions were never
 2. test_random_encodings: random 32-bit words whose opcode is one the core implements, so
    most fields are random; legal ones execute, illegal ones trap. Only lockstep is checked.
 Four encodings run at once, one per thread; each is followed by EBREAK.
+3. test_blocked_stores_write_nothing, test_store_at_every_pc_near_the_end: stores that must not
+   reach DMEM (illegal encodings and misaligned addresses in DMEM; a store in the last IMEM word, whose
+   pc + 4 is outside IMEM), and legal stores whose PC differs from the last word in one bit.
+   Found missing by the second mt_core mutation campaign (2026-12-22).
 """
 import os
 import random
@@ -21,8 +25,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "model"))
 sys.path.insert(0, HERE)
 
 from lockstep import run_lockstep  # noqa: E402
-from metronome.enc import EBREAK  # noqa: E402
-from metronome.iss import ERR_ILLEGAL  # noqa: E402
+from metronome.enc import EBREAK, addi, bne, jal, lui, lw, sw  # noqa: E402
+from metronome.iss import ERR_ACCESS, ERR_ILLEGAL, ERR_MISALIGNED, HALT_EBREAK  # noqa: E402
 
 LUI, AUIPC, JAL, JALR, BRANCH, LOAD, STORE, OPIMM, OP, SYSTEM, FENCE = (
     0x37, 0x17, 0x6F, 0x67, 0x63, 0x03, 0x23, 0x13, 0x33, 0x73, 0x0F)
@@ -125,3 +129,59 @@ async def test_random_encodings(dut):
         words.append((w & ~0x7F) | rng.choice(ops))
     for k in range(0, len(words), 4):
         await run_group(dut, words[k:k + 4])
+
+
+OLD = [0xC0DE_0000 | k * 0x0101 for k in range(16)]      # DMEM before the run
+
+
+def reader(n):
+    """Thread 0: wait until the other threads have stored, then load DMEM words 0..n-1 (lockstep
+    compares every loaded value, so a store that went wrong shows here)."""
+    return ([addi(4, 0, 60), addi(4, 4, -1), bne(4, 0, -4), lui(8, 0x10000)] +
+            [lw(5, 8, 4 * k) for k in range(n)] + [EBREAK])
+
+
+@cocotb.test()
+async def test_blocked_stores_write_nothing(dut):
+    # base x8 = DMEM, data x5; rs1 = x24 / rs2 = x21 are x8 / x5 with the RV32E-illegal bit set
+    bad = [r(0, 5, 8, f3, 0, STORE) for f3 in range(3, 8)]
+    bad += [r(0, 21, 8, f3, 0, STORE) for f3 in (0, 1, 2)]
+    bad += [r(0, 5, 24, f3, 0, STORE) for f3 in (0, 1, 2)]
+    bad = [(w, ERR_ILLEGAL) for w in bad]
+    # sh at byte offsets 1 and 3, sw at 1, 2 and 3 (S-type: the low offset bits sit in rd's place)
+    bad += [(r(0, 5, 8, f3, off, STORE), ERR_MISALIGNED)
+            for f3, off in ((1, 1), (1, 3), (2, 1), (2, 2), (2, 3))]
+    last = sw(5, 8, 0)
+    for k in range(0, len(bad), 2):
+        imem = [0] * 1024
+        rd = reader(4)
+        imem[0:len(rd)] = rd
+        pair = (bad + bad[:1])[k:k + 2]
+        for t, (w, _) in enumerate(pair):                 # threads 1, 2: a store that must trap
+            imem[100 + 50 * t:104 + 50 * t] = [lui(8, 0x10000), addi(5, 0, 0x155), w, EBREAK]
+        imem[1021:1024] = [lui(8, 0x10000), addi(5, 0, 0x2AA), last]       # thread 3: last word
+        _, m = await run_lockstep(dut, imem, OLD, start_mask=0xF,
+                                  start_pc=(0, 400, 600, 4 * 1021), max_cycles=3000)
+        assert m.status == [HALT_EBREAK, pair[0][1], pair[1][1], ERR_ACCESS], m.status
+        assert m.regs[0][5] == OLD[3]
+
+
+@cocotb.test()
+async def test_store_at_every_pc_near_the_end(dut):
+    """Legal stores at the ten word addresses that differ from the last one (1023) in one bit."""
+    at = [1023 ^ (1 << b) for b in range(9, -1, -1)]      # 511, 767, ..., 1021, 1022
+    imem = [0] * 1024
+    rd = reader(10)
+    imem[0:len(rd)] = rd
+    pro = [lui(8, 0x10000), addi(5, 0, 0x100)]
+    imem[100:103] = pro + [jal(0, 4 * (at[0] - 102))]
+    for k, a in enumerate(at):
+        imem[a] = sw(8, 8, 4 * k)                         # the base address itself as data
+        nxt = at[k + 1] if k + 1 < len(at) else 104       # 104: EBREAK
+        if nxt != a + 1:
+            imem[a + 1] = jal(0, 4 * (nxt - a - 1))
+    imem[104] = EBREAK
+    _, m = await run_lockstep(dut, imem, OLD, start_mask=3, start_pc=(0, 400, 0, 0),
+                              max_cycles=3000)
+    assert m.status[:2] == [HALT_EBREAK, HALT_EBREAK], m.status
+    assert m.regs[0][5] == 0x1000_0000

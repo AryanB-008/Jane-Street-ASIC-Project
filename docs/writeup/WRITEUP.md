@@ -67,9 +67,11 @@ its limits are listed in section 8.
 RV32E plus the counter CSRs and `mhartid`, machine mode only, no interrupts (`src/mt_core.v`,
 `mt_decode.v`, `mt_alu.v`, `mt_regfile.v`). Four hardware threads issue in a fixed round
 robin, one instruction per clock, so each thread issues every 4th clock: 15 MIPS per thread at
-60 MHz. A thread's next instruction is fetched only after its previous one has written back,
-so the pipeline needs **no forwarding, no hazard logic and no branch prediction**, and
-single-port IMEM and DMEM see at most one access per cycle.
+60 MHz. A thread's next instruction reads its registers only after its previous one has written
+them, so the pipeline needs **no forwarding, no hazard logic and no branch prediction**, and
+single-port IMEM and DMEM see at most one access per cycle. The barrel also leaves room for a
+registered register-file write: an entry changes one clock after the write-back stage, still
+before its own thread can read it (proved, 5.4), at no cost in cycles (why: 6.8).
 
 Threads replace interrupts. An MMIO access that cannot complete yet (FIFO full or empty,
 `WAIT_UNTIL` not reached) does not commit; the thread replays it in its next slot. An idle
@@ -348,7 +350,7 @@ the benches.
 
 SymbiYosys (`formal/`, `make -C formal`, `make -C formal rvfi`):
 
-- **riscv-formal 44/44** on `mt_core` [f1c74a1], threads 1-3, memory and debug inputs
+- **riscv-formal 44/44** on `mt_core` [f1c74a1; again on the final core of 6.8], threads 1-3, memory and debug inputs
   unconstrained; its one bug was in our RVFI adapter [11f8c91].
 - **Property proofs** (BMC + unbounded): thread isolation, SPI debug port, MMIO, CRC against
   a differently written reference [f3dbe28], SRAM register file equal to the flop one.
@@ -373,20 +375,21 @@ signatures; a changed expected word and a mutated `sra` are both caught.
 ### 5.5 Coverage and mutation testing
 
 Merged in 0804c98 and 06fb347 [`mutation/RESULTS.txt`]. Verilator coverage of the regression:
-**line 99.6%, toggle 91.3%, expression 99.4%** (before the gap tests: 99.6%, 88.2%, 94.6%).
+**line 99.7%, toggle 91.8%, expression 99.5%** (before the gap tests: 99.6%, 88.2%, 94.6%).
 mcy made 199 mutants per module. A mutant is killed by RTL-vs-ISS lockstep or, if it survives,
 by the full-chip suites; survivors of both go to a Yosys equivalence proof. The round-1
 survivors showed where the tests were weak, and new test files were written for those gaps:
 illegal encodings, thread restart, a pin-conflict matrix, and port times near the 2^31 wrap,
 every WIDTH in both bit orders and CFG writes swept across a transfer's start cycle. They found
-no RTL bug, and raised the kill rates:
+no RTL bug, and raised the kill rates. mt_core was mutated afresh after 6.8; that led to two more
+tests (stores that must write nothing), again without an RTL bug:
 
 | Module | Round 1 kill rate | Final kill rate | Excl. proved equivalent | Not proved |
 |---|---|---|---|---|
 | mt_alu | 93.5% | 95.0% | 99.5% | 1 |
 | mt_decode | 87.9% | 95.5% | 97.9% | 4 |
 | mt_pinmux | 88.9% | 93.5% | 97.9% | 4 |
-| mt_core | 84.4% | 92.0% | 97.9% | 4 |
+| mt_core (final core, 6.8) | 84.4% | 93.0% | 96.9% | 6 |
 | mt_port | 83.4% | 92.5% | 98.9% | 2 |
 
 Each remaining survivor is judged in `mutation/RESULTS.txt` (illegal-only encodings, rare
@@ -397,7 +400,12 @@ ISS disagree. The owner chose to make it undefined, like PERIOD and WIDTH change
 ### 5.6 What the checks caught
 
 Real bugs found. RTL or ISS: double-sent TX word
-[bfd1dc6]; ISS `GPIO_IN` readback [7d79a63]; late `OUT_AT` at the wrap edge [c332cff].
+[bfd1dc6]; ISS `GPIO_IN` readback [7d79a63]; late `OUT_AT` at the wrap edge [c332cff]; the ISS
+switched a port's in pin one cycle early after a CFG write [823e9c7]. The last one showed as false
+START/STOP flags in 6 of 50 random port programs that only the coverage script ran. The RTL was
+right, but the GPU model had the same mistake, so the two models agreed with each other and only
+the comparison with the RTL could show it. Since the fix 2,050 of 2,050 such programs pass, and 50 of
+them now run in every regression.
 Drivers: UART re-arm P/2 late [e2d6cd4]; after start on event, a re-arm 15 cycles late for
 a sender a few percent fast, caught by the full-chip baud-error test and fixed by placing the
 WAIT store directly after the RX load [a014200]; I2C presets that broke the spec with a
@@ -414,13 +422,14 @@ SRAMs black boxes on both sides. **All 927 partitions are proved** on the synthe
 hold cells are identities by their Liberty functions [5a97e6b]. Plain name matching proved 877
 of 928; the other 51 were closed cause by cause, **without excluding any partition**: register
 copies made by synthesis are found and shown by a SAT proof to load exactly what their
-originals load, and the SRAM enable partitions get the logic behind their pins.
+originals load, and the SRAM enable partitions get the logic behind their pins. On the
+**post-layout netlist of the final design** (6.8) all 1,034 partitions are proved.
 
 **Gate-level simulation** (`scripts/gl-test.sh`): the full-chip cocotb suites on a netlist
 with the PDK's cell and SRAM models, about 15 times slower than RTL. The register file has no
 reset by design; RTL tests zero it from cocotb, so on gates the chip zeroes it itself (that
 harness gap caused the only gate-level failures seen). **All 11 suites pass on the post-layout
-netlist** of 1cd0faa [e5cdac9], and Tiny Tapeout's own gl_test passed in CI (section 6.1). Vivado's
+netlist** of the final design, as they did on 1cd0faa [e5cdac9], and Tiny Tapeout's own gl_test passed in CI (section 6.1). Vivado's
 netlist passes the ten suites run on it (section 7).
 
 ### 5.8 Transistor-level I2C pad check
@@ -449,26 +458,27 @@ order with the wrong turns, because the lessons are in them.
 
 ### 6.1 Result
 
-The final chip is main at 1cd0faa (CI-verified) plus two owner-approved changes: the SPI/I2C
-target roles with registered pin selects [c4d0039] and the in-flow IR-drop report back on
-[89f8ffd]. 1cd0faa changed only `src/config.json` and flow plug-ins against the verified RTL
-[667a688] and passed **every official Tiny Tapeout CI check: gds, precheck, gl_test and
-viewer** (GitHub run 49620049692; `docs/STATUS.md`). The IR-report change passed the same four
-checks on the `explore-routing` branch (6.7). The final main was built locally with the
-OpenROAD version CI uses [bec0be3; main repo `runs/harden_combined.log`]:
+The final chip adds three owner-approved changes to 1cd0faa, the last chip before the target
+roles: the SPI/I2C target roles with registered pin selects [c4d0039], the in-flow IR-drop report
+back on [89f8ffd], and the registered register-file write with its routing settings [687f04a, 6.8].
+It passed **every official Tiny Tapeout CI check: gds (2 h 09 min), precheck, gl_test and viewer**
+(commit 66e206d on `explore-routing`, same RTL and configuration as main; GitHub run 50986086388),
+as 1cd0faa had (run 49620049692). The numbers are from our local build of the same files with the
+tool versions CI uses:
 
-| Check | Final main (local) | 1cd0faa (CI-verified) |
+| Check | Final design | 1cd0faa |
 |---|---|---|
-| Full LibreLane flow | rc = 0; routing 0 violations; antenna and LVS pass | same, and all CI checks pass |
-| Setup slack, 60 MHz, slow / typ / fast | +0.22 / +6.39 / +9.81 ns | +0.18 / +6.45 / +9.78 ns |
+| Full LibreLane flow | routing 0 violations; antenna and LVS pass; all CI checks pass | same |
+| Tiny Tapeout precheck incl. IHP's DRC deck | all 10 checks pass, in CI and locally | passes in CI |
+| Setup slack, 60 MHz, slow / typ / fast | +0.73 / +6.88 / +10.11 ns | +0.18 / +6.45 / +9.78 ns |
 | Hold | met at all corners (+0.04 ns) | met at all corners |
-| Standard-cell utilization | 75.9% | 72.8% (79.1% with the SRAMs) |
-| In-flow IR-drop report (typ) | runs; worst 0.45 mV VPWR, 0.45 mV VGND | off |
-| Gate-level simulation | CI `gl_test`: **TODO** | 11/11 full-chip suites on the post-layout netlist [e5cdac9] |
-| Equivalence (EQY) | not rerun | 927/927 partitions, post-layout and synthesized [5a97e6b] |
+| Standard-cell utilization | 73.7% (79.8% with the SRAMs) | 72.8% (79.1% with the SRAMs) |
+| In-flow IR-drop report (typ) | runs; worst 0.35 mV VPWR, 0.47 mV VGND | off |
+| Gate-level simulation | 11/11 full-chip suites on the post-layout netlist; CI `gl_test` | 11/11 full-chip suites on the post-layout netlist [e5cdac9] |
+| Equivalence (EQY) | 1,034/1,034 partitions, post-layout | 927/927 partitions, post-layout and synthesized [5a97e6b] |
 | Static IR drop, 30 cases | not rerun | worst 2.77% of VDD; grid fully connected (6.7) [940e3dd] |
 
-The official CI run of the final main is **TODO**. In short, the configuration is: SRAMs at the
+In short, the configuration is: SRAMs at the
 right end of the die (x 868.84 and 1295.96 um, flipped), no Metal4 obstruction, global-routing
 layer derate 0.20, wire RC calibrated to the routed parasitics, a 1.0 ns slew limit, repair after
 global routing, a filler fix for LVS, the IR-drop report on with a GDS-checked SRAM LEF, and the
@@ -528,7 +538,7 @@ global routing. On a GitHub runner the full flow then passed with setup +0.22 ns
 (round 7, variant F_all), and that variant became main. A cycle-exact restructuring of the worst
 path, a registered one-hot input-pin select, was verified in parallel as a reserve [86f0ddc].
 The target roles needed it: their clock-pin select missed the slow corner by 0.87 ns (hold
--0.14 ns); with both selects registered [009fe08] the merged chip has +0.22 ns (6.1).
+-0.14 ns); with both selects registered [009fe08] the merged chip had +0.22 ns in a local build.
 
 ### 6.6 The latch register file, and what was not done
 
@@ -564,6 +574,41 @@ precheck, gl_test and viewer in CI (run 49722746268), and the owner adopted it o
 On the final main the in-flow report gives a worst drop of 0.45 mV on VPWR and on VGND at the
 typical corner (6.1).
 
+### 6.8 The six-hour limit: fix the path, not the symptom
+
+With the target roles in, the design routed cleanly on our machine but not inside GitHub's 6-hour
+job limit, and each attempt to fix hold time made one of the two worse. A larger hold margin on
+the whole chip (0.1 ns) added so many delay cells that detailed routing ran out of time; a smaller
+one (0.08 ns), or a split of 0.05 ns at placement and 0.1 ns after global routing, missed timing.
+Asking for the extra margin only at the SRAM clock pins (`src/pnr.sdc`) met timing locally, but
+with +0.074 ns of setup slack, and its CI run was cancelled at 6 hours.
+
+Two measurements changed the approach. **1,457 of the 2,401 delay cells hung on register-file
+flip-flops**, and the slowest path in every build was the same one: an MMIO load whose result went
+through a chain of buffers to all 64 registers, about 3 ns of a 16.7 ns clock. Both came from one
+place, the register file's write port, so more margin could only add cells around it. The fixes:
+
+- **Register the write port** (`src/mt_core.v`) [687f04a]. The write data stops at 32 flip-flops
+  and reaches the 64 registers in the next clock. Instructions still retire in the same cycles.
+- **Move wires off Metal2** (`GRT_LAYER_ADJUSTMENTS`). Two thirds of the first-pass violations were
+  on Metal2, while Metal4, which runs the same way, was 23% used.
+- **Let the last repair step aim higher** (`GRT_RESIZER_SETUP_SLACK_MARGIN` 0.3 instead of 0.025):
+  0.18 ns gained in a one-step test, for 43 more resized cells.
+
+| Local build, same tools and machine | Before (73affe8) | After |
+|---|---|---|
+| Setup slack, slow corner | +0.074 ns | **+0.725 ns** |
+| Hold slack, fast corner | +0.032 ns | +0.039 ns |
+| Delay cells before routing | 2,401 | 1,113 |
+| Violations after the first routing pass | 48,216 | 28,018 |
+| Detailed routing, CPU time | 19.2 h | **8.6 h** |
+| Routed wire | 2.45 m | 2.22 m |
+
+Routing, antenna and LVS are clean, all regression suites pass, the thread-isolation proof covers
+the new stage, and EQY proves the final netlist equal to the RTL. The official CI run finished in
+2 h 09 min and passed every check (6.1). The lesson: when a tool keeps adding cells in one place, look at the circuit
+there before tuning the tool.
+
 ## 7. FPGA flow and demo-board loader
 
 `fpga/` wraps the unchanged chip RTL for the Real Digital Boolean Board (Spartan-7 XC7S50):
@@ -572,10 +617,11 @@ UART-to-SPI bridge so `tools/mtload` loads programs over USB [7141c5e, 33d3207].
 
 **Timing.** With Vivado's default flow the longest path (41 logic levels, 21.3 ns) missed
 60 MHz by 4.8 ns. `fpga/build.tcl` closes it without touching the chip, with retiming and
-aggressive directives [afeee51]; the 60 MHz margin is small (setup +0.038 ns) and
-placement-dependent, so the script tries up to five placement strategies; 50 MHz has +0.717 ns
-[394fbd5; `fpga/README.md`]. Both bitstreams are built (5,801 LUTs, 17.8%). Because retiming
-moves flip-flops, the chip suites run on Vivado's 60 MHz netlist: all ten pass.
+aggressive directives [afeee51]; the 60 MHz margin is small (setup +0.061 ns) and
+placement-dependent, so the script tries up to five placement strategies; 50 MHz has +1.519 ns
+[394fbd5; `fpga/README.md`]. Both bitstreams are built (5,986 LUTs, 18.4%). Because retiming
+moves flip-flops, the chip suites also run on Vivado's netlist: all ten passed on the 60 MHz
+netlist of 2026-12-14.
 
 **Pins.** Our first pin file, written from memory, was wrong (11 pins were display pins, 5 did
 not exist) [33d3207]. Every pin is now checked against Real Digital's constraints file,
@@ -687,12 +733,10 @@ Single demos: `make -C test TB=tb TESTS=test_protocols` (also `test_i2c`, `test_
 
 ## Appendix: TODO list for the final version
 
-- Official CI run (gds, precheck, gl_test, viewer) of the final main with the target roles and
-  the IR-drop report on (6.1); needs the owner's permission to push.
 - Full `make -C formal` on the merged main (relaunched; the feature branch passed before the
   merge, 5.4).
-- Optional, on the final netlist: EQY and the 11 local gate-level suites, and the 30-case IR-drop
-  analysis (6.1 lists them against 1cd0faa).
+- Optional: the 30-case IR-drop analysis on the final netlist (6.1 lists it for 1cd0faa).
+- FPGA netlist suites on the 2026-12-22 build (section 7).
 - Analog: confirm the `uio` pad type on the shuttle actually used; the 100-220 Ohm series
   resistor for the 400 kHz minimum fall time is not simulated.
 - FPGA: pin finder on the board (Pmod B), hardware demo. Demo board: VERIFY list on hardware.

@@ -36,11 +36,10 @@ A transfer starting at cycle t0 drives bit i from `t0 + i*P` and samples the inp
 `t0 + i*P + P/2`. Pads are registered: every pin changes one clock after its internal time.
 
 **Physical design.** 60 MHz on IHP SG13CMOS5L, 8x4 tiles, two 4 KB SRAM macros. The final
-layout (with the target roles) routes with 0 violations, passes LVS and antenna checks, and
-meets setup (+0.22 ns slow corner) and hold at every corner in a local build with the CI tool
-versions. The flow's IR-drop report runs with a SRAM LEF checked against the SRAM GDS
-(`verif/irdrop/`): worst drop 0.45 mV on VPWR and on VGND at the typical corner; a separate
-30-case analysis of the previous CI-verified layout gave at most 2.77% of VDD. Details:
+layout (with the target roles) passes every Tiny Tapeout CI check, routes with 0 violations,
+passes LVS and antenna checks, and meets setup (+0.73 ns slow corner) and hold at every corner. The flow's IR-drop report runs with a SRAM LEF checked against the SRAM GDS
+(`verif/irdrop/`): worst drop 0.35 mV on VPWR and 0.47 mV on VGND at the typical corner; a separate
+30-case analysis of an earlier CI-verified layout gave at most 2.77% of VDD. Details:
 `docs/writeup/WRITEUP.md` section 6.
 
 ### Timed-port registers
@@ -86,7 +85,8 @@ pin in CFG[14:10] (any of the 20 pins, as an input) instead of its PERIOD timer.
 level !(CPOL^CPHA) samples the in pin, the opposite edge shows the next bit (only after the
 current bit was sampled). Bit 0 shows as soon as a word is loaded; a word is clocked only
 while one is queued. CFG[22] FRAME: an in-pin change while the clock pin is high (I2C START /
-STOP) sets STATUS[11] / [12] and aborts the running word. With clock out enabled (open-drain)
+STOP) sets STATUS[11] / [12] and aborts the running word. Selecting another in pin or clock
+pin with FRAME set can itself set one of these flags: clear them after such a CFG write. With clock out enabled (open-drain)
 the port stretches the clock: it holds it low after a drive edge that leaves it without a
 word, and lets go PERIOD/2 + 1 cycles after the next word's first bit shows. Timing: from the
 clock's pad edge to our data pad change is more than 3 and at most 4 clocks; each clock level
