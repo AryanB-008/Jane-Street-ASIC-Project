@@ -16,7 +16,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, "..", "model")]
 
 from metronome.elf import symbol  # noqa: E402
 from metronome.iss import DMEM_BASE  # noqa: E402
-from models.can_bus import CanBus, Frame, crc15  # noqa: E402
+from models.can_bus import CanBus, Frame, crc15, stuff  # noqa: E402
 from sigrok_decode import PinRecorder, decode  # noqa: E402
 
 TXD, RXD = 7, 6                        # uio pins
@@ -28,7 +28,7 @@ READY = 4000                           # cycles after the start by which the chi
 
 # struct can_t (sw/include/can.h), as words
 CAN_T = ("tab " * 16 + "r t period rxd s sjw neg_sjw edge to_next idle free_at sending mine head tail received overruns sent arb_lost "
-         "err0 err_bit err_ack err_stuff err_crc err_form err_late err7 tec rec passive").split()
+         "err0 err_bit err_ack err_stuff err_crc err_form err_late err7 tec rec passive hold").split()
 
 
 class Case:
@@ -176,11 +176,12 @@ def record(run, path):
     If every frame is one the decoder supports, this is the plain recording. The decoder
     (libsigrokdecode 0.5.3) has no error frames, expects data bytes after a remote frame's DLC,
     and takes DLC 9..15 as CAN FD lengths; it then loses track of the frames that follow. For
-    runs with such frames the copy holds each complete frame with its original edges, but moved
+    runs with such frames (or with glitches between frames) the copy holds each complete frame with its original edges, but moved
     apart (after 700 recessive bits) and without the broken-off frames in between."""
     P, edges, frames = run.case.P, run.bus.edges, [f for f in run.mon.frames if f.ok]
     rec = PinRecorder(["can"], clock_period_ns=REAL_NS)
-    plain = len(frames) == len(run.mon.frames) and \
+    plain = len(frames) == len(run.mon.frames) and not run.bus.glitched and \
+        not any(e[1] == "overload" for e in run.mon.log) and \
         all(not (f.frame.rtr and f.frame.dlc) and f.frame.dlc <= 8 for f in frames)
     end = run.cycles
     if plain:
@@ -191,8 +192,8 @@ def record(run, path):
         rec.record(0, {"can": 1})
         for f in frames:
             rec.record(at, {"can": 0})
-            for t, lv in edges:
-                if f.t < t < f.t_end:
+            for t, lv in edges:             # (the last EOF bit may belong to an overload flag)
+                if f.t < t < f.t_end - 1.1 * P:
                     rec.record(int(at + t - f.t), {"can": lv})
             at += int(f.t_end - f.t) + 700 * P
         end = at
@@ -288,3 +289,338 @@ def check_exchange(run, vcd_dir=None):
     clean(run)
     exchange(run)
     return sigrok(run, vcd_dir) if vcd_dir else None
+
+
+# ---- two or more senders
+
+def case_mixed(P, seed, n_chip=12, n_node=8, offsets=(0.0, 0.0), rate=1.0, **kw):
+    """Random frames both ways: the chip and two nodes send whenever they like."""
+    rng = random.Random(seed)
+    span = int(140 * P * (n_chip + 2 * n_node) * rate)
+    tx = sorted((READY + rng.randrange(span) for _ in range(n_chip)))
+    used = set()
+
+    def frame():                        # every identifier once: no two nodes send the same
+        while True:
+            f = rand_frame(rng)
+            if (f.id, f.ext) not in used:
+                used.add((f.id, f.ext))
+                return f
+
+    def build(bus):
+        for name, off in zip("ab", offsets):
+            n = bus.node(name, offset=off, sample=rng.choice((0.7, 0.75, 0.8, 0.875)))
+            for t in sorted(READY + rng.randrange(span) for _ in range(n_node)):
+                n.send(frame(), at=t)
+    return Case(f"mixed{seed}", P, tx=[(frame(), t) for t in tx], n_rx=2 * n_node, build=build,
+                bits=int(span / P), **kw)
+
+
+def neighbours(rng):
+    """Pairs (chip frame, node frame) that differ in one place of the arbitration field: each
+    identifier bit, RTR, standard against extended, both ways round."""
+    pairs = []
+    base = rng.randrange(0x7F0)
+    for bit in range(11):
+        pairs.append((Frame(base, b"\x11"), Frame(base ^ 1 << bit, b"\x22")))
+    xb = rng.randrange(0x7F0) << 18 | rng.randrange(1 << 18)
+    for bit in (0, 1, 8, 16, 17, 18, 19, 28):
+        pairs.append((Frame(xb, b"\x33", True), Frame((xb ^ 1 << bit), b"\x44", True)))
+    pairs = [(a, b) for a, b in pairs if b.id >> (18 if b.ext else 0) < 0x7F0]
+    s = rng.randrange(0x7F0)
+    pairs.append((Frame(s, b"\x55"), Frame(s, rtr=True)))             # data before remote
+    pairs.append((Frame(s << 18 | 5, b"\x66", True), Frame(s, b"\x77")))   # standard first
+    pairs.append((Frame(s << 18 | 9, b"\x88", True), Frame(s << 18 | 9, ext=True, rtr=True)))
+    pairs.append((Frame(s << 18 | 7, b"\x99", True), Frame(s, rtr=True)))  # IDE decides
+    return pairs + [(b, a) for a, b in pairs]
+
+
+def arb_key(f):
+    """Order of arbitration (section 3.1.1): the bits after the start of frame, 0 wins."""
+    return [b for n, bs in f.fields() for b in bs if n in ("arb", "ctl")]
+
+
+def case_arbitration(P, pairs, name="arb"):
+    """Each pair starts at the same moment: both sides wait while a third node's frame is on
+    the bus. The loser must send its frame right after the winner's."""
+    gap = 700 * P
+    tx = []
+
+    def build(bus):
+        a, c = bus.node("a", offset=0.0005), bus.node("c", offset=-0.0005)
+        for i, (mine, other) in enumerate(pairs):
+            t = READY + i * gap
+            c.send(Frame(1, bytes(8)), at=t)
+            a.send(other, at=t + 30 * P)
+            tx.append((mine, t + 30 * P))
+    dummy = CanBus(P)
+    build(dummy)
+    want = tx[:]
+    del tx[:]
+    return Case(name, P, tx=want, n_rx=2 * len(pairs), build=build, bits=700 * len(pairs))
+
+
+def check_arbitration(run, pairs, vcd_dir=None):
+    n = check_exchange(run, vcd_dir)
+    frames = run.mon.frames
+    assert len(frames) == 3 * len(pairs)
+    lost = 0
+    for i, (mine, other) in enumerate(pairs):
+        blocker, first, second = frames[3 * i:3 * i + 3]
+        win = arb_key(mine) < arb_key(other)
+        assert first.frame == (mine if win else other), (i, str(first.frame))
+        assert first.by_chip == win and first.chip_lost == (not win)
+        assert second.frame == (other if win else mine)
+        lost += not win
+        # no gap: each frame starts right after the intermission of the one before
+        for x, y in ((blocker, first), (first, second)):
+            assert abs(y.t - x.t_end - 3 * run.case.P) < 0.35 * run.case.P, (x.t_end, y.t)
+    assert run.can["arb_lost"] == lost and 0 < lost < len(pairs)
+    a = run.bus.nodes[0]
+    assert sum("lost" in e[1] for e in a.log) == len(pairs) - lost
+    return n
+
+
+# ---- errors
+
+def case_no_ack(P, tries=3):
+    """The only other node listens but never acknowledges."""
+    return Case("noack", P, tx=[Frame(0x2F3, b"\x01\x02\x03"), Frame(0x111, b"x")], tries=tries,
+                build=one_node(ack=False), bits=2000)
+
+
+def check_no_ack(run):
+    no_violations(run)
+    tries = run.case.settings["tries"]
+    assert run.tx_res == [ERR_ACK, ERR_ACK]
+    assert chip_errors(run) == {"err_ack": 2 * tries} and len(run.mon.frames) == 2 * tries
+    assert run.can["tec"] == 16 * tries == run.mon.chip_tec and run.can["sent"] == 0
+    assert all(f.error == "ack" and f.by_chip and not f.acked for f in run.mon.frames)
+    assert len(run.mon.flag_starts) == 2 * tries                # an error flag each time
+
+
+def case_late_ack(P):
+    """No limit on tries; the other node starts to acknowledge late. Until then the chip gets
+    error passive: 16 tries with an error flag, then without one and with longer pauses."""
+    return Case("lateack", P, tx=[Frame(0x2F3, b"\x01\x02\x03"), Frame(0x111, b"x")], tries=0,
+                build=one_node(ack_from=READY + 2700 * P), bits=5000)
+
+
+def check_late_ack(run, vcd_dir=None):
+    no_violations(run)
+    n = run.can["err_ack"]
+    assert run.tx_res == [OK, OK] and n > 20 and chip_errors(run) == {"err_ack": n}
+    assert len(run.mon.flag_starts) == 16 and len(run.mon.frames) == n + 2
+    assert run.can["tec"] == 126 == run.mon.chip_tec            # 128 stays, then two successes
+    a, = run.bus.nodes
+    # an error passive sender is not heard: the listener took every try for a good frame
+    assert [f for _, f in a.received][-2:] == [f for f, _ in run.case.tx]
+    return sigrok(run, vcd_dir) if vcd_dir else None
+
+
+KINDS = ["crc", "stuff", "crcdel", "ackdel", "eof"]
+
+
+def case_corrupt(P, kind, ext=False):
+    """Node a sends five frames; the second and the fourth are damaged the first time: a bit of
+    the CRC sequence inverted, a stuff bit missing, or a dominant bit in a fixed-form field. The
+    chip must answer with an error flag, drop the frame and take the repeated one."""
+    rng = random.Random(P + len(kind))
+    frames = [rand_frame(rng, rtr=0, ext=ext) for _ in range(5)]
+    for i in (1, 3):                                            # (these have stuff bits)
+        frames[i] = Frame(frames[i].id, bytes([0x00, 0xFF, 0x55 + i]), bool(ext))
+
+    def flips(f):
+        w = f.wire()
+        n, bits = len(w), [b for b, _ in w]
+        if kind == "crc":               # a CRC bit whose inversion moves no stuff bit
+            stuffed = [k for k, (_, st) in enumerate(_stuffed(f)) if st]
+            for i in range(n - 11, 0, -1):
+                new = bits[:n - 10]
+                new[i] ^= 1
+                if w[i][1] == "crc" and _stuff_places(new) == stuffed:
+                    return {i: new[i]}
+        if kind == "stuff":             # a stuff bit of the data field like the bits before it
+            for i, (b, st) in enumerate(_stuffed(f)):
+                if st and w[i][1] == "data":
+                    return {i: b ^ 1}
+        return {n - 10: 0}              # the CRC delimiter
+
+    def build(bus):
+        a = bus.node("a")
+        a.send(*frames, at=READY)
+        if kind in ("ackdel", "eof"):
+            for n in (1, 4):
+                a.jam(kind, 3 if kind == "eof" else 0, frame=n)
+        else:
+            a.corrupt = [None, flips(frames[1]), None, None, flips(frames[3])]
+        if kind == "crc":               # (without any ACK node a would stop the frame first)
+            bus.node("b", crc_blind=True)
+        return frames
+    return Case(f"corrupt_{kind}{'_x' if ext else ''}", P, n_rx=5, build=build, bits=800)
+
+
+def _stuffed(f):
+    return stuff([b for _, bs in f.fields() for b in bs])
+
+
+def _stuff_places(bits):
+    """Indices of the bits a receiver drops as stuff bits (None: a stuff error)."""
+    out, run, prev = [], 0, None
+    for i, b in enumerate(bits):
+        if run == 5:
+            if b == prev:
+                return None
+            out.append(i)
+            prev, run = b, 1
+            continue
+        run = run + 1 if b == prev else 1
+        prev = b
+    return out
+
+
+def check_corrupt(run, kind, vcd_dir=None):
+    no_violations(run)
+    assert run.rx == run.case.nodes, "exactly the good copies, in order"
+    err = {"crc": "err_crc", "stuff": "err_stuff"}.get(kind, "err_form")
+    assert chip_errors(run) == {err: 2}, chip_errors(run)
+    assert run.can["received"] == 5 and run.can["rec"] == 0 == run.mon.chip_rec
+    broken = [f for f in run.mon.frames if not f.ok]
+    assert [f.error for f in broken] == [kind if kind in ("crc", "stuff") else "form"] * 2
+    assert len(run.mon.frames) == 7 and len(run.mon.flag_starts) == 2
+    assert all(f.chip_acked == (kind in ("ackdel", "eof")) for f in broken)
+    return sigrok(run, vcd_dir) if vcd_dir else None
+
+
+PLACES = ["ctl", "data", "crc", "crcdel", "ackdel", "eof", "eof6"]
+
+
+def case_bit_error(P, ext=False):
+    """The other node drives a dominant bit over a recessive one of the chip's frame, each
+    time in another field, so that the frame needs eight tries. (In the last bit of the end of
+    frame only the sender sees an error: the receiver gets that frame twice, as in any CAN.)"""
+    f = Frame(0x0ABCDE5 if ext else 0x155, bytes([0xF7, 0x55, 0x12]), ext)
+    w = f.wire()
+
+    def build(bus):
+        a = bus.node("a")
+        for k, place in enumerate(PLACES):
+            fld = place[:3] if place == "eof6" else place
+            bits = [b for b, n in w if n == fld]
+            i = 6 if place == "eof6" else max(j for j, b in enumerate(bits) if b)
+            a.jam(fld, i if fld in ("ctl", "data", "crc") or place == "eof6" else 0, frame=k)
+        return a
+    return Case("biterr" + ("_x" if ext else ""), P, tx=[f, Frame(0x700, b"\xAA")], tries=9,
+                build=build, bits=1500)
+
+
+def check_bit_error(run, vcd_dir=None):
+    no_violations(run)
+    n = len(PLACES)
+    assert run.tx_res == [OK, OK] and chip_errors(run) == {"err_bit": n}, chip_errors(run)
+    assert run.can["tec"] == 8 * n - 2 == run.mon.chip_tec
+    assert [f.error for f in run.mon.frames] == ["bit"] * 4 + ["form"] * 3 + [None, None]
+    assert len(run.mon.flag_starts) == n
+    f, g = [f for f, _ in run.case.tx]
+    assert [x for _, x in run.bus.nodes[0].received] == [f, f, g]
+    return sigrok(run, vcd_dir) if vcd_dir else None
+
+
+def case_bus_off(P):
+    """32 bit errors in a row: the chip goes error passive, then bus off, and keeps off the
+    bus (no ACK) until 128 times 11 recessive bits have passed. After that it works again."""
+    f = Frame(0x155, b"\xF7\x55\x12")
+
+    def build(bus):
+        a, b = bus.node("a"), bus.node("b")
+        for k in range(32):
+            a.jam("data", 1, frame=k)
+        b.send(Frame(0x222, b"off"), at=READY + 1700 * P)       # the chip is off by then
+        b.send(Frame(0x333, b"on"), at=READY + 3500 * P)
+        return a, b
+    return Case("busoff", P, tx=[f, (Frame(0x100, b"back"), READY + 3300 * P)],
+                n_rx=1, tries=0, recover=1, build=build, bits=4000)
+
+
+def check_bus_off(run, vcd_dir=None):
+    no_violations(run)
+    assert run.tx_res == [BUS_OFF, OK] and chip_errors(run) == {"err_bit": 32}
+    assert [str(f) for f in run.rx] == [str(Frame(0x333, b"on"))]
+    ok = [f for f in run.mon.frames if f.ok]
+    assert [f.frame.id for f in ok] == [0x222, 0x100, 0x333]
+    assert not ok[0].chip_acked and ok[2].chip_acked and len(run.mon.flag_starts) == 16
+    assert run.can["tec"] == 0 == run.can["passive"]
+    return sigrok(run, vcd_dir) if vcd_dir else None
+
+
+def case_overload(P):
+    """Another node sends an overload flag after the chip's frame, after a frame the chip
+    received, and in the last bit of an end of frame: the frames stay valid, and the chip
+    waits until the overload is over."""
+    def build(bus):
+        a, b = bus.node("a"), bus.node("b")
+        a.send(Frame(0x10, b"one"), Frame(0x11, b"two"), Frame(0x12, b"three"), at=READY)
+        a.jam("int", 0, frame=0)
+        a.jam("int", 1, frame=1)
+        b.jam("eof", 6, frame=2)                                # b receives this one
+        b.jam("int", 0, frame=3)
+        b.jam("int", 0, frame=4)                                # after the chip's first frame
+        return a, b
+    return Case("overload", P, tx=[Frame(0x400, b"chip"), Frame(0x401, b"chip2")], n_rx=3,
+                build=build, bits=800)
+
+
+def check_overload(run, vcd_dir=None):
+    no_violations(run)
+    assert run.tx_res == [OK, OK] and chip_errors(run) == {}
+    a, b = run.bus.nodes
+    assert sum("overload" in e[1] for e in b.log) >= 3
+    # a sent frame 2 and saw its last bit overwritten: it repeats it (chip and b get it twice)
+    assert [f.data for f in run.rx] == [b"one", b"two", b"three", b"three"]
+    assert [f.data for _, f in b.received] == [b"one", b"two", b"three", b"three", b"chip",
+                                               b"chip2"]
+    return sigrok(run, vcd_dir) if vcd_dir else None
+
+
+def case_glitch(P):
+    """Short dominant pulses on the idle bus are not a start of frame."""
+    def build(bus):
+        a = bus.node("a")
+        a.send(Frame(0x3A5, b"after"), at=READY + 60 * P)
+        bus.glitches = [(READY + 20 * P, P // 3), (READY + 40 * P + 7, P // 2)]
+        return a
+    return Case("glitch", P, n_rx=1, build=build, bits=100)
+
+
+def case_overrun(P, hold=170):
+    """Nobody empties the receive queue (7 frames) while 10 arrive: the last three are lost
+    and counted, but still acknowledged."""
+    frames = [Frame(0x200 + i, bytes([i])) for i in range(10)]
+    return Case("overrun", P, n_rx=7, rx_hold=READY + 80 * 10 * P,
+                build=lambda bus: bus.node("a").send(*frames, at=READY), bits=100)
+
+
+def check_overrun(run):
+    no_violations(run)
+    assert [f.id for f in run.rx] == [0x200 + i for i in range(7)]
+    assert run.can["received"] == 10 and run.can["overruns"] == 3 and chip_errors(run) == {}
+    assert len(run.bus.nodes[0].sent) == 10
+
+
+def long_frames():
+    """Frames with few edges (long runs) and with many, all of the maximum length."""
+    return [Frame(0x1FBFFFFF, b"\xff" * 8, True), Frame(0, bytes(8), True),
+            Frame(0x0AAAAAAA, b"\x55" * 8, True), Frame(0x07C1F07C, b"\xf8\x3e\x0f\x83\xe0" * 1
+                                                       + b"\xf8\x3e\x0f", True)]
+
+
+def case_offset(P, ppm, name="offset"):
+    """Both ways with the other node's bit time off by ppm; the chip's clock is exact."""
+    off = ppm / 1e6
+
+    def build(bus):
+        a = bus.node("a", offset=off)
+        a.send(*long_frames(), at=READY)
+        return a
+    return Case(f"{name}{ppm:+d}", P, tx=[(f, READY + 700 * P) for f in long_frames()], n_rx=4,
+                build=build, bits=800)

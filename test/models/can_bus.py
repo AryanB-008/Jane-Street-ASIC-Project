@@ -20,9 +20,9 @@ Levels: 0 = dominant, 1 = recessive. `Frame.wire()` gives the bits of a frame on
 CanNode: a complete controller: sends with arbitration and automatic retransmission, receives,
 ACKs, sends error and overload flags, keeps the error counters (error passive, bus off).
 Settings: clock `offset` (bit time * (1 + offset)), `sample` point, `sjw`, input `delay` in
-cycles (transceiver and cable). Faults for tests: `corrupt` (list of functions or of
-{wire bit index: level} for the next frames it sends), `ack=False` (listen only), and
-`jam(...)` (drive a level for some bits of somebody else's frame).
+cycles (transceiver and cable), `ack=False` (listen only), `ack_from` (no ACK before that
+time), `crc_blind` (takes and ACKs frames with a wrong CRC). Faults for tests: `corrupt` (for each of the next frames it sends: None, or {wire bit
+index: level} up to the CRC delimiter) and `jam(...)` (drive some bits of any frame).
 
 CanMonitor: follows the bus like a receiving node, with the exact bit time, and looks at the
 chip's own TXD pin next to the bus level. It reports in `violations` whenever the chip
@@ -31,7 +31,11 @@ chip's own TXD pin next to the bus level. It reports in `violations` whenever th
   - as a transmitter breaks the stuff rule, the CRC, a fixed-form bit or the frame format;
   - does not ACK a good frame, or ACKs a bad one or its own;
   - does not send an error flag (six dominant bits) right after an error it must see, or
-    sends one without an error, or with a wrong length;
+    sends one without an error, or with a wrong length. For this the monitor keeps the chip's
+    error counters by the rules of section 8 (`chip_tec`, `chip_rec`; not the "+8" for a
+    dominant bit after a receiver's flag): an error passive chip must not drive the flag and
+    must wait 8 bits longer after its own frames, a chip that is bus off must not drive at all
+    until 128 times 11 recessive bits have passed;
   - moves an edge of TXD off its bit grid: while it is sending every TXD edge must be a whole
     number of bit times (within `tol` cycles) after its start of frame, or, if it joined the
     frame of another node, after its first edge, which must be within `join_tol` cycles of a
@@ -194,11 +198,12 @@ class CanNode:
     """A CAN controller. `drive` is the level it puts on the bus. Driven by CanBus."""
 
     def __init__(self, name, bit, offset=0.0, sample=0.75, sjw=0.25, delay=0, ack=True,
-                 start=0.0):
+                 ack_from=0, crc_blind=False, start=0.0):
         self.name = name
         self.tb = bit * (1 + offset)
         self.sp, self.sjw = sample * self.tb, sjw * self.tb
-        self.delay, self.ack = delay, ack
+        self.delay, self.ack, self.ack_from = delay, ack, ack_from
+        self.crc_blind = crc_blind
         self.drive = REC
         self.level = REC                # bus level as this node sees it
         self.queue = []                 # frames to send: (frame, not before time)
@@ -219,7 +224,8 @@ class CanNode:
         self.tx = None                  # wire bits while we are the transmitter
         self.txi = 0
         self.next_drive = REC
-        self.jams = []                  # [(field, index in that field, n bits, level)]
+        self.jams = []                  # [(field, index in it, n bits, level, frame number)]
+        self.sofs = 0                   # starts of frame seen
         self.jam_left, self.jam_level = 0, REC
         self.field_count = {}
         self.suspend = 0
@@ -230,11 +236,20 @@ class CanNode:
         for f in frames:
             self.queue.append((f, at))
 
-    def jam(self, fld, index=0, n=1, level=DOM):
+    def jam(self, fld, index=0, n=1, level=DOM, frame=None):
         """Fault: during the next frame that has it, drive `level` for n bits, starting with
-        bit `index` of field `fld` ('arb', 'ctl', 'data', 'crc' (stuff bits count),
-        'crcdel', 'ack', 'ackdel', 'eof', 'int')."""
-        self.jams.append((fld, index, n, level))
+        bit `index` of field `fld` ('arb', 'ctl', 'data', 'crc' (stuff bits count, and in the
+        last three not the first bit), 'crcdel', 'ack', 'ackdel', 'eof', 'int'). frame: only in
+        the start of frame with this number (0 = the first one this node sees)."""
+        assert index or fld not in ("ctl", "data", "crc")
+        self.jams.append((fld, index, n, level, frame))
+
+    def _jam_now(self, fld, index):
+        for j in list(self.jams):
+            if j[0] == fld and j[1] == index and j[4] in (None, self.sofs - 1):
+                self.jams.remove(j)
+                self.jam_left, self.jam_level = j[2], j[3]
+                return
 
     @property
     def passive(self):
@@ -326,19 +341,11 @@ class CanNode:
     def _check_jam(self, fld):
         """Called with the field of the bit just sampled: a jam starts with the next bit."""
         n = self.field_count[fld] = self.field_count.get(fld, 0) + 1
-        for j in list(self.jams):
-            if j[0] == fld and j[1] == n:
-                self._jam(j)
-
-    def _jam(self, j):
-        self.jams.remove(j)
-        self.jam_left, self.jam_level = j[2], j[3]
+        self._jam_now(fld, n)
 
     def _next_field(self, fld):
         """The next bit is the first one of field fld."""
-        for j in list(self.jams):
-            if j[0] == fld and j[1] == 0:
-                self._jam(j)
+        self._jam_now(fld, 0)
 
     def _sample(self, t, b):
         s = self.state
@@ -363,7 +370,7 @@ class CanNode:
             if b == DOM:
                 return self._error(t, "form")
             self._enter("ack")
-            if self.tx is None and self.crc_ok and self.ack:
+            if self.tx is None and self.crc_ok and self.ack and t >= self.ack_from:
                 self._set_next(DOM)
             self._next_field("ack")
         elif s == "ack":
@@ -454,6 +461,7 @@ class CanNode:
     def _sof(self, t):
         self.p = _Parser()
         self.p.push(DOM)
+        self.sofs += 1
         self.field_count = {}
         self.state = "frame"
         self._next_field("arb")
@@ -488,7 +496,7 @@ class CanNode:
             return self._error(t, "stuff")
         self._check_jam(self.p.field() if f == "stuff" else f)
         if self.p.done:
-            self.crc_ok = self.p.crc_ok
+            self.crc_ok = self.p.crc_ok or self.crc_blind
             self._enter("crcdel")
             self._next_field("crcdel")
 
@@ -519,9 +527,9 @@ class CanMonitor(CanNode):
         self.frames = []
         self.chip = REC
         self.chip_edges = []            # (time, level) of TXD
-        self.chip_passive = False       # set by the test: the chip is error passive
-        self.chip_present = False       # it must ACK and flag errors (on after its first
-        self.chip_from = chip_from      # activity, or from this cycle on)
+        self.chip_tec = self.chip_rec = 0        # its error counters
+        self.off_t = None               # when it went bus off
+        self.chip_from = chip_from      # it must ACK and flag errors from this cycle on
         self.cur = None
         self.flag_due = 0               # bits of the chip's error flag still to come
         self.quiet_ok = False           # the chip is allowed to be in an error flag
@@ -533,6 +541,10 @@ class CanMonitor(CanNode):
         self._pulse = None
         self.sof_t = None
 
+    @property
+    def chip_passive(self):
+        return self.chip_tec > 127 or self.chip_rec > 127
+
     def bad(self, t, text):
         self.violations.append((round(t), text))
 
@@ -543,6 +555,10 @@ class CanMonitor(CanNode):
         c = self.cur
         if level == DOM:
             self._pulse = t
+            if self.off_t is not None:
+                if t < self.off_t + 128 * 11 * self.bit:
+                    self.bad(t, "drives the bus while it is bus off")
+                self.off_t, self.chip_tec, self.chip_rec = None, 0, 0
             if self.state == "integrate":
                 return
             if self.state in ("idle", "int") and self.level_bus == REC and \
@@ -580,6 +596,7 @@ class CanMonitor(CanNode):
         self.cur = BusFrame(t0)
         self.frames.append(self.cur)
         self.lost = False
+        self.cur.by_chip = self.chip == DOM
         # the chip's bit grid: its own start of frame if that was the first edge, else unknown
         # until its first edge after the start bit
         self.grid = t0 if (t0, DOM) in self.chip_edges[-2:] else None
@@ -588,7 +605,9 @@ class CanMonitor(CanNode):
     def _sample(self, t, b):
         s, c, chip = self.state, self.cur, self.chip
         n = self.count
-        active = self.chip_present or (self.chip_from is not None and t >= self.chip_from)
+        if s == "idle" and b == REC:
+            self.sof_t = None                                   # that was a glitch
+        active = self.off_t is None and self.chip_from is not None and t >= self.chip_from
         if self.flag_due:                                       # an error flag of the chip
             if chip != DOM:
                 self.bad(t, f"error flag missing or too short ({self.flag_due} of 6 bits "
@@ -626,10 +645,17 @@ class CanMonitor(CanNode):
                 and self.p.done:
             c.frame = self.p.frame()
             c.raw = list(self.p.raw)
-        if s == "eof" and self.state == "int":
-            c.ok = c.error is None
-            c.t_end = self.t_bit + self.tb
-            self.free_t = c.t_end + 3 * self.bit
+        if s == "eof" and n == 6 and c.error is None:
+            if b == DOM and c.by_chip:                          # (only its sender minds)
+                self._chip_error(t, "form", active)
+            else:
+                c.ok = True
+                c.t_end = self.t_bit + self.tb
+                self.free_t = c.t_end + (11 if c.by_chip and self.chip_passive else 3) * self.bit
+                if c.by_chip:
+                    self.chip_tec -= self.chip_tec > 0
+                elif active and self.chip_rec:
+                    self.chip_rec = 120 if self.chip_rec > 127 else self.chip_rec - 1
         if s in ("ack",) and c.by_chip and b == REC and c.error is None:
             self._chip_error(t, "ack", active)                  # the listener would go on
         if len(self.log) > before and "error" in self.log[-1][1]:
@@ -638,6 +664,8 @@ class CanMonitor(CanNode):
                 self._chip_error(t, kind, active)
         if s == "delim" and self.state == "int":
             self.free_t = self.t_bit + self.tb + 3 * self.bit
+            if c is not None and c.by_chip and self.chip_passive:
+                self.free_t += 8 * self.bit
 
     def _role(self, t, b, chip, s):
         """Bits of a frame up to the CRC delimiter: is the chip the transmitter?"""
@@ -668,10 +696,18 @@ class CanMonitor(CanNode):
         if self.state not in ("flag",):
             self.state, self.count = "flag", 0
             self.flag_level = REC
-        if c.by_chip and kind in ("stuff", "crc", "form") :
+        if c.by_chip and (kind in ("stuff", "crc") or kind == "form" and self.chip == DOM):
             self.bad(t, f"sent a frame with a {kind} error")
-        if active and not self.chip_passive:
+        if not active:
+            return
+        if not self.chip_passive:
             self.flag_due = 6
+        if not c.by_chip:
+            self.chip_rec += 1
+        elif kind != "ack" or not self.chip_passive:
+            self.chip_tec += 8
+            if self.chip_tec > 255:
+                self.off_t = t
 
 
 class CanBus:
@@ -691,6 +727,8 @@ class CanBus:
         self.edges = [(0, REC)]                                 # bus level changes
         self.pending = []                                       # (time, node, level)
         self._wake = 0
+        self.glitches = []              # disturbances: [(start, cycles)] of dominant level
+        self.glitched = 0               # ... that are over
 
     def node(self, name, **kw):
         n = CanNode(name, self.bit, start=self.now, **kw)
@@ -703,12 +741,21 @@ class CanBus:
     @property
     def next_t(self):
         t = min([n.next_t for n in self._all()], default=self.now + 1000)
+        if self.glitches:
+            g = self.glitches[0]
+            t = min(t, g[0] if self.now < g[0] else sum(g))
         return min(t, self.pending[0][0]) if self.pending else t
 
     def _resolve(self, t):
         lv = self.chip
         for n in self.nodes:
             lv &= n.drive
+        if self.glitches:
+            while self.glitches and t >= sum(self.glitches[0]):
+                self.glitches.pop(0)
+                self.glitched += 1
+            if self.glitches and t >= self.glitches[0][0]:
+                lv = DOM
         if lv != self.level:
             self.level = lv
             self.edges.append((t, lv))
@@ -736,6 +783,9 @@ class CanBus:
             self._deliver(min(t, self.next_t))
             due = [n for n in self._all() if n.next_t <= t]
             if not due:
+                if self.glitches:
+                    self._resolve(t)
+                    self._deliver(t)
                 break
             n = min(due, key=lambda n: n.next_t)
             tn = n.next_t

@@ -78,3 +78,59 @@ def test_can_receive_all_types(P, part):
 def test_can_stuffing(P):
     cc.check_exchange(run_iss(cc.case_send(P, cc.stuffing(), "stuff_tx")), VCD_DIR)
     cc.check_exchange(run_iss(cc.case_receive(P, cc.stuffing(), "stuff_rx")), VCD_DIR)
+
+
+@pytest.mark.parametrize("P", RATES)
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_can_mixed(P, seed):
+    """Random frames from the chip and two nodes with clocks 0.3 % off either way."""
+    cc.check_exchange(run_iss(cc.case_mixed(P, seed, offsets=(0.003, -0.003))), VCD_DIR)
+
+
+@pytest.mark.parametrize("P", RATES)
+@pytest.mark.parametrize("part", range(4))
+def test_can_arbitration(P, part):
+    pairs = cc.neighbours(random.Random(P))[part::4]
+    cc.check_arbitration(run_iss(cc.case_arbitration(P, pairs, f"arb{part}")), pairs, VCD_DIR)
+
+
+@pytest.mark.parametrize("P", RATES)
+def test_can_no_ack(P):
+    cc.check_no_ack(run_iss(cc.case_no_ack(P)))
+
+
+@pytest.mark.parametrize("P", RATES)
+def test_can_late_ack_error_passive(P):
+    cc.check_late_ack(run_iss(cc.case_late_ack(P)), VCD_DIR)
+
+
+@pytest.mark.parametrize("P", RATES)
+@pytest.mark.parametrize("ext", [False, True])
+@pytest.mark.parametrize("kind", cc.KINDS)
+def test_can_receive_errors(P, kind, ext):
+    cc.check_corrupt(run_iss(cc.case_corrupt(P, kind, ext)), kind, VCD_DIR)
+
+
+@pytest.mark.parametrize("P", RATES)
+@pytest.mark.parametrize("ext", [False, True])
+def test_can_bit_errors(P, ext):
+    cc.check_bit_error(run_iss(cc.case_bit_error(P, ext)), VCD_DIR)
+
+
+@pytest.mark.parametrize("P", RATES)
+def test_can_bus_off(P):
+    cc.check_bus_off(run_iss(cc.case_bus_off(P)), VCD_DIR)
+
+
+@pytest.mark.parametrize("P", RATES)
+def test_can_overload(P):
+    cc.check_overload(run_iss(cc.case_overload(P)), VCD_DIR)
+
+
+@pytest.mark.parametrize("P", RATES)
+def test_can_glitch(P):
+    cc.check_exchange(run_iss(cc.case_glitch(P)), VCD_DIR)
+
+
+def test_can_overrun():
+    cc.check_overrun(run_iss(cc.case_overrun(120)))

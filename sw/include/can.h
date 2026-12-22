@@ -76,6 +76,7 @@ typedef struct {
     volatile uint32_t errors[8]; /* by CAN_ERR_* */
     volatile uint32_t tec, rec;  /* transmit / receive error counter */
     volatile uint32_t passive;   /* one of them is above 127: error passive */
+    uint32_t hold;               /* ... and then: no new frame before this cycle */
     uint32_t q[CAN_RXQ][4];      /* frames as received: 13 bits, 18 or 25 bits, data, data */
 } can_t;
 extern can_t can;

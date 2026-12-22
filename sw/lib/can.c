@@ -56,17 +56,23 @@ INLINE uint32_t follow(port_t *r, uint32_t ts, uint32_t b) {
     return ts;
 }
 
-/* Six dominant bits from cycle `at` on, unless `mute`. */
-INLINE void error_flag(port_t *t, uint32_t at, uint32_t mute) {
-    if (!mute) {
-        t->start_at = at;
-        t->tx = 0;
-        for (unsigned i = 0; i < 5; i++)
-            t->tx = 0;
-    }
+/* Errors are answered with a flag (six dominant bits) from the next bit on. Between the sample
+ * of the wrong bit and the end of that bit there is time for a few instructions only, so all
+ * is prepared before the sample: the start time, and where the flag goes. That is `nowhere` if
+ * we must not drive the bus: while we send (can_send does it then), or error passive. */
+static port_t nowhere;
+INLINE port_t *prepare_flag(uint32_t ts) {
+    port_t *t = &nowhere;
+    if (!(can.sending | can.passive))
+        t = port(&can.t);
+    t->start_at = ts + can.to_next;
+    return t;
 }
-/* While somebody else sends and we are not error passive, errors are answered with a flag. */
-INLINE uint32_t muted(void) { return can.sending | can.passive; }
+INLINE void error_flag(port_t *t, uint32_t bits) {
+    do
+        t->tx = 0;
+    while (--bits);
+}
 
 __attribute__((noinline)) static void update_passive(void) {
     can.passive = (can.tec | can.rec) > 127u;
@@ -76,9 +82,10 @@ FAST void can_rx_thread(void) {
     port_t *const r = port(&can.r);
     port_t *t;
     const uint32_t P = can.period;
-    uint32_t ts, err, e, at, mute;
+    uint32_t ts, err, e;
 
-resync: /* wait for 11 recessive bits: error delimiter + intermission, or a bus just joined */
+resync: can.idle = 0;
+    /* wait for 11 recessive bits: error delimiter + intermission, or a bus just joined */
     while (r->status & ST_TX_BUSY) { }
     while (r->status & ST_RX_LEVEL)
         (void)r->rx;
@@ -126,12 +133,10 @@ resync: /* wait for 11 recessive bits: error delimiter + intermission, or a bus 
                     sample_at(r, ts);
                     if (--run == 0) {        /* five equal bits: the next is a stuff bit */
                         r->crc_cfg = CRC_OFF;
-                        t = port(&can.t);    /* be ready for an error flag: there is no time */
-                        at = ts + can.to_next; /* for this once the bit has been sampled */
-                        mute = muted();
+                        t = prepare_flag(ts);
                         b = r->rx;
                         if (b == last) {
-                            error_flag(t, at, mute);
+                            error_flag(t, 6);
                             err = CAN_ERR_STUFF;
                             goto error;
                         }
@@ -171,12 +176,10 @@ resync: /* wait for 11 recessive bits: error delimiter + intermission, or a bus 
         ts += P;
         sample_at(r, ts);
         if (b == last && run == 1) {                         /* a stuff bit after the CRC */
-            t = port(&can.t);
-            at = ts + can.to_next;
-            mute = muted();
+            t = prepare_flag(ts);
             b = r->rx;
             if (b == last) {
-                error_flag(t, at, mute);
+                error_flag(t, 6);
                 err = CAN_ERR_STUFF;
                 goto error;
             }
@@ -184,58 +187,68 @@ resync: /* wait for 11 recessive bits: error delimiter + intermission, or a bus 
             sample_at(r, ts);
         }
         /* ts: sample time of the CRC delimiter */
-        t = port(&can.t);
-        uint32_t mine = can.sending;
+        uint32_t flag = 6, mine = can.sending;
+        can.mine = mine;
+        t = prepare_flag(ts);
         if (!(e | mine)) {                                   /* our ACK: one dominant bit */
+            t = port(&can.t);
             t->start_at = ts + can.to_next;
             t->tx = 0;
+            flag = 5;                    /* (if the delimiter is wrong, this starts the flag) */
         }
-        can.mine = mine;
-        for (n = 0; ; n++) {
-            /* 0 CRC delimiter, 1 ACK slot, 2 ACK delimiter, 3..9 end of frame, 10, 11 the
-             * first two bits of the intermission */
-            at = ts + can.to_next;
-            mute = muted();
-            b = r->rx;
-            if (n != 1) {
-                err = 0;
-                if (!b)
-                    err = CAN_ERR_FORM;
-                else if (n == 2 && e)
-                    err = CAN_ERR_CRC;
-                if (err) {
-                    if (n > 8)
-                        goto resync;                         /* an overload flag */
-                    error_flag(t, at, mute);
-                    goto error;
-                }
-            }
-            if (n == 11)
-                break;
-            ts += P;
+        err = CAN_ERR_FORM;
+        if (!r->rx) {
+            error_flag(t, flag);
+            goto error;
+        }
+        ts += P;
+        sample_at(r, ts);
+        (void)r->rx;                                         /* ACK slot: anything goes */
+        for (n = 0; n < 7; n++) {                            /* ACK delimiter, 6 bits of the */
+            ts += P;                                         /* end of frame */
             sample_at(r, ts);
-            if (n == 8 && !mine) {                           /* the frame is valid */
-                uint32_t h = can.head, rec = can.rec;
-                can.received++;
-                if (h - can.tail < CAN_RXQ - 1u)
-                    can.head = h + 1u;
-                else
-                    can.overruns++;
-                if (rec) {
-                    can.rec = rec > 127u ? 120u : rec - 1u;
-                    update_passive();
-                }
+            t = prepare_flag(ts);
+            b = r->rx;
+            if ((b ^ 1u) | e) {                              /* (a wrong CRC is told now) */
+                error_flag(t, 6);
+                if (b)
+                    err = CAN_ERR_CRC;
+                goto error;
             }
         }
-        if ((r->status | t->status) & MT_STATUS_LATE) {
+        if (!mine) {                                         /* the frame is valid */
+            uint32_t h = can.head, rec = can.rec;
+            can.received++;
+            if (h - can.tail < CAN_RXQ - 1u)
+                can.head = h + 1u;
+            else
+                can.overruns++;
+            if (rec > 127u) {
+                can.rec = 120;
+                can.passive = can.tec > 127u;
+            } else if (rec) {
+                can.rec = rec - 1u;
+            }
+        }
+        for (n = 0; n < 3; n++) {                            /* last bit of the end of frame, */
+            ts += P;                                         /* first two of the intermission */
+            sample_at(r, ts);
+            if (!r->rx)
+                goto resync;                                 /* an overload flag */
+            if (n == 0) {
+                can.free_at = ts + 4u * P - can.s;
+                can.idle = 1;                                /* can_send may get ready */
+            }
+        }
+        if ((r->status | port(&can.t)->status) & MT_STATUS_LATE) {
             can.errors[CAN_ERR_LATE]++;
             r->status = MT_STATUS_LATE;
         }
-        can.free_at = ts + 2u * P - can.s;
         continue;
 
 error:  can.mine = can.sending;
         if (!can.sending) {                                  /* (else can_send does this) */
+            port(&can.t)->status = MT_STATUS_LATE;           /* (a flag may be a bit late) */
             can.errors[err]++;
             if (can.rec < 255u)
                 can.rec++;
@@ -346,14 +359,18 @@ FAST static int send_once(void) {
 
     for (;;) {
         while (!can.idle) { }
+        while (t->status & ST_RX_LEVEL)                      /* read back by ACKs and flags */
+            (void)t->rx;
         at = can.free_at - COMP;
-        if (can.mine && can.passive)
-            at += 8u * P;                                    /* error passive: hold back */
+        if (can.passive) {                                   /* error passive: hold back */
+            if (can.mine)
+                at += 8u * P;
+            if ((int32_t)(at - can.hold) < 0)
+                at = can.hold;
+        }
         uint32_t soon = mt_now() + P;
         if ((int32_t)(at - soon) < 0)
             at = soon;
-        while (t->status & ST_RX_LEVEL)
-            (void)t->rx;
         t->out_val = 0;
         t->status = MT_STATUS_LATE | MT_STATUS_RX_OVERFLOW;
         mt_wait_until(at - P + 16u);
@@ -369,6 +386,7 @@ FAST static int send_once(void) {
     uint32_t e = t->event;
     if ((int32_t)(at - e) > 0)
         start = e + P - COMP;
+    port_t *flag = can.passive ? &nowhere : t;               /* where an error flag goes */
     const uint8_t *p = f_tx.bits, *stop = f_tx.ack;
     uint32_t cur = *p++, next;
     t->start_at = start;
@@ -412,9 +430,11 @@ FAST static int send_once(void) {
         goto out;
     }
 flag:
-    if (!can.passive)
-        for (unsigned i = 0; i < 6; i++)
-            t->tx = 0;
+    error_flag(flag, 6);
+    if (can.passive) {                   /* a flag nobody sees (6), delimiter (8), 3 + 8 bits */
+        can.hold = mt_now() + 25u * P;   /* idle; the RX thread needs up to 10 bits to see */
+        mt_wait_until(can.hold - 13u * P);                   /* that the frame has ended */
+    }
     while (t->status & ST_TX_BUSY) { }
 out:
     can.sending = 0;
