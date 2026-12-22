@@ -175,6 +175,7 @@ def _pad_report(dut, m, hist):
 def compare_state(dut, m):
     errors = []
     status = u(dut.u_core.status)
+    pend = (u(dut.u_core.wb_hart), u(dut.u_core.wb_idx)) if u(dut.u_core.wb_en) else None
     for h in range(4):
         if (status >> (3 * h)) & 7 != m.status[h]:
             errors.append(f"status[{h}] RTL={(status >> (3 * h)) & 7} ISS={m.status[h]}")
@@ -183,6 +184,10 @@ def compare_state(dut, m):
             errors.append(f"pc[{h}] RTL={pc:#x} ISS={m.pc[h]:#x}")
         for r in range(1, 16):
             v = u(regfile_arrays(dut.u_core.u_rf)[0][16 * h + r])
+            # the write port is registered: the last retirement's write may still be in the
+            # write stage, and lands at the next clock edge
+            if pend == (h, r):
+                v = u(dut.u_core.wb_data)
             if v != m.regs[h][r]:
                 errors.append(f"x{r}[{h}] RTL={v:#x} ISS={m.regs[h][r]:#x}")
     dm = _mem(dut, "u_dmem")

@@ -113,7 +113,18 @@ module mt_core #(
     reg [1:0]  rf_pend_hart;
     reg [3:0]  rf_pend_idx;
     reg [31:0] rf_pend_wdata;
-    wire       rf_dbg_rd = rf_pend & ~rf_pend_we & ~d_valid;
+    // Register write stage: the write port is registered, so an entry changes one cycle after W.
+    // This takes the write-data fanout to 64 words (~3 ns) out of the load path. No forwarding
+    // is needed: a thread that commits in cycle c fetches in c+1 and its next register read is
+    // sampled at the end of c+2, while the entry changes at the end of c+1.
+    reg         wb_en;
+    reg  [1:0]  wb_hart;
+    reg  [3:0]  wb_idx;
+    reg  [31:0] wb_data;
+    // a debug read of a stopped thread waits for that thread's last write to land
+    wire       rf_dbg_haz = wb_en & wb_hart == rf_pend_hart & wb_idx == rf_pend_idx &
+                            stat[rf_pend_hart] != S_RUNNING;
+    wire       rf_dbg_rd = rf_pend & ~rf_pend_we & ~d_valid & ~rf_dbg_haz;
     // a debug write also waits for an empty D stage, so an SRAM entry is never read (by the
     // instruction in D) and written in the same cycle
     wire       rf_dbg_wr = rf_pend & rf_pend_we & ~w_rf_we & ~d_valid;
@@ -127,9 +138,14 @@ module mt_core #(
         .r_hart(rf_dbg_rd ? rf_pend_hart : d_hart),
         .r_idx1(rf_dbg_rd ? rf_pend_idx : d_insn[18:15]), .r_idx2(d_insn[23:20]),
         .r_data1(x_rs1), .r_data2(x_rs2),
-        .w_en(rf_wen), .w_hart(rf_whart), .w_idx(rf_widx),
-        .w_data(rf_dbg_wr ? rf_pend_wdata : w_rf_wdata)
+        .w_en(wb_en), .w_hart(wb_hart), .w_idx(wb_idx), .w_data(wb_data)
     );
+    always @(posedge clk) begin
+        wb_en   <= rst_n & rf_wen;
+        wb_hart <= rf_whart;
+        wb_idx  <= rf_widx;
+        wb_data <= rf_dbg_wr ? rf_pend_wdata : w_rf_wdata;
+    end
     assign dbg_rf_rdata = x_rs1;      // valid while dbg_rf_done is high after a read
 
     // ---------------------------------------------------------------- X
@@ -370,7 +386,7 @@ module mt_core #(
         end
     end
 
-    assign busy = d_valid | x_valid | w_valid;
+    assign busy = d_valid | x_valid | w_valid | wb_en;
 
     // ---------------------------------------------------------------- trace
     wire w_mem = w_load | w_store;
@@ -476,6 +492,13 @@ module mt_core #(
     // a debug write never lands on a running thread's register in the same cycle as that
     // thread's own write (the port is shared, the debug write waits)
     always @(*) if (rf_dbg_wr) assert (!w_rf_we);
+    // the registered write is exactly the previous cycle's write request, and it never lands in
+    // the cycle in which its own thread samples a register read (so no forwarding is needed)
+    always @(posedge clk) if (f_past && rst_n && $past(rst_n)) begin
+        assert (wb_en == $past(rf_wen));
+        if (wb_en) assert (wb_hart == $past(rf_whart) && wb_idx == $past(rf_widx));
+        if (wb_en && $past(w_rf_we) && d_valid) assert (d_hart != wb_hart);
+    end
     // after reset the valid bits are clear and every thread is halted
     always @(posedge clk) if (f_past && rst_n && !$past(rst_n)) begin
         assert (!d_valid && !x_valid && !w_valid);
