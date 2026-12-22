@@ -15,7 +15,8 @@ LOG="$REPO/test/sim_build/logs"; mkdir -p "$LOG"
 
 # name | command   (one suite per line; cocotb benches each have their own build dir)
 SUITES=$(cat <<'S'
-model|python -m pytest -q -n 4 model/tests
+model|python -m pytest -q -n 4 model/tests --ignore=model/tests/test_can_iss.py
+model_can|python -m pytest -q -n 4 model/tests/test_can_iss.py
 tt_top|make -s -C test TB=tb TESTS=test
 sram|make -s -C test TB=tb_sram TESTS=test_sram
 crc|make -s -C test TB=tb_crc TESTS=test_crc
@@ -56,6 +57,13 @@ eth10_timing|make -s -C test TB=tb TESTS=test_eth10 WAVES=0 SIM_BUILD=sim_build/
 eth10_link|make -s -C test TB=tb TESTS=test_eth10 WAVES=0 SIM_BUILD=sim_build/rtl_eth10_link COCOTB_TEST_FILTER=test_eth10_link
 eth10_rx_short|make -s -C test TB=tb TESTS=test_eth10 WAVES=0 SIM_BUILD=sim_build/rtl_eth10_rx_short COCOTB_TEST_FILTER=test_eth10_rx_short
 eth10_rx_large|make -s -C test TB=tb TESTS=test_eth10 WAVES=0 SIM_BUILD=sim_build/rtl_eth10_rx_large COCOTB_TEST_FILTER=test_eth10_rx_large
+can_types|make -s -C test TB=tb TESTS=test_can WAVES=0 SIM_BUILD=sim_build/rtl_can_types COCOTB_TEST_FILTER=test_can_types
+can_stuffing|make -s -C test TB=tb TESTS=test_can WAVES=0 SIM_BUILD=sim_build/rtl_can_stuffing COCOTB_TEST_FILTER=test_can_stuffing
+can_mixed|make -s -C test TB=tb TESTS=test_can WAVES=0 SIM_BUILD=sim_build/rtl_can_mixed COCOTB_TEST_FILTER=test_can_mixed
+can_arbitration|make -s -C test TB=tb TESTS=test_can WAVES=0 SIM_BUILD=sim_build/rtl_can_arbitration COCOTB_TEST_FILTER=test_can_arbitration
+can_rx_errors|make -s -C test TB=tb TESTS=test_can WAVES=0 SIM_BUILD=sim_build/rtl_can_rx_errors COCOTB_TEST_FILTER=test_can_receive_errors
+can_tx_errors|make -s -C test TB=tb TESTS=test_can WAVES=0 SIM_BUILD=sim_build/rtl_can_tx_errors COCOTB_TEST_FILTER=test_can_transmit_errors
+can_offset|make -s -C test TB=tb TESTS=test_can WAVES=0 SIM_BUILD=sim_build/rtl_can_offset COCOTB_TEST_FILTER=test_can_clock_offset
 mtload|python -m pytest -q tools/mtload/tests
 fpga_wrapper|make -s -C fpga/sim WAVES=0
 fpga_bridge|make -s -C fpga/sim TB=tb_bridge TESTS=test_bridge WAVES=0
