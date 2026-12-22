@@ -98,7 +98,8 @@ Save every capture as `docs/demo/hw/<number>.sr`.
 - [ ] **C4** `ws2812_chain --show res:2 done`, probe C1. Decoder "RGB LED (WS281x)": first frame
       `FF0000 00FF00 0000FF FFFFFF 123456`, second `000000 800001 7F55AA 0F0F0F A5C3E1`; `res = 0 0`.
       One bit is 1.25 us; high time 0.42 us for a 0 and 0.83 us for a 1.
-- [ ] **C5** `dmx_frames --show done:1x`, probe A2. Decoder DMX512: three packets, start codes 0x00,
+- [ ] **C5** `dmx_frames --show done:1x t_break:3`, probe A2: `done = 0x600D`; the second break starts
+      22.71 ms after the first, the third 1.205 ms after the second. Decoder DMX512: three packets, start codes 0x00,
       0x17, 0x00; the first has 512 slots starting 90, 97, 104 (each 7 more). Break 120 us, then 12 us
       high. (*)
 - [ ] **C6** `nec_remote --set n_rep=1 --keep`, probe A3: 38 kHz bursts, on for a third of each
@@ -107,9 +108,10 @@ Save every capture as `docs/demo/hw/<number>.sr`.
       Probes A2 SCK, A3 MOSI, A4 CS#. Decoder SPI mode 0: `9F` (read ID), `06` (write enable), `05`,
       `02 00 01 20 ...` (page program), `03 00 01 20` (read). `polls = 1`, `done = 0x600D`. Repeat
       with `mode=1`, `2`, `3` and the decoder set to match.
-- [ ] **C8** `i2c_eeprom --set speed=0`, probes A7 SDA, A8 SCL, 4.7 kOhm from each to 3.3 V (A6).
+- [ ] **C8** `i2c_eeprom --set speed=0 --show done`, probes A7 SDA, A8 SCL, 4.7 kOhm from each to 3.3 V (A6).
       Decoder I2C: address 0x51 then 0x50, each with NACK (nothing is there), clock 100 kHz. Then
-      `speed=1`: 400 kHz. It repeats up to 1000 times without an EEPROM; that is normal.
+      `speed=1`: 400 kHz. It repeats many times without an EEPROM (that is normal), then
+      ends with `done = 1`.
 - [ ] **C9** `jtag_idcode`, probes C1 TCK, C2 TDI, C3 TMS: TMS high for at least 5 clocks first (reset),
       data changes on the falling clock edge. (*)
 - [ ] **C10** `swd_mem`, probes C1 SWCLK, A9 SWDIO (4.7 kOhm to 3.3 V): line reset (at least 50 ones),
