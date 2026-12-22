@@ -3,7 +3,7 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 10:30; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 10:40; keep this block current)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -64,7 +64,8 @@ Logs of the failed run: ~/Downloads/GDS_logs.zip, ~/Downloads/logs_137096946320.
 - main 73affe8 (tgt20), gds run 50911696002: CANCELLED at GitHub's 6 h job limit inside Build GDS;
   precheck, gl_test, viewer skipped. The same config passes locally (rc=0, GL 11/11, EQY PASS).
 - explore-routing 148132a (split margin), gds run 50873792132: FAILED, exit code 1 after 5 h 59 min
-  48 s (not a cancel). Cause unknown until its log is downloaded.
+  48 s: final timing (setup AND hold) failed; routing 0, LVS clean. It added 1,917 hold cells after
+  global routing (tgt20: 10). Ruled out.
 - Last main commit with every CI job green is still 1cd0faa (before the target roles).
 - Detailed-routing CPU (sum of DRT-0267 lines, relative use only): tgt20 39.3 h, tgt10 36.5 h,
   0.08 52.5 h locally; CI run 0d65261 29.7 h (that whole job took 4.63 h).
@@ -74,6 +75,15 @@ Logs of the failed run: ~/Downloads/GDS_logs.zip, ~/Downloads/logs_137096946320.
   inputs (0 of 63 at the fast corner); the earlier probe had no SPEF loaded. (3) tgt20 SRAM-input
   hold, fast corner, SPEF loaded: +0.066 DMEM / +0.103 IMEM with the extra 0.20, i.e. +0.266 /
   +0.303 ns under the normal 0.15 uncertainty.
+
+**Now running (2026-12-22 10:40): get tgt20 to route inside GitHub's 6 h limit.**
+- `ant30` = tgt20 + GRT_ANTENNA_REPAIR_MARGIN 30 (fix more antennas before detailed routing; the
+  reroute rounds after it cost 80 min in CI run 50873792132). CI: explore-routing d1b4cfe, watcher
+  runs/ci_ant30.done. Local: .claude/worktrees/ant30/runs/harden_ant30.done.
+- `grt25` = tgt20 + GRT_LAYER_ADJUSTMENTS 0.25: local only; global routing already 12.5% more wire.
+- PL_TARGET_DENSITY_PCT 60 vs 65 gives an identical placement (the tool uses ~73% anyway).
+- Baseline tgt20 detailed routing: 19.2 CPU-h locally (39.3 above double-counts nested timers).
+- If ant30 passes CI: owner approves the change for main (push needs explicit permission).
 
 **Next steps**
 1. main pushed 2026-12-21 (owner-approved) -> official CI running; read result with scripts/ci-watch.sh (~3-3.5 h on
