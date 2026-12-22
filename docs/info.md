@@ -36,11 +36,10 @@ A transfer starting at cycle t0 drives bit i from `t0 + i*P` and samples the inp
 `t0 + i*P + P/2`. Pads are registered: every pin changes one clock after its internal time.
 
 **Physical design.** 60 MHz on IHP SG13CMOS5L, 8x4 tiles, two 4 KB SRAM macros. The final
-layout (with the target roles) routes with 0 violations, passes LVS and antenna checks, and
-meets setup (+0.22 ns slow corner) and hold at every corner in a local build with the CI tool
-versions. The flow's IR-drop report runs with a SRAM LEF checked against the SRAM GDS
-(`verif/irdrop/`): worst drop 0.45 mV on VPWR and on VGND at the typical corner; a separate
-30-case analysis of the previous CI-verified layout gave at most 2.77% of VDD. Details:
+layout (with the target roles) passes every Tiny Tapeout CI check, routes with 0 violations,
+passes LVS and antenna checks, and meets setup (+0.73 ns slow corner) and hold at every corner. The flow's IR-drop report runs with a SRAM LEF checked against the SRAM GDS
+(`verif/irdrop/`): worst drop 0.35 mV on VPWR and 0.47 mV on VGND at the typical corner; a separate
+30-case analysis of an earlier CI-verified layout gave at most 2.77% of VDD. Details:
 `docs/writeup/WRITEUP.md` section 6.
 
 ### Timed-port registers

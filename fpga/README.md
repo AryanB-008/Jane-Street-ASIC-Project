@@ -105,23 +105,22 @@ At 50 MHz every time a program sets in clock cycles runs 6/5 slower (the C libra
 
 ### Measured results (Vivado 2026.2, default pin map A + C)
 
-| | 60 MHz (2026-12-15) | 50 MHz (2026-12-14) |
+| | 60 MHz (2026-12-22) | 50 MHz (2026-12-22) |
 |---|---|---|
-| Setup WNS / TNS | +0.038 ns / 0 | +0.717 ns / 0 |
-| Hold WHS / THS | +0.036 ns / 0 | +0.033 ns / 0 |
-| Placement strategy that met timing | ExtraNetDelay_high (2nd tried) | ExtraTimingOpt (1st) |
-| Slice LUTs (of 32,600) | 5,801 (17.8%), 188 as LUT RAM | 5,804 (17.8%), 188 as LUT RAM |
-| Flip-flops (of 65,200) | 3,589 (5.5%) | 3,582 (5.5%) |
+| Setup WNS / TNS | +0.061 ns / 0 | +1.519 ns / 0 |
+| Hold WHS / THS | +0.036 ns / 0 | +0.037 ns / 0 |
+| Placement strategy that met timing | ExtraTimingOpt (1st) | ExtraTimingOpt (1st) |
+| Slice LUTs (of 32,600) | 5,986 (18.4%), 188 as LUT RAM | 5,981 (18.3%), 188 as LUT RAM |
+| Flip-flops (of 65,200) | 2,879 (4.4%) | 2,879 (4.4%) |
 | Block RAM tiles (of 75) | 3 (4%) | 3 (4%) |
 | DSP48 | 0 | 0 |
 | Bitstream | `fpga/out/build_60/metronome_60mhz.bit` | `fpga/out/build_50/metronome_50mhz.bit` |
 
-A + B maps at 60 MHz (`check` mode, no bitstream until verified): WNS +0.007 ns, WHS +0.036 ns
+A + B maps at 60 MHz (`check` mode, build of 2026-12-15, no bitstream until verified): WNS +0.007 ns, WHS +0.036 ns
 for both `pmodb=sch` and `pmodb=man`. Pin finder: WNS +5.97 ns, 36 LUTs, 83 flip-flops,
 `fpga/out/pinfind/pinfind.bit`.
 
-Utilization by part: `utilization_hier.rpt`. About 1,000 of the flip-flops are added by
-retiming (2,580 without it). DRC: only PLBUFGOPT-1 at 60 MHz (a warning: `phys_opt_design`
+Utilization by part: `utilization_hier.rpt`. DRC (2026-12-15 build): only PLBUFGOPT-1 at 60 MHz (a warning: `phys_opt_design`
 cascaded copies of the clock buffer to fix clock skew, legal and timed). Methodology: only
 SYNTH-6 (the register-file block RAM has no output register, which is how the chip's
 one-cycle register read works).
@@ -140,11 +139,11 @@ flip-flops through the logic; the cycle-by-cycle behaviour stays the same, and
 `fpga/sim/netlist-test.sh` checks that on the synthesized netlist.
 
 The 60 MHz margin is small (tens of picoseconds) and depends on where the placer puts things,
-which changes with the pin map: with the A + C pins the first placement strategy missed by
-0.97 ns and the second met by +0.038 ns. So `build.tcl` tries up to five placement strategies
+which changes with the pin map and the chip: on 2026-12-15 the first placement strategy missed by
+0.97 ns and the second met by +0.038 ns; on 2026-12-22 the first met by +0.061 ns. So `build.tcl` tries up to five placement strategies
 (ExtraTimingOpt, ExtraNetDelay_high, Explore, AltSpreadLogic_high, EarlyBlockPlacement) from the
 same synthesis and stops at the first that meets timing; each extra try adds ~5-8 minutes. If a later change to the chip makes 60 MHz
-fail, in order of preference: (1) build at 50 MHz (+0.72 ns margin), or remove `keep_hierarchy` in `mt_fpga_top.v`
+fail, in order of preference: (1) build at 50 MHz (+1.52 ns margin), or remove `keep_hierarchy` in `mt_fpga_top.v`
 (gives up the netlist check); (2) in the chip RTL
 (owner's decision, it changes the chip): compute the pin-mux claim result one cycle after a
 CFG write instead of in the same cycle, or let ports read `uo_out` pins after the output
