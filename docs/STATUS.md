@@ -3,7 +3,7 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 12:20; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 13:00; keep this block current)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -127,6 +127,15 @@ Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is
   re-measured (rfpipe +0.026, latch +0.01, m2b -0.11). Wire 3.12 m (rfpipe 2.94), overflow 0.
   Only quick suites + the adder proof done so far: full regression, riscv-formal, GL, EQY to do.
 - Routing CPU, first 3 passes: tgt20 13.8 h, m2b 4.9, latch 3.9, rfpipe 4.1 (local, machine shared).
+- **`rfpipe` local build: ROUTED AND TIMING-CLEAN (12:56).** Setup slow corner +0.725 ns (tgt20
+  +0.074), hold fast corner +0.039 (tgt20 +0.032), 0 routing / 0 antenna violations, wire 2.22 m
+  (2.45), slew warnings 29 (55). Layout checks (DRC/LVS) running; then GL tests + EQY on its final
+  netlist. Full regression 61/61, isolation proof PASS. Pre-routing slack estimates were pessimistic.
+- `fastmem` local build: main routing reached 0 after 20 passes, antenna repair next. Verification:
+  riscv-formal 44/44, isolation prove, ports + pinmux proofs PASS; EQY on the pre-route netlist PASS
+  (1,034/1,034) after a setup fix in scripts/eqy.sh (branch fastmem: amend we + A_REN; needed for any
+  build with the new mt_sram). riscv-formal in a worktree needs a private copy of tools/riscv-formal
+  (through a symlink it would read main's src/).
 - **Local `latch` and `m2b` builds stopped 12:14 to protect memory** (no .done files). The router's
   "stubborn tiles" stage grows to ~5 GB per build (seen in m2b and tgt20), so at most TWO local builds
   may be in detailed routing at once; running out could take every build down together (systemd-oomd).
