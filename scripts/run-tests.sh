@@ -42,6 +42,9 @@ targets_spi|make -s -C test TB=tb TESTS=test_targets WAVES=0 SIM_BUILD=sim_build
 targets_i2c|make -s -C test TB=tb TESTS=test_targets WAVES=0 SIM_BUILD=sim_build/rtl_targets_i2c COCOTB_TEST_FILTER=test_i2c_target
 ps2_12k5|make -s -C test TB=tb TESTS=test_ps2 WAVES=0 SIM_BUILD=sim_build/rtl_ps2a COCOTB_TEST_FILTER=test_ps2_keyboard_12k5
 ps2_limits|make -s -C test TB=tb TESTS=test_ps2 WAVES=0 SIM_BUILD=sim_build/rtl_ps2b COCOTB_TEST_FILTER=test_ps2_keyboard_limits
+usb_desc|make -s -C test TB=tb TESTS=test_usb WAVES=0 SIM_BUILD=sim_build/rtl_usb_desc COCOTB_TEST_FILTER=test_usb_descriptors
+usb_config|make -s -C test TB=tb TESTS=test_usb WAVES=0 SIM_BUILD=sim_build/rtl_usb_config COCOTB_TEST_FILTER=test_usb_configuration
+usb_typing|make -s -C test TB=tb TESTS=test_usb WAVES=0 SIM_BUILD=sim_build/rtl_usb_typing COCOTB_TEST_FILTER=test_usb_typing
 nec_realtime|make -s -C test TB=tb TESTS=test_nec_ir WAVES=0 SIM_BUILD=sim_build/rtl_nec_rt COCOTB_TEST_FILTER=test_nec_realtime
 nec_loop_scaled|make -s -C test TB=tb TESTS=test_nec_ir WAVES=0 SIM_BUILD=sim_build/rtl_nec_s COCOTB_TEST_FILTER=test_nec_loopback_scaled
 nec_remote|make -s -C test TB=tb TESTS=test_nec_ir WAVES=0 SIM_BUILD=sim_build/rtl_nec_r COCOTB_TEST_FILTER=test_nec_remote_to_chip

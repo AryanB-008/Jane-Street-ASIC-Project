@@ -270,24 +270,28 @@ def control_out(addr, typ, req, value, index, data=b""):
     return "ack" if d == b"" else d
 
 
-def enumerate_device(addr=5, reset_us=20):
-    """What a PC does when a device is plugged in. Returns everything it read."""
+def enumerate_device(addr=5, reset_us=20, part=0):
+    """What a PC does when a device is plugged in; part 1 or 2: only the first or second half
+    of the questions (0: all). Returns everything it read."""
     r = {}
     yield ("idle", 200)
     yield ("reset", reset_us)
     yield ("idle", 200)
-    r["dev8"] = yield from control_in(0, 0x80, 6, 0x0100, 0, 8)
+    if part != 2:
+        r["dev8"] = yield from control_in(0, 0x80, 6, 0x0100, 0, 8)
     r["set_address"] = yield from control_out(0, 0x00, 5, addr, 0)
     yield ("idle", 300)
-    r["device"] = yield from control_in(addr, 0x80, 6, 0x0100, 0, 18)
-    r["cfg9"] = yield from control_in(addr, 0x80, 6, 0x0200, 0, 9)
-    r["config"] = yield from control_in(addr, 0x80, 6, 0x0200, 0, 255)
-    r["langs"] = yield from control_in(addr, 0x80, 6, 0x0300, 0, 255)
-    r["maker"] = yield from control_in(addr, 0x80, 6, 0x0301, 0x409, 255)
-    r["product"] = yield from control_in(addr, 0x80, 6, 0x0302, 0x409, 255)
-    r["qualifier"] = yield from control_in(addr, 0x80, 6, 0x0600, 0, 10)
-    r["set_config"] = yield from control_out(addr, 0x00, 9, 1, 0)
-    r["set_idle"] = yield from control_out(addr, 0x21, 10, 0, 0)
-    r["report"] = yield from control_in(addr, 0x81, 6, 0x2200, 0, 63 + 64)
-    r["leds"] = yield from control_out(addr, 0x21, 9, 0x0200, 0, b"\x02")
+    if part != 2:
+        r["device"] = yield from control_in(addr, 0x80, 6, 0x0100, 0, 18)
+        r["cfg9"] = yield from control_in(addr, 0x80, 6, 0x0200, 0, 9)
+        r["config"] = yield from control_in(addr, 0x80, 6, 0x0200, 0, 255)
+        r["langs"] = yield from control_in(addr, 0x80, 6, 0x0300, 0, 255)
+        r["maker"] = yield from control_in(addr, 0x80, 6, 0x0301, 0x409, 255)
+    if part != 1:
+        r["product"] = yield from control_in(addr, 0x80, 6, 0x0302, 0x409, 255)
+        r["qualifier"] = yield from control_in(addr, 0x80, 6, 0x0600, 0, 10)
+        r["set_config"] = yield from control_out(addr, 0x00, 9, 1, 0)
+        r["set_idle"] = yield from control_out(addr, 0x21, 10, 0, 0)
+        r["report"] = yield from control_in(addr, 0x81, 6, 0x2200, 0, 63 + 64)
+        r["leds"] = yield from control_out(addr, 0x21, 9, 0x0200, 0, b"\x02")
     return r
