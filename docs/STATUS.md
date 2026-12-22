@@ -49,7 +49,7 @@ spi_wdata[11] -> DMEM A_DIN missed by 19 ps (fast); everything else passed. Loca
   (hold-tgt20). Verified in STA that the setting moves only SRAM-input slacks.
 - Owner's plan: push the passing variant(s) so CI can compare; owner picks which to keep.
   Every push to main still needs explicit permission.
-Logs of the failed run: ~/Downloads/GDS_logs.zip, ~/Downloads/logs_137096946320.zip.
+Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is now the 148132a run's).
 
 **Autopilot result (2026-12-22 04:26, runs/autopilot.log):** pick = tgt20; pushed to main: yes (73affe8).
 - tgt10: rc=1 route_drc=0 magic_drc=None klayout_drc=None lvs=0 antenna_nets=0 setup_vios=10 hold_vios=1 setup_ws=-0.02776090547127914 hold_ws=-0.00686495324462133 -> FAIL
@@ -66,6 +66,11 @@ Logs of the failed run: ~/Downloads/GDS_logs.zip, ~/Downloads/logs_137096946320.
 - explore-routing 148132a (split margin), gds run 50873792132: FAILED, exit code 1 after 5 h 59 min
   48 s: final timing (setup AND hold) failed; routing 0, LVS clean. It added 1,917 hold cells after
   global routing (tgt20: 10). Ruled out.
+  Final timing (GDS_logs): setup -1.84 ns, 374 paths (slow corner); hold -0.073 ns, 20 paths (fast);
+  every failure is flop-to-flop, no SRAM pins.
+- Chip's critical setup path in every build checked: MMIO-load writeback, mt_core `w_fault` /
+  mt_top `mmio_addr` -> MMIO read data -> register-file write, ~48 cells. tgt20 has only +0.074 ns
+  there (tgt10 failed on it by 0.028). Possible later RTL speed-up; not started, needs the owner's OK.
 - Last main commit with every CI job green is still 1cd0faa (before the target roles).
 - Detailed-routing CPU (sum of DRT-0267 lines, relative use only): tgt20 39.3 h, tgt10 36.5 h,
   0.08 52.5 h locally; CI run 0d65261 29.7 h (that whole job took 4.63 h).
