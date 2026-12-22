@@ -127,6 +127,9 @@ Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is
   re-measured (rfpipe +0.026, latch +0.01, m2b -0.11). Wire 3.12 m (rfpipe 2.94), overflow 0.
   Only quick suites + the adder proof done so far: full regression, riscv-formal, GL, EQY to do.
 - Routing CPU, first 3 passes: tgt20 13.8 h, m2b 4.9, latch 3.9, rfpipe 4.1 (local, machine shared).
+- **OWNER APPROVED (2026-12-22, ~14:05): merge rfpipe into main and push main (this one push) once
+  the remaining checks pass** (gl_rfpipe, quality_rfpipe; pc_fwd PASSED, riscv-formal 44/44), then
+  shut the laptop down after everything is done (main's CI result read, fpga_netlist finished).
 - **`rfpipe` PASSED OFFICIAL CI (13:51): gds 2 h 09 min, precheck, gl_test, viewer all green**
   (explore-routing 66e206d, run 50986086388; test and docs workflows green too). Its src/, test/ and
   info.yaml are identical to branch rfpipe. NEXT: finish gl_rfpipe, pc_fwd_rfpipe, quality_rfpipe
@@ -150,7 +153,7 @@ Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is
   tests PASS after it. MUST go into main with rfpipe. TODO after mutation testing ends: same note
   (clear STATUS[11]/[12] after changing pins with FRAME) in sw/include/metronome.h.
 - rfpipe also: full local TT precheck PASS incl. IHP DRC (tools/klayout-ruby); FPGA bitstreams rebuilt
-  (fpga/out/build_60, build_50 in the worktree): 60 MHz WNS +0.061, 50 MHz +1.519 ns, 6,146 LUTs.
+  (fpga/out/build_60, build_50 in the worktree): 60 MHz WNS +0.061, 50 MHz +1.519 ns, 5,986 LUTs.
   Running (rfpipe/runs/*.done): gl_rfpipe, pc_fwd_rfpipe (yices; the -j2 run never started it),
   coverage_rfpipe, quality_rfpipe (mutation mt_core), portfuzz_rfpipe (1,800 more random programs).
 - **`rfpipe` local build: ROUTED AND TIMING-CLEAN (12:56).** Setup slow corner +0.725 ns (tgt20
