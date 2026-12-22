@@ -84,7 +84,9 @@ Logs of the failed run: ~/Downloads/GDS_logs.zip, ~/Downloads/logs_137096946320.
   routing alone on tgt20's placement: Metal2 demand -13..-26%, wire -3..-4%, overflow 0.
   Full local builds: `m2a` [.2,.35,.1,.1,.2] and `m2b` [.2,.45,.1,.05,.2] (branches route-m2a/m2b,
   .claude/worktrees/m2*/runs/harden_m2*.done). Compare with tgt20: passes 0-3 = 15.3 CPU-h.
-  Only push the better one to explore-routing once it beats tgt20 locally and meets timing.
+  `m2b` is also in CI: explore-routing 2e7f423 (watcher runs/ci_m2b.done), pushed 2026-12-22 ~10:53
+  after its pre-routing check (wire -4%, estimated setup better than tgt20). Owner rule 2026-12-22:
+  while local builds run, CI-test the likeliest one on explore-routing in parallel.
 - Dead ends: `ant30` (GRT_ANTENNA_REPAIR_MARGIN 30; its CI run d1b4cfe is still going, watcher
   runs/ci_ant30.done, but it enters detailed routing with the same layout as tgt20, so expect a
   timeout); `grt25` (0.25 on every layer: 18% more wire); PL_TARGET_DENSITY_PCT 65 (same placement).
