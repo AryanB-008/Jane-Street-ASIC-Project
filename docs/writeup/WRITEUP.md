@@ -331,7 +331,7 @@ rules and a second, separately written decoder
 
 The USB tests (3 of 3) and two Ethernet tests (a frame sent, a frame received) also pass on the gates of
 the final layout and on the netlist of the 60 MHz FPGA build; on the final layout the two wires of each
-pair leave the chip within 0.03 ns of each other. None of the three has been tried on real hardware yet.
+pair leave our block within 0.03 ns of each other (pads not included). None of the three has been tried on real hardware yet.
 
 ## 5. Verification methodology
 
