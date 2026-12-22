@@ -43,7 +43,7 @@ INLINE void sample_at(port_t *r, uint32_t ts) {
 /* The level has changed to b in the bit sampled at ts. A falling edge corrects ts: the
  * watcher knows its exact cycle, and it should be s cycles before ts. */
 INLINE uint32_t follow(port_t *r, uint32_t ts, uint32_t b) {
-    if (b == can.edge) {
+    if (!b) {
         int32_t e = (int32_t)(r->event + can.s - ts), lim = can.sjw;
         r->wait = MT_WAIT_FALL;
         if (e > lim)
@@ -477,7 +477,7 @@ void can_recover(void) {
     for (unsigned n = 0; n < 128;) {
         t->wait = MT_WAIT_HIGH;
         (void)t->event;
-        t->wait = MT_WAIT_LOW | (11u * t->width) << 16;      /* 11 bits */
+        t->wait = MT_WAIT_LOW | 22u << 16;                 /* 11 bits */
         (void)t->event;
         if (t->status & MT_STATUS_TIMEOUT)
             n++;
@@ -491,18 +491,15 @@ void can_init(unsigned kr, unsigned kt, unsigned txd_pin, unsigned rxd_pin, uint
     can.r = r;
     can.t = (void *)&MT_PORT_CFG(kt);
     can.period = period;
-    can.rxd = 1u << rxd_pin;
     can.sending = 0;
-    uint32_t width = period < CAN_FAST_P ? 1u : 2u;
     mt_port_setup(kt, MT_CFG_PINS(txd_pin, rxd_pin, MT_PIN_NONE) | MT_CFG_IDLE_HIGH,
-                  period >> (width - 1u), width);
+                  period >> 1, 2);
     mt_port_setup(kr, MT_CFG_PINS(MT_PIN_NONE, rxd_pin, MT_PIN_NONE), 2, 1);
     r->crc_poly = 0x4599u;
     int32_t quarter = (int32_t)(period >> 2);
     can.s = period - (uint32_t)quarter - 1u;
     can.sjw = quarter;
     can.neg_sjw = -quarter;
-    can.edge = period < CAN_FAST_P ? 2u : 0u;
     can.to_next = (uint32_t)quarter + 1u - COMP;
     mt_thread_start(hart, can_rx_thread);
 }

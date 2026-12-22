@@ -27,9 +27,10 @@ OK, ERR_BIT, ERR_ACK, ERR_STUFF, ERR_CRC, ERR_FORM, ERR_LATE, BUS_OFF = range(8)
 READY = 4000                           # cycles after the start by which the chip listens
 
 # struct can_t (sw/include/can.h), as words
-CAN_T = ("tab " * 16 + "r t period rxd s sjw neg_sjw edge to_next idle free_at sending mine "
+CAN_T = ("tab " * 16 + "r t period s sjw neg_sjw to_next idle free_at sending mine "
          "head tail received overruns sent arb_lost "
-         "err0 err_bit err_ack err_stuff err_crc err_form err_late err7 tec rec passive hold").split()
+         "err0 err_bit err_ack err_stuff err_crc err_form err_late err7 "
+         "tec rec passive hold").split()
 
 
 class Case:

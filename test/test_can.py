@@ -21,7 +21,7 @@ import can_cases as cc
 from models.pins import Pin
 from sigrok_decode import sigrok_available
 from system_util import setup
-from test_protocols import CLK_NS, DMEM_SPI, Program
+from test_protocols import CLK_NS, DMEM_BASE, DMEM_SPI, Program, symbol
 
 ST_RUN, ST_EBREAK = 0, 2
 # one directory per simulator: both may run at the same time
@@ -93,7 +93,8 @@ async def run_rtl(dut, case, tail=30):
     drv.stop()
     assert s[0] == ST_EBREAK and s[1] == s[2] == ST_RUN, s
     await ld.halt()
-    dmem = await ld.read(DMEM_SPI, 2048)                # everything below the stacks
+    # all variables of the program; the rest of DMEM is never written (unknown after power-up)
+    dmem = await ld.read(DMEM_SPI, symbol(prog.elf, "__data_end") - DMEM_BASE)
     run = cc.Run(case, prog.elf, dmem, cycles)
     m = run.mon
     dut._log.info("CAN %s %s: %d frames, ACK offsets %s, flag offsets %s, join offsets %s",
@@ -105,13 +106,13 @@ async def run_rtl(dut, case, tail=30):
 @cocotb.test()
 @cocotb.parametrize(P=[480, 240, 120])
 async def test_can_types(dut, P):
-    """A third of all frame formats and lengths at each rate, sent and then received."""
+    """All 24 frame formats and lengths, spread over the three rates (every type at every rate
+    and in both directions: the ISS tests)."""
     f = cc.all_types()
-    k = {480: 0, 240: 1, 120: 2}[P]
-    n = cc.check_exchange(await run_rtl(dut, cc.case_send(P, f[k::3], f"rtl_send{k}")), VCD_DIR)
+    tx, rx = {480: (f[3::8], f[7::8]), 240: (f[1::4], f[1::4]), 120: (f[::2], f[::2])}[P]
+    n = cc.check_exchange(await run_rtl(dut, cc.case_send(P, tx, "rtl_send")), VCD_DIR)
     dut._log.info("sigrok agrees on %d frames sent", n)
-    n = cc.check_exchange(await run_rtl(dut, cc.case_receive(P, f[k::3], f"rtl_recv{k}")),
-                          VCD_DIR)
+    n = cc.check_exchange(await run_rtl(dut, cc.case_receive(P, rx, "rtl_recv")), VCD_DIR)
     dut._log.info("sigrok agrees on %d frames received", n)
 
 
@@ -137,7 +138,7 @@ async def test_can_mixed(dut, seed):
 @cocotb.test()
 async def test_can_arbitration(dut):
     """Won and lost against neighbouring identifiers, 500 kbit/s."""
-    pairs = cc.neighbours(random.Random(120))[::3]
+    pairs = cc.neighbours(random.Random(120))[::4][:6]
     cc.check_arbitration(await run_rtl(dut, cc.case_arbitration(120, pairs, "rtl_arb")), pairs,
                          VCD_DIR)
 

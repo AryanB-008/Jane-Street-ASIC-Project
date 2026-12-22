@@ -21,8 +21,9 @@ CanNode: a complete controller: sends with arbitration and automatic retransmiss
 ACKs, sends error and overload flags, keeps the error counters (error passive, bus off).
 Settings: clock `offset` (bit time * (1 + offset)), `sample` point, `sjw`, input `delay` in
 cycles (transceiver and cable), `ack=False` (listen only), `ack_from` (no ACK before that
-time), `crc_blind` (takes and ACKs frames with a wrong CRC). Faults for tests: `corrupt` (for each of the next frames it sends: None, or {wire bit
-index: level} up to the CRC delimiter) and `jam(...)` (drive some bits of any frame).
+time), `crc_blind` (takes and ACKs frames with a wrong CRC). Faults for tests: `corrupt` (for
+each of the next frames it sends: None, or {wire bit index: level} up to the CRC delimiter)
+and `jam(...)` (drive some bits of any frame).
 
 CanMonitor: follows the bus like a receiving node, with the exact bit time, and looks at the
 chip's own TXD pin next to the bus level. It reports in `violations` whenever the chip

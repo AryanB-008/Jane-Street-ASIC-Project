@@ -14,8 +14,9 @@
  *       so nothing has to be taken back after a lost arbitration or an error.
  *
  * Bit timing: P = cycles per bit (60 MHz / bit rate). Both ports read the bus at 3/4 of the
- * bit; SJW = P/4. For P < CAN_FAST_P the CPU needs more of the bit to react: port `t` reads
- * back at 1/2, and the receiver synchronizes on the start of the frame only.
+ * bit; SJW = P/4. P must be at least 120 (500 kbit/s): a thread has 30 instructions per bit
+ * there, and the tightest register write is only 6 cycles (1.5 instructions) early.
+ * Tested with the other nodes' clocks up to 1 % off and 250 ns of transceiver loop delay.
  *
  * Fault confinement as in CAN 2.0: error counters, error passive (no dominant error flag,
  * 8 bits of extra waiting after an own frame), bus off. Not done: sending overload frames,
@@ -30,7 +31,6 @@
 #ifndef CAN_RXQ
 #define CAN_RXQ 8u               /* receive queue slots, a power of two; one stays free */
 #endif
-#define CAN_FAST_P 100u
 
 typedef struct {
     uint32_t id;                 /* 11 or 29 bits */
@@ -56,12 +56,11 @@ enum {
 typedef struct {
     uint32_t fields[16];         /* table: what follows each DLC (can.c) */
     void *r, *t;                 /* register blocks of the two ports */
-    uint32_t period, rxd;        /* cycles per bit; GPIO mask of RXD */
+    uint32_t period;             /* cycles per bit */
     /* Constants of the receive loop, worked out by can_init. The driver reads them from memory
      * where it needs them: that leaves the few registers of the core to the per-bit work. */
     volatile uint32_t s;         /* bit boundary -> sample time: 3/4 bit - 1 */
     volatile int32_t sjw, neg_sjw;       /* largest clock correction, and minus that */
-    volatile uint32_t edge;      /* new level that corrects the clock: 0, or 2 = never */
     volatile uint32_t to_next;   /* sample time -> start of our next bit */
     volatile uint32_t idle;      /* the bus is free, or will be at cycle `free_at` */
     volatile uint32_t free_at;
@@ -82,8 +81,8 @@ typedef struct {
 extern can_t can;
 
 /* Set up ports kr (sampling) and kt (driving, reading back) and start the RX thread on
- * hardware thread `hart`. period = cycles per bit, a multiple of 4: 480 = 125 kbit/s,
- * 240 = 250 kbit/s, 120 = 500 kbit/s. */
+ * hardware thread `hart`. period = cycles per bit, a multiple of 4, 120 or more: 480 =
+ * 125 kbit/s, 240 = 250 kbit/s, 120 = 500 kbit/s. */
 void can_init(unsigned kr, unsigned kt, unsigned txd_pin, unsigned rxd_pin, uint32_t period,
               unsigned hart);
 /* Send a frame; returns CAN_OK once another node has acknowledged it. A lost arbitration is
