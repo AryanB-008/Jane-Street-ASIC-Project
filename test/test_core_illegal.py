@@ -10,7 +10,7 @@ testing, Plan 2 Task 10, found that most decoder "illegal" conditions were never
    most fields are random; legal ones execute, illegal ones trap. Only lockstep is checked.
 Four encodings run at once, one per thread; each is followed by EBREAK.
 3. test_blocked_stores_write_nothing, test_store_at_every_pc_near_the_end: stores that must not
-   reach DMEM (illegal encodings with a DMEM address; a store in the last IMEM word, whose
+   reach DMEM (illegal encodings and misaligned addresses in DMEM; a store in the last IMEM word, whose
    pc + 4 is outside IMEM), and legal stores whose PC differs from the last word in one bit.
    Found missing by the second mt_core mutation campaign (2026-12-22).
 """
@@ -26,7 +26,7 @@ sys.path.insert(0, HERE)
 
 from lockstep import run_lockstep  # noqa: E402
 from metronome.enc import EBREAK, addi, bne, jal, lui, lw, sw  # noqa: E402
-from metronome.iss import ERR_ACCESS, ERR_ILLEGAL, HALT_EBREAK  # noqa: E402
+from metronome.iss import ERR_ACCESS, ERR_ILLEGAL, ERR_MISALIGNED, HALT_EBREAK  # noqa: E402
 
 LUI, AUIPC, JAL, JALR, BRANCH, LOAD, STORE, OPIMM, OP, SYSTEM, FENCE = (
     0x37, 0x17, 0x6F, 0x67, 0x63, 0x03, 0x23, 0x13, 0x33, 0x73, 0x0F)
@@ -147,18 +147,22 @@ async def test_blocked_stores_write_nothing(dut):
     bad = [r(0, 5, 8, f3, 0, STORE) for f3 in range(3, 8)]
     bad += [r(0, 21, 8, f3, 0, STORE) for f3 in (0, 1, 2)]
     bad += [r(0, 5, 24, f3, 0, STORE) for f3 in (0, 1, 2)]
+    bad = [(w, ERR_ILLEGAL) for w in bad]
+    # sh at byte offsets 1 and 3, sw at 1, 2 and 3 (S-type: the low offset bits sit in rd's place)
+    bad += [(r(0, 5, 8, f3, off, STORE), ERR_MISALIGNED)
+            for f3, off in ((1, 1), (1, 3), (2, 1), (2, 2), (2, 3))]
     last = sw(5, 8, 0)
     for k in range(0, len(bad), 2):
         imem = [0] * 1024
         rd = reader(4)
         imem[0:len(rd)] = rd
         pair = (bad + bad[:1])[k:k + 2]
-        for t, w in enumerate(pair):                      # threads 1, 2: an illegal store
+        for t, (w, _) in enumerate(pair):                 # threads 1, 2: a store that must trap
             imem[100 + 50 * t:104 + 50 * t] = [lui(8, 0x10000), addi(5, 0, 0x155), w, EBREAK]
         imem[1021:1024] = [lui(8, 0x10000), addi(5, 0, 0x2AA), last]       # thread 3: last word
         _, m = await run_lockstep(dut, imem, OLD, start_mask=0xF,
                                   start_pc=(0, 400, 600, 4 * 1021), max_cycles=3000)
-        assert m.status == [HALT_EBREAK, ERR_ILLEGAL, ERR_ILLEGAL, ERR_ACCESS], m.status
+        assert m.status == [HALT_EBREAK, pair[0][1], pair[1][1], ERR_ACCESS], m.status
         assert m.regs[0][5] == OLD[3]
 
 
