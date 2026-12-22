@@ -98,7 +98,11 @@ resync: can.idle = 0;
     can.free_at = e + 11u * P;
 
     for (;;) {
-        r->wait = MT_WAIT_LOW;
+        r->wait = MT_WAIT_LOW;                               /* (at once: it takes the time of */
+        if ((r->status | port(&can.t)->status) & MT_STATUS_LATE) {   /* the edge from now on) */
+            can.errors[CAN_ERR_LATE]++;
+            r->status = MT_STATUS_LATE;
+        }
         can.idle = 1;
         ts = r->event + can.s;                                 /* the start bit */
         can.idle = 0;
@@ -173,6 +177,8 @@ resync: can.idle = 0;
          * it, and the ACK is due one bit later. */
         b = r->rx;
         e = r->crc_value;                                    /* 0 if the CRC is right */
+        if (b != last)
+            ts = follow(r, ts, b);
         ts += P;
         sample_at(r, ts);
         if (b == last && run == 1) {                         /* a stuff bit after the CRC */
@@ -183,19 +189,21 @@ resync: can.idle = 0;
                 err = CAN_ERR_STUFF;
                 goto error;
             }
-            ts += P;
+            ts = follow(r, ts, b) + P;
             sample_at(r, ts);
         }
         /* ts: sample time of the CRC delimiter */
-        uint32_t flag = 6, mine = can.sending;
-        can.mine = mine;
-        t = prepare_flag(ts);
+        uint32_t flag, mine = can.sending;
         if (!(e | mine)) {                                   /* our ACK: one dominant bit */
             t = port(&can.t);
             t->start_at = ts + can.to_next;
             t->tx = 0;
             flag = 5;                    /* (if the delimiter is wrong, this starts the flag) */
+        } else {
+            t = prepare_flag(ts);
+            flag = 6;
         }
+        can.mine = mine;
         err = CAN_ERR_FORM;
         if (!r->rx) {
             error_flag(t, flag);
@@ -239,10 +247,6 @@ resync: can.idle = 0;
                 can.free_at = ts + 4u * P - can.s;
                 can.idle = 1;                                /* can_send may get ready */
             }
-        }
-        if ((r->status | port(&can.t)->status) & MT_STATUS_LATE) {
-            can.errors[CAN_ERR_LATE]++;
-            r->status = MT_STATUS_LATE;
         }
         continue;
 
@@ -373,13 +377,14 @@ FAST static int send_once(void) {
             at = soon;
         t->out_val = 0;
         t->status = MT_STATUS_LATE | MT_STATUS_RX_OVERFLOW;
+        /* The first falling edge on RXD, ours or that of another node, is the common start of
+         * the frame; the identifier follows one bit later. The watcher is armed before we look
+         * whether the bus is still free, so it has the exact cycle of that edge in any case. */
+        t->wait = MT_WAIT_LOW | 100u << 16;                  /* (at most 50 bits) */
         mt_wait_until(at - P + 16u);
-        if (can.idle && (MT_GPIO_IN & can.rxd))
+        if (can.idle && (t->status & MT_STATUS_WAIT_ARMED))
             break;                                           /* else: a frame has started */
     }
-    /* The first falling edge on RXD, ours or that of another node, is the common start of
-     * the frame; the identifier follows one bit later. */
-    t->wait = MT_WAIT_LOW | 8u << 16;
     can.sending = 1;
     t->out_at = at;                                          /* our start bit */
     start = at + P;

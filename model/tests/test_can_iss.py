@@ -134,3 +134,46 @@ def test_can_glitch(P):
 
 def test_can_overrun():
     cc.check_overrun(run_iss(cc.case_overrun(120)))
+
+
+# The other node's clock may be off by CLAIM_PPM against ours (both ways, longest frames).
+# Beyond that there is margin: a sweep passed at +-20000 ppm at all three rates; the first
+# failure seen at 500 kbit/s was at -25000 ppm.
+CLAIM_PPM = 10000
+
+
+@pytest.mark.parametrize("P", RATES)
+@pytest.mark.parametrize("ppm", [CLAIM_PPM, -CLAIM_PPM])
+def test_can_clock_offset(P, ppm):
+    cc.check_exchange(run_iss(cc.case_offset(P, ppm)), VCD_DIR)
+
+
+@pytest.mark.parametrize("P", RATES)
+def test_can_busy_threads(P):
+    """A fourth thread computes all the time; the traffic is as clean as without it."""
+    run = run_iss(cc.case_mixed(P, 77, busy=1))
+    cc.check_exchange(run, VCD_DIR)
+    assert run.word("work") > 1000
+
+
+LOOP_DELAY = 15         # cycles = 250 ns, about the maximum in transceiver data sheets
+
+
+@pytest.mark.parametrize("P", RATES)
+def test_can_transceiver_delay(P):
+    """Random traffic and arbitration with a slow transceiver at the chip."""
+    cc.check_exchange(run_iss(cc.with_delay(cc.case_mixed(P, 5), LOOP_DELAY)), VCD_DIR)
+    pairs = cc.neighbours(random.Random(P))[1::4]
+    run = run_iss(cc.with_delay(cc.case_arbitration(P, pairs, "arb_slow"), LOOP_DELAY))
+    cc.check_arbitration(run, pairs, VCD_DIR)
+
+
+@pytest.mark.parametrize("P", RATES)
+def test_can_close_starts(P):
+    """Another node starts anywhere from two bits before the chip would to a third of a bit
+    after: it waits, or joins on that node's bit grid and arbitrates. (In an earlier version the
+    chip was up to 17 cycles late for some of these phases.)"""
+    delta = round(run_iss(cc.case_close_starts(P, [0])).mon.frames[0].t) - cc.READY
+    every = list(range(-2 * P, P // 3, P // 12))
+    for ds in (every[::2], every[1::2]):
+        cc.check_close_starts(run_iss(cc.case_close_starts(P, ds, delta)), ds, delta)

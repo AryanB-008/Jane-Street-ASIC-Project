@@ -46,6 +46,13 @@ nec_realtime|make -s -C test TB=tb TESTS=test_nec_ir WAVES=0 SIM_BUILD=sim_build
 nec_loop_scaled|make -s -C test TB=tb TESTS=test_nec_ir WAVES=0 SIM_BUILD=sim_build/rtl_nec_s COCOTB_TEST_FILTER=test_nec_loopback_scaled
 nec_remote|make -s -C test TB=tb TESTS=test_nec_ir WAVES=0 SIM_BUILD=sim_build/rtl_nec_r COCOTB_TEST_FILTER=test_nec_remote_to_chip
 dmx512|make -s -C test TB=tb TESTS=test_dmx512 WAVES=0 SIM_BUILD=sim_build/rtl_dmx512
+can_types|make -s -C test TB=tb TESTS=test_can WAVES=0 SIM_BUILD=sim_build/rtl_can_types COCOTB_TEST_FILTER=test_can_types
+can_stuffing|make -s -C test TB=tb TESTS=test_can WAVES=0 SIM_BUILD=sim_build/rtl_can_stuffing COCOTB_TEST_FILTER=test_can_stuffing
+can_mixed|make -s -C test TB=tb TESTS=test_can WAVES=0 SIM_BUILD=sim_build/rtl_can_mixed COCOTB_TEST_FILTER=test_can_mixed
+can_arbitration|make -s -C test TB=tb TESTS=test_can WAVES=0 SIM_BUILD=sim_build/rtl_can_arbitration COCOTB_TEST_FILTER=test_can_arbitration
+can_rx_errors|make -s -C test TB=tb TESTS=test_can WAVES=0 SIM_BUILD=sim_build/rtl_can_rx_errors COCOTB_TEST_FILTER=test_can_receive_errors
+can_tx_errors|make -s -C test TB=tb TESTS=test_can WAVES=0 SIM_BUILD=sim_build/rtl_can_tx_errors COCOTB_TEST_FILTER=test_can_transmit_errors
+can_offset|make -s -C test TB=tb TESTS=test_can WAVES=0 SIM_BUILD=sim_build/rtl_can_offset COCOTB_TEST_FILTER=test_can_clock_offset
 mtload|python -m pytest -q tools/mtload/tests
 fpga_wrapper|make -s -C fpga/sim WAVES=0
 fpga_bridge|make -s -C fpga/sim TB=tb_bridge TESTS=test_bridge WAVES=0

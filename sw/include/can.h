@@ -88,7 +88,7 @@ void can_init(unsigned kr, unsigned kt, unsigned txd_pin, unsigned rxd_pin, uint
               unsigned hart);
 /* Send a frame; returns CAN_OK once another node has acknowledged it. A lost arbitration is
  * always tried again. After an error the frame is sent again, up to `tries` times in all
- * (0 = no limit), then the last error is returned (CAN_ERR_BIT, _ACK or _LATE), or
+ * (0 = no limit), then the last error is returned (CAN_ERR_BIT or CAN_ERR_ACK), or
  * CAN_BUS_OFF. One thread at a time. */
 int can_send(const can_frame_t *f, unsigned tries);
 /* Take the oldest received frame: 1, or 0 if there is none. One thread at a time. */

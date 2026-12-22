@@ -27,7 +27,8 @@ OK, ERR_BIT, ERR_ACK, ERR_STUFF, ERR_CRC, ERR_FORM, ERR_LATE, BUS_OFF = range(8)
 READY = 4000                           # cycles after the start by which the chip listens
 
 # struct can_t (sw/include/can.h), as words
-CAN_T = ("tab " * 16 + "r t period rxd s sjw neg_sjw edge to_next idle free_at sending mine head tail received overruns sent arb_lost "
+CAN_T = ("tab " * 16 + "r t period rxd s sjw neg_sjw edge to_next idle free_at sending mine "
+         "head tail received overruns sent arb_lost "
          "err0 err_bit err_ack err_stuff err_crc err_form err_late err7 tec rec passive hold").split()
 
 
@@ -40,6 +41,7 @@ class Case:
         self.name, self.P = name, P
         self.tx = [t if isinstance(t, tuple) else (t, 0) for t in tx]
         self.n_rx = n_rx
+        assert len(self.tx) <= 16 and n_rx <= 32, "more than tx[] or rx[] of can_node.c holds"
         self.settings = dict(settings, period=P, n_tx=len(self.tx), n_rx=n_rx)
         kw = {"chip_from": READY}
         kw.update(bus or {})
@@ -176,7 +178,8 @@ def record(run, path):
     If every frame is one the decoder supports, this is the plain recording. The decoder
     (libsigrokdecode 0.5.3) has no error frames, expects data bytes after a remote frame's DLC,
     and takes DLC 9..15 as CAN FD lengths; it then loses track of the frames that follow. For
-    runs with such frames (or with glitches between frames) the copy holds each complete frame with its original edges, but moved
+    runs with such frames (or with glitches between frames) the copy holds each complete frame
+    with its original edges, but moved
     apart (after 700 recessive bits) and without the broken-off frames in between."""
     P, edges, frames = run.case.P, run.bus.edges, [f for f in run.mon.frames if f.ok]
     rec = PinRecorder(["can"], clock_period_ns=REAL_NS)
@@ -314,6 +317,17 @@ def case_mixed(P, seed, n_chip=12, n_node=8, offsets=(0.0, 0.0), rate=1.0, **kw)
                 n.send(frame(), at=t)
     return Case(f"mixed{seed}", P, tx=[(frame(), t) for t in tx], n_rx=2 * n_node, build=build,
                 bits=int(span / P), **kw)
+
+
+def with_delay(case, cycles):
+    """The chip's transceiver has a loop delay (TXD to RXD) of this many cycles. All the chip
+    does in answer to an edge (its ACK, its error flag, joining a start of frame) comes later by
+    this much on the bus, and the monitor allows exactly that much more."""
+    m = case.bus.monitor
+    case.bus.chip_delay = cycles
+    m.ack_tol, m.flag_tol, m.join_tol = m.ack_tol + cycles, m.flag_tol + cycles, m.join_tol + cycles
+    case.name += f"_d{cycles}"
+    return case
 
 
 def neighbours(rng):
@@ -476,7 +490,7 @@ def _stuff_places(bits):
             continue
         run = run + 1 if b == prev else 1
         prev = b
-    return out
+    return None if run == 5 else out    # (five equal bits at the end need a stuff bit too)
 
 
 def check_corrupt(run, kind, vcd_dir=None):
@@ -624,3 +638,31 @@ def case_offset(P, ppm, name="offset"):
         return a
     return Case(f"{name}{ppm:+d}", P, tx=[(f, READY + 700 * P) for f in long_frames()], n_rx=4,
                 build=build, bits=800)
+
+
+def case_close_starts(P, ds, delta=None, name="close"):
+    """On a free bus node a starts ds[i] cycles after the moment the chip would start by itself
+    (negative: before). delta: what the program needs from tx_at to its start bit."""
+    f = Frame(0x2A5, b"\x00\x5A\xFF")
+    gap = 420 * P
+
+    def build(bus):
+        a = bus.node("a")
+        if delta is not None:
+            for i, d in enumerate(ds):
+                # alternately a higher and a lower identifier than the chip's
+                a.send_exact(Frame(0x2A1 + 8 * (i & 1), b"a"), READY + i * gap + delta + d)
+    return Case(name, P, tx=[(f, READY + i * gap) for i in range(len(ds))],
+                n_rx=0 if delta is None else len(ds), build=build, bits=420 * len(ds))
+
+
+def check_close_starts(run, ds, delta):
+    """The chip keeps the other node's bit grid, wherever that node's start bit falls."""
+    P, m = run.case.P, run.mon
+    assert not m.violations, m.violations[:6]
+    clean(run)
+    assert len(m.frames) == 2 * len(ds) and all(f.ok for f in m.frames)
+    first = [m.frames[2 * i].t - READY - 420 * P * i - delta for i in range(len(ds))]
+    assert sum(abs(x - d) < 1 for x, d in zip(first, ds) if d < -8) == sum(d < -8 for d in ds)
+    # frames won by the chip after node a's start bit: it did join within the bit
+    assert any(m.frames[2 * i].by_chip and d < -8 for i, d in enumerate(ds))

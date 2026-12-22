@@ -40,7 +40,7 @@ chip's own TXD pin next to the bus level. It reports in `violations` whenever th
     number of bit times (within `tol` cycles) after its start of frame, or, if it joined the
     frame of another node, after its first edge, which must be within `join_tol` cycles of a
     bit boundary seen from that start of frame; an ACK must be one bit long and start within
-    `ack_tol` (part of a bit) of the bit boundary.
+    `ack_tol` (part of a bit) of the bit boundary, an error flag within `flag_tol`.
 """
 from __future__ import annotations
 
@@ -207,6 +207,7 @@ class CanNode:
         self.drive = REC
         self.level = REC                # bus level as this node sees it
         self.queue = []                 # frames to send: (frame, not before time)
+        self.phases = []                # bit boundaries asked for by send_exact
         self.corrupt = []               # faults for the next frames this node sends
         self.received = []              # (time of the 6th EOF bit, Frame)
         self.sent = []                  # (time of the end of frame, Frame)
@@ -233,8 +234,15 @@ class CanNode:
 
     # ---- public ------------------------------------------------------------------------
     def send(self, *frames, at=0):
+        """Queue frames; each starts on the first own bit boundary after `at` with a free bus."""
         for f in frames:
             self.queue.append((f, at))
+
+    def send_exact(self, frame, at):
+        """The start bit begins at exactly this cycle, if the bus is free then: the node's bit
+        clock, which nobody sees on an idle bus, is shifted to have a boundary there."""
+        self.queue.append((frame, at - self.tb / 2))
+        self.phases.append(at)
 
     def jam(self, fld, index=0, n=1, level=DOM, frame=None):
         """Fault: during the next frame that has it, drive `level` for n bits, starting with
@@ -266,6 +274,11 @@ class CanNode:
             self.t_bit += self.tb
             self.sampled = self.synced = False
             self._bit_start()
+            while self.phases and self.phases[0] < self.t_bit + self.tb:
+                self.phases.pop(0)                              # too late for that one
+            if self.phases and self.state == "idle" and self.drive == REC and \
+                    self.phases[0] < self.t_bit + 4 * self.tb:
+                self.t_bit += (self.phases.pop(0) - self.t_bit) % self.tb
         else:
             self.sampled = True
             self.synced = False
@@ -519,10 +532,11 @@ class BusFrame:
 class CanMonitor(CanNode):
     """Listens with the exact bit time and checks the chip (see the module docstring)."""
 
-    def __init__(self, bit, tol=0, ack_tol=0.1, join_tol=4, chip_from=None):
+    def __init__(self, bit, tol=0, ack_tol=0.1, flag_tol=0.15, join_tol=4, chip_from=None):
         super().__init__("monitor", bit, sample=0.7, ack=False)
         self.bit = bit
         self.tol, self.ack_tol, self.join_tol = tol, ack_tol * bit, join_tol
+        self.flag_tol = flag_tol * bit
         self.violations = []            # (time, text)
         self.frames = []
         self.chip = REC
@@ -584,6 +598,11 @@ class CanMonitor(CanNode):
     def edge(self, t, level):
         self.level_bus = level
         was = self.state, self.count
+        if level == DOM and self.chip == DOM and self._pulse == t and not (
+                was[0] == "idle" or was == ("int", 2) or
+                was[0] == "frame" and self.cur.by_chip):
+            self.level = level          # the chip's ACK or error flag: do not follow it, it
+            return                      # is measured against the sender's bits
         super().edge(t, level)
         if level == DOM and (was[0] == "idle" or was == ("int", 2)) and self.sof_t is None:
             self.sof_t = t
@@ -616,7 +635,10 @@ class CanMonitor(CanNode):
             else:
                 if self.flag_due == 6 and self._pulse is not None and \
                         self._pulse > self.t_bit - self.bit / 2:
-                    self.flag_starts.append(self._pulse - self.t_bit)
+                    off = self._pulse - self.t_bit
+                    self.flag_starts.append(off)
+                    if abs(off) > self.flag_tol:
+                        self.bad(t, f"error flag starts {off:.0f} cycles off the bit boundary")
                 self.flag_due -= 1
         elif chip == DOM and s in ("flag", "delim", "eof", "ackdel", "integrate"):
             self.bad(t, f"dominant in state '{s}' without a reason")
@@ -626,6 +648,8 @@ class CanMonitor(CanNode):
             self._role(t, b, chip, s)
         elif s == "ack":
             if c.by_chip:
+                if not self.crc_ok:                             # (nobody ACKs it: it ends here)
+                    self.bad(t, "sent a frame with a wrong CRC")
                 if chip == DOM:
                     self.bad(t, "drives the ACK slot of its own frame")
             elif active and self.crc_ok and chip == REC:
