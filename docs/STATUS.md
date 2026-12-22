@@ -3,7 +3,51 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 18:25; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 21:30; keep this block current)
+
+**For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
+attribution, C only, no installs, no feature cuts without asking, long runs via
+`scripts/detach.sh`), then this block, then `runs/INDEX.txt` (main + every
+`.claude/worktrees/*/runs/INDEX.txt`) for jobs that finished or died. Owner's local tools
+(untracked): `scripts/safe-to-restart.sh`, `./view-layout.sh` (KLayout), `./view-magic.sh` (Magic).
+
+**The chip is finished.** Design = `rfpipe`, merged in main `84ff22e`, where every official CI job
+passed (gds run 51014992574, 2 h 31 min; precheck, gl_test, viewer, test, docs). `src/`, `info.yaml`
+and the workflows have not changed since. Final layout: `.claude/worktrees/rfpipe/runs/wokwi/final`
+(setup +0.73 ns slow, hold +0.04 ns, DRC/LVS/antenna clean, gate-level 11/11, EQY 1,034/1,034,
+riscv-formal 44/44). Backup design: `fastmem` (explore-routing 970ad02), also green.
+
+**Added after the freeze, in C only (2026-12-22):** low-speed USB keyboard, CAN 2.0A/B node (up to
+500 kbit/s), 10BASE-T Ethernet send and receive (receive: short, clean link, +-5 ns edge jitter).
+- Merged version: `scripts/run-tests.sh` 82/82 groups pass (Icarus); all 59 bench suites also on Verilator.
+- Final layout's gates and the 60 MHz FPGA netlist: USB 3/3 on each, Ethernet 2/2 on each (one short
+  frame sent, one received), CAN 2/2 on each (frame types
+  at 500 kbit/s, arbitration).
+- Limits are in README "What it cannot do" and write-up 4.6. Nothing has run on real hardware.
+
+**Next steps**
+1. After a push to main: read its CI (scripts/ci-watch.sh, about 2.5 h), then tag v1.0 on the green
+   commit (needs the owner's permission).
+2. Owner: sign-up form, review of write-up section 9 (AI use), submission by 2027-01-17/18
+   (`docs/SUBMISSION_CHECKLIST.md`); optional: board tests with `fpga/HARDWARE_TESTS.md` (67 checks;
+   first `sudo usermod -aG dialout $USER`, PulseView), demo video (`docs/demo/VIDEO_SCRIPT.md`).
+   Every new check that needs the board, logic analyser or USB cable goes into that list.
+3. Optional, small: debug test gaps (mutation/RESULTS.txt #89, #130).
+
+**Key facts / decisions to remember**
+- Final config (src/config.json, commented): SRAMs at x 868.84/1295.96 FS, no Metal4 obstruction,
+  per-layer routing adjustments (Metal2 to Metal4), calibrated LAYERS_RC, post-GRT repair,
+  Project.ClearFillers, flop register file (latch option exists, off).
+- Space, if a later version needs it: every one of the 5,519 flip-flops has its own tie-high cell on
+  its reset pin (40,000 um2, 4.4% of the cell rows); sharing them is the cheapest saving. Not tried.
+- GitHub cancels a job after 6 h. Pushes to `explore-routing` are pre-approved; everything else on
+  GitHub needs permission each time.
+- PC reboots kill local runs: relaunch from `runs/INDEX.txt`; check `safe-to-restart.sh` first.
+
+---
+# History (newest first; older blocks below are not current)
+
+## State block up to 2026-12-22 18:25 (chip closure, day log)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -237,8 +281,6 @@ metrics, logs, summaries, result tables, pictures, untracked files) is in
   matrix + official build on that branch); everything else on GitHub needs permission each time.
 - PC reboots kill local runs: relaunch from `runs/INDEX.txt`; check `safe-to-restart.sh` first.
 
----
-# History (newest first; older blocks below are not current)
 
 ## Docs: target roles + IR report in write-up, info.md, README (2026-12-21)
 

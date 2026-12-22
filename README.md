@@ -143,7 +143,7 @@ each one.
 | RTL vs instruction-set simulator, every instruction and every pad every cycle | 2000/2000 core and 6000/6000 port random programs; 2,050/2,050 port programs with external clocks on the final design | [test/lockstep.py](test/lockstep.py), write-up 5.1 |
 | Second simulator model written separately (PyTorch, GPU) | 100,000 programs x 6000 cycles, 0 disagreements; a later 100,000-program run including external-clock sessions: 0 disagreements | [model/gpu_port_fuzz.py](model/gpu_port_fuzz.py), write-up 5.1 |
 | Protocols on the full chip, each checked by a device model and by sigrok decoders | 13 protocols + SPI/I2C target roles + sniffer + four at once, all pass (sigrok has no 10BASE-T decoder: there a second receiver model checks) | [test/](test/), write-up 4 |
-| Icarus and Verilator | all 32 suites pass on both | [scripts/run-tests.sh](scripts/run-tests.sh), write-up 5.2 |
+| Icarus and Verilator | all 59 bench suites pass on both | [scripts/run-tests.sh](scripts/run-tests.sh), write-up 5.2 |
 | riscv-formal on the core | 44/44 | [formal/](formal/), write-up 5.4 |
 | Formal property proofs (thread isolation, timed port incl. external clock, pin mux, SPI port, MMIO, CRC) | proved; injected bugs caught 11/11 (port), 4/4 (pin mux) | [formal/](formal/), write-up 5.4 |
 | RISC-V architectural tests (RV32E) | 39/39 tests, 156/156 checks | [verif/arch-test/README.md](verif/arch-test/README.md) |

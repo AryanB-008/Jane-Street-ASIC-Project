@@ -329,9 +329,10 @@ standard-compliant receiver. sigrok has no 10BASE-T decoder: a receiver model wr
 rules and a second, separately written decoder
 (`model/tests/test_independent_decoders.py`) check the frames instead.
 
-The USB tests (3 of 3) and two Ethernet tests (a frame sent, a frame received) also pass on the gates of
-the final layout and on the netlist of the 60 MHz FPGA build; on the final layout the two wires of each
-pair leave our block within 0.03 ns of each other (pads not included). None of the three has been tried on real hardware yet.
+The three USB tests, two Ethernet tests (a frame sent, a frame received) and two CAN tests (every frame
+type at 500 kbit/s, arbitration) also pass on the gates of the final layout and on the netlist of the
+60 MHz FPGA build. On the final layout the two wires of each USB or Ethernet pair leave our block within
+0.03 ns of each other (pads not included). None of the three has been tried on real hardware yet.
 
 ## 5. Verification methodology
 
@@ -376,7 +377,7 @@ a documented software rule [59c414d].
 ### 5.2 Two simulators that must agree
 
 Every cocotb bench also runs under Verilator (`SIM=verilator`, or `SIM=both`) [034ba7d, merged
-14244cc]. All 32 suites pass on both with the same test counts; full-chip suites run 3 to 6
+14244cc]. All 59 bench suites of the final version pass on both; full-chip suites run 3 to 6
 times faster on Verilator. Icarus stays the reference for X propagation, since Verilator is
 2-state. The second simulator found two bench bugs and no RTL bug [034ba7d].
 
