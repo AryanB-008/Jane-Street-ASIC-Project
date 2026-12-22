@@ -164,7 +164,7 @@ __attribute__((noinline, optimize("Os"))) void usb_bus(void) {
         IO(RXP, R_TX) = IO(RXM, R_TX) = 0;
     for (;;) {
         uint32_t last, a, c, x, e, st, acc, n, crc, far, pid = 0, want = 0, next = X_NONE;
-        const usb_packet_t *k = 0;              /* the answer, once we know it */
+        const usb_packet_t *k;                  /* the answer */
         uint8_t *p = &u->rx.b[1];
         while ((IO(RXP, R_STATUS) | IO(RXM, R_STATUS)) & 0x40)
             ;                                   /* let the running words finish */
@@ -184,7 +184,7 @@ __attribute__((noinline, optimize("Os"))) void usb_bus(void) {
         acc = u->sync_end[x];
         n = acc >> 4;
         acc &= 15;
-        TO_END(if (!k) HOLD(),
+        TO_END(HOLD(),
             if (p == &u->rx.b[2]) {
                 pid = acc & 255;
                 if ((pid == P_DATA0 || pid == P_DATA1) && expect - 1 < 2)
@@ -198,18 +198,10 @@ __attribute__((noinline, optimize("Os"))) void usb_bus(void) {
                     k = u->tx1;
                     next = X_ACK1;
                 }
-                if ((acc ^ want) & 255)
-                    k = 0;                      /* another device */
-                else {
-                    if (!k)
-                        k = &u->handshake[1];
-                    PRELOAD(k);
-                }
+                if (((acc ^ want) & 255) == 0)
+                    goto in;                    /* else it is for another device */
             })
-        if (k) {
-            if (u->rx.h[1] != want)
-                goto bad;
-        } else {
+        {
             next = X_NONE;
             if (pid == P_ACK) {
                 if (expect == X_ACK0)
@@ -229,6 +221,20 @@ __attribute__((noinline, optimize("Os"))) void usb_bus(void) {
             crc = 0xFFFF;
             TO_END(, crc = crc >> 8 ^ u->crc[(crc ^ acc) & 255])
             if (crc != 0xB001 || st == 0x70)    /* damaged: no answer, the host tries again */
+                goto bad;
+        }
+        if (0) {
+        in:
+            if (!k)
+                k = &u->handshake[1];
+            PRELOAD(k);
+            do {                                /* the other 8 bits of the token */
+                NEXT_WORD();
+                if (!(c & 1))
+                    break;
+                DECODE();
+            } while (c == 15);
+            if ((acc ^ want) << 16)
                 goto bad;
         }
         {   /* answer: both ports start in the same cycle */
