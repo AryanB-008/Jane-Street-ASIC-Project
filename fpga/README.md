@@ -165,8 +165,8 @@ chip exactly as Vivado synthesized it, with Vivado's own primitive models. Logs:
 the netlist keeps the Tiny Tapeout ports.)
 
 Slow: netlist simulation is far slower than RTL (system suite ~18 min, the wrapper bench and
-the protocol suites 1-2.5 hours each); start it with `scripts/detach.sh`. Results 2026-12-14 on
-the 60 MHz netlist: **all PASS** — tt_top 1/1, system 12/12, proto_spi 8/8, proto_uart_echo
+the protocol suites 1-2.5 hours each); start it with `scripts/detach.sh`. Results on the 60 MHz netlist,
+2026-12-14 and again on the build of 2026-12-22: **all PASS** — tt_top 1/1, system 12/12, proto_spi 8/8, proto_uart_echo
 10/10, proto_uart_hello 8/8, proto_uart_tx 2/2, proto_uart_rx 1/1, i2c_sim 2/2, all_four 5/5,
 FPGA wrapper bench 5/5. On the 50 MHz netlist: tt_top 1/1 and the wrapper bench 5/5 PASS.
 (The chip logic is the same in every pin map; only the pin placement differs.)

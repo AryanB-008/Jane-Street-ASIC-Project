@@ -620,8 +620,7 @@ UART-to-SPI bridge so `tools/mtload` loads programs over USB [7141c5e, 33d3207].
 aggressive directives [afeee51]; the 60 MHz margin is small (setup +0.061 ns) and
 placement-dependent, so the script tries up to five placement strategies; 50 MHz has +1.519 ns
 [394fbd5; `fpga/README.md`]. Both bitstreams are built (5,986 LUTs, 18.4%). Because retiming
-moves flip-flops, the chip suites also run on Vivado's netlist: all ten passed on the 60 MHz
-netlist of 2026-12-14.
+moves flip-flops, the chip suites also run on Vivado's 60 MHz netlist: all ten pass.
 
 **Pins.** Our first pin file, written from memory, was wrong (11 pins were display pins, 5 did
 not exist) [33d3207]. Every pin is now checked against Real Digital's constraints file,
@@ -736,7 +735,6 @@ Single demos: `make -C test TB=tb TESTS=test_protocols` (also `test_i2c`, `test_
 - Full `make -C formal` on the merged main (relaunched; the feature branch passed before the
   merge, 5.4).
 - Optional: the 30-case IR-drop analysis on the final netlist (6.1 lists it for 1cd0faa).
-- FPGA netlist suites on the 2026-12-22 build (section 7).
 - Analog: confirm the `uio` pad type on the shuttle actually used; the 100-220 Ohm series
   resistor for the 400 kHz minimum fall time is not simulated.
 - FPGA: pin finder on the board (Pmod B), hardware demo. Demo board: VERIFY list on hardware.

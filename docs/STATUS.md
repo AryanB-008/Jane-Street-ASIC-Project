@@ -131,13 +131,13 @@ Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is
   same RTL/config as explore-routing 66e206d (all CI green), plus one corrected SDC comment. Local
   checks on it: gate-level 11/11, EQY 1,034/1,034, riscv-formal 44/44, isolation proof, regression,
   2,050 random port programs, full TT precheck, coverage 99.7/91.8/99.5, mutation mt_core 93.0%.
+  FPGA netlist suites of the new 60 MHz bitstream: ALL 10 PASS (14:55; rfpipe/runs/fpga_result.txt);
+  README/write-up updated on LOCAL main only, not pushed (needs the owner's permission).
   WAITING FOR: main's own CI (84ff22e, gds run 51014992574, ~16:30; if the laptop was off, read it
-  from GitHub) and the FPGA netlist tests of the new bitstream: rfpipe/runs/fpga_status.sh prints the
-  combined result (original suites + split-off tests); if it is incomplete after a shutdown, rerun
-  fpga/sim/netlist-test.sh 60 in the rfpipe worktree. fastmem CI (970ad02) runs on as a backup.  Then: close the Claude terminal; NO shutdown (owner, 14:41).
+  from GitHub) (runs/ci_main_final.log). fastmem CI (970ad02) runs on as a backup.  Then: close the Claude terminal; NO shutdown (owner, 14:41).
   NEXT for the owner: board bring-up (fpga/README.md sections 2-3), demo video, write-up section 9,
   then tag v1.0 on a green main and the two forms (docs/SUBMISSION_CHECKLIST.md), by Jan 17.
-  Small open items: write-up section 7 / README FPGA row once fpga_netlist is done; two small debug
+  Small open items: two small debug
   test gaps (mutation/RESULTS.txt #89, #130).
 - **OWNER APPROVED (2026-12-22, ~14:05): merge rfpipe into main and push main (this one push) once
   the remaining checks pass** (gl_rfpipe, quality_rfpipe; pc_fwd PASSED, riscv-formal 44/44), then
