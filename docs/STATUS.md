@@ -3,7 +3,7 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 14:25; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 18:25; keep this block current)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -127,6 +127,11 @@ Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is
   re-measured (rfpipe +0.026, latch +0.01, m2b -0.11). Wire 3.12 m (rfpipe 2.94), overflow 0.
   Only quick suites + the adder proof done so far: full regression, riscv-formal, GL, EQY to do.
 - Routing CPU, first 3 passes: tgt20 13.8 h, m2b 4.9, latch 3.9, rfpipe 4.1 (local, machine shared).
+- **main 84ff22e PASSED ALL OFFICIAL CI: gds, precheck, gl_test, viewer (gds run 51014992574, 2 h 31 min
+  in total), test, docs.** Nothing is running. Backup fastmem (explore-routing 970ad02) passed all
+  jobs too, but its gds run took 6 h 00 min in total (at the limit): rfpipe stays the design. The PC was
+  restarted ~18:22 (no job was lost). Local main is 3+ commits ahead (notes, FPGA results): push them
+  with the next documentation change, with the owner's permission. The waits listed below are over.
 - **FINAL DESIGN MERGED INTO main AND PUSHED (2026-12-22 ~14:25, owner-approved).** main = rfpipe:
   same RTL/config as explore-routing 66e206d (all CI green), plus one corrected SDC comment. Local
   checks on it: gate-level 11/11, EQY 1,034/1,034, riscv-formal 44/44, isolation proof, regression,
