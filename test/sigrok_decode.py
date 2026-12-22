@@ -203,11 +203,13 @@ _ANN_RE = re.compile(r"^(\d+)-(\d+) (\S+): (.*)$")
 
 
 def decode(vcd_path, decoder, channels: dict, options: dict | None = None,
-           annotation: str | None = None, timeout=120) -> list[Annotation]:
+           annotation: str | None = None, timeout=120, stack: str | None = None) -> list[Annotation]:
     """Run one sigrok decoder on a VCD and return its annotations of one class.
 
     channels: decoder channel -> VCD signal name, e.g. {"tx": "uart_tx"}.
     options: decoder options, e.g. {"baudrate": 115200}.
+    stack: a second decoder (with its options) fed by the first, e.g.
+    "usb_packet:signalling=low-speed"; the annotations are then the second one's.
     annotation: annotation class (see `sigrok-cli -P <decoder> --show`); None shows all
     classes (sigrok-cli does not say which class a line belongs to, so one class per call is
     safer when texts could collide).
@@ -217,6 +219,9 @@ def decode(vcd_path, decoder, channels: dict, options: dict | None = None,
         raise DecodeError("sigrok-cli not found (run scripts/setup-tools.sh, source scripts/env.sh)")
     pd = decoder + "".join(f":{k}={v}" for k, v in channels.items())
     pd += "".join(f":{k}={v}" for k, v in (options or {}).items())
+    if stack:
+        pd += "," + stack
+        decoder = stack.split(":")[0]
     cmd = [exe, "-I", "vcd:skip=0", "-i", str(vcd_path), "-P", pd,
            "-A", decoder if annotation is None else f"{decoder}={annotation}",
            "--protocol-decoder-samplenum"]

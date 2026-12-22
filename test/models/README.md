@@ -118,6 +118,15 @@ mem_base=0x20000000, mem_size=1024, pwrup_reads=2, ap_wait=0, corrupt_parity=0)`
   arbitration between several controllers is not modelled.
 - UART: no break detection, no flow control.
 
+## USB low-speed host: `usb_host.py`
+
+The PC's side of a low-speed USB port, written from the USB 2.0 specification: tokens, data
+toggles, handshakes, bus reset and enumeration, with a settable bit clock, edge jitter and packet
+spacing. It works on line levels, one `tick()` per chip clock, so the ISS tests
+(`model/tests/test_usb_iss.py`) and the full-chip tests (`test/test_usb.py`) use the same model. It
+records every rule the device breaks: edges off the bit grid, wrong stuffing, sync, CRC-16 or end
+of packet, both ends driving at once, driving unasked. `replies` holds each answer's turnaround.
+
 ## PS/2 keyboard: `ps2_keyboard.py`
 `Ps2Keyboard(clk, data, clk_drive, data_drive, cycle_ns=10, f_clk=60e6, half_us=40,
 rts_delay_us=150, response_us=500, bat_us=2000, bad_parity=(), min_hold_us=1,
