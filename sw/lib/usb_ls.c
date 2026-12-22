@@ -63,6 +63,7 @@ usb_t usb __attribute__((aligned(16))) = {
 
 static usb_packet_t p_ep0, p_ep1;
 static const usb_descriptors_t *desc;
+static volatile uint32_t ep1_restarts;         /* endpoint 1 starts again with DATA0 */
 
 /* ---- transmit side: a packet as line levels, made ahead of time -------------------------- */
 static __attribute__((noinline)) void encode(usb_packet_t *k, unsigned pid, const uint8_t *data,
@@ -187,9 +188,25 @@ __attribute__((noinline, optimize("Os"))) void usb_bus(void) {
         TO_END(HOLD(),
             if (p == &u->rx.b[2]) {
                 pid = acc & 255;
-                if ((pid == P_DATA0 || pid == P_DATA1) && expect - 1 < 2)
+                if (pid == P_ACK) {             /* first: the next packet may follow closely */
+                    if (expect == X_ACK0)
+                        u->tx0 = 0;
+                    else if (expect == X_ACK1)
+                        u->tx1 = 0;
+                    if (c != 15)
+                        goto held;
+                } else if (pid == P_SETUP || pid == P_OUT) {
+                    next = pid == P_OUT ? X_OUT : X_SETUP;
+                    want = u->tok0;
+                    acc >>= 8;
+                    n -= 8;
+                    k = 0;
+                    goto token;
+                } else if ((pid == P_DATA0 || pid == P_DATA1) && expect - 1 < 2)
                     goto data;
-            } else if (p == &u->rx.b[3] && pid == P_IN) {   /* address and lowest endpoint bit */
+            } else if (st == 0x70) {
+                break;                          /* seven 1s: noise, or the idle line after it */
+            } else if (pid == P_IN) {           /* address and lowest endpoint bit */
                 want = u->tok0;
                 k = u->tx0;
                 next = X_ACK0;
@@ -199,19 +216,11 @@ __attribute__((noinline, optimize("Os"))) void usb_bus(void) {
                     next = X_ACK1;
                 }
                 if (((acc ^ want) & 255) == 0)
-                    goto in;                    /* else it is for another device */
+                    goto in;
+                pid = 0;                        /* for another device */
             })
-        {
-            next = X_NONE;
-            if (pid == P_ACK) {
-                if (expect == X_ACK0)
-                    u->tx0 = 0;
-                else if (expect == X_ACK1)
-                    u->tx1 = 0;
-            } else if (u->rx.h[1] == u->tok0)
-                next = pid == P_SETUP ? X_SETUP : pid == P_OUT ? X_OUT : X_NONE;
-            goto done;
-        }
+        next = X_NONE;
+        goto done;
         if (0) {
         data:
             acc >>= 8;
@@ -228,13 +237,18 @@ __attribute__((noinline, optimize("Os"))) void usb_bus(void) {
             if (!k)
                 k = &u->handshake[1];
             PRELOAD(k);
-            do {                                /* the other 8 bits of the token */
+        token:
+            do {                                /* the rest of the 16 bits after the PID */
                 NEXT_WORD();
                 if (!(c & 1))
                     break;
                 DECODE();
             } while (c == 15);
             if ((acc ^ want) << 16)
+                next = X_NONE;
+            if (!k)
+                goto done;
+            if (next == X_NONE)
                 goto bad;
         }
         {   /* answer: both ports start in the same cycle */
@@ -276,6 +290,7 @@ __attribute__((noinline, optimize("Os"))) void usb_bus(void) {
         IO(TXP, R_START) = IO(TXM, R_START) = far - FAR;    /* long past: empty the queue, */
     done:                                                   /* driving no pin */
         HOLD();
+    held:
         expect = next;
     }
 }
@@ -301,13 +316,15 @@ static int in_reset(void) {
 
 static int superseded(uint32_t n) { return usb.setup_n != n || in_reset(); }
 
-/* Send one data packet on endpoint 0 and wait until the host has it; 0 = given up. */
+/* Send one data packet on endpoint 0 and wait until the host has it; 0 = given up. A new SETUP
+ * may come at any time, also while we encode: then nothing of the old request may stay ready. */
 static int ep0_send(uint32_t n, unsigned pid, const uint8_t *d, unsigned len) {
     encode(&p_ep0, pid, d, len);
-    usb.tx0 = &p_ep0;
+    if (usb.setup_n == n)
+        usb.tx0 = &p_ep0;
     while (usb.tx0)
         if (superseded(n))
-            return 0;
+            usb.tx0 = 0;
     return usb.setup_n == n;
 }
 
@@ -332,8 +349,8 @@ static void control_request(uint32_t n) {
     case 0x0880: d = usb_configured ? &one : zeros; len = 1; break;     /* GET_CONFIGURATION */
     case 0x01A1: len = 8; break;                                /* HID GET_REPORT: no key down */
     case 0x0900: ok = value <= 1; break;                        /* SET_CONFIGURATION */
+    case 0x0102: ep1_restarts++; break;                         /* CLEAR_FEATURE (endpoint) */
     case 0x0500:                                                /* SET_ADDRESS */
-    case 0x0102:                                                /* CLEAR_FEATURE (endpoint) */
     case 0x0921: case 0x0A21: case 0x0B21: break;               /* SET_REPORT, IDLE, PROTOCOL */
     default: ok = 0;
     }
@@ -364,6 +381,7 @@ static void control_request(uint32_t n) {
             usb.tok0 = token(value, 0);
         } else if (req == 0x0900) {
             usb.tx1 = 0;
+            ep1_restarts++;
             usb.tok1 = value ? token(usb_address, 1) : ~0u;
             usb_configured = value;
         }
@@ -390,11 +408,11 @@ void usb_control(void) {
 }
 
 int usb_send(const uint8_t *data, unsigned n) {
-    static unsigned pid, resets = ~0u;
+    static unsigned pid, seen;
     if (!usb_configured)
         return 0;
-    if (resets != usb_resets) {
-        resets = usb_resets;
+    if (seen != ep1_restarts) {
+        seen = ep1_restarts;
         pid = P_DATA0;
     }
     while (usb.tx1)

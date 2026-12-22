@@ -156,6 +156,8 @@ class UsbHost:
             self.free_at = float(r["start"])
             pkt = self._decode(r["segs"])
             self.log.append((r["t0"], "device", pkt))
+            if not pkt:
+                raise Failed(f"unreadable answer: {self.errors[-4:]}")
             self._next(pkt)
         elif not oe:
             self.errors.append((self.t, "device let go inside a packet"))
