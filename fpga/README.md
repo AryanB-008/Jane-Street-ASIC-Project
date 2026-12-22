@@ -15,6 +15,9 @@ Only three things differ from the chip:
 
 plus tristate buffers for the `uio` pins, a reset button and status LEDs (`fpga/mt_fpga_top.v`).
 
+**Every check to do on the board, in order: [HARDWARE_TESTS.md](HARDWARE_TESTS.md)**, run with
+`fpga/hwrun.py` (loads a program, changes its settings, prints its results).
+
 ## 0. Pins (verified)
 
 Board: the Boolean **Upgrade** version (the Pmod+ connectors J1/J2 are only fitted on it).

@@ -67,7 +67,7 @@ job_gcc() {
 job_python_and_pdk() { # the PDK needs ciel from the venv, so it follows the venv
   [ -x "$T/venv/bin/python" ] || python3 -m venv "$T/venv"
   "$T/venv/bin/pip" install -q --upgrade pip
-  "$T/venv/bin/pip" install -q -r "$REPO/test/requirements.txt" pyelftools numpy "$CIEL_SPEC"
+  "$T/venv/bin/pip" install -q -r "$REPO/test/requirements.txt" pyelftools pyserial numpy "$CIEL_SPEC"
   touch "$T/venv/.base-ready"
   if [ ! -d "$T/pdk/ihp-sg13cmos5l/libs.ref" ]; then
     "$T/venv/bin/ciel" enable --pdk-root "$T/pdk" --pdk-family ihp-sg13 "$IHP_PDK_HASH"

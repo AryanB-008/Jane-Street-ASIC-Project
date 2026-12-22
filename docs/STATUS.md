@@ -127,6 +127,13 @@ Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is
   re-measured (rfpipe +0.026, latch +0.01, m2b -0.11). Wire 3.12 m (rfpipe 2.94), overflow 0.
   Only quick suites + the adder proof done so far: full regression, riscv-formal, GL, EQY to do.
 - Routing CPU, first 3 passes: tgt20 13.8 h, m2b 4.9, latch 3.9, rfpipe 4.1 (local, machine shared).
+- **Hardware checks: `fpga/HARDWARE_TESTS.md`** is the one list (owner's request, 2026-12-22): add every
+  new check that needs the board, logic analyzer or USB cable there. Owner tests later. Open on the PC:
+  `dialout` group, PulseView.
+- **In progress, C only, chip unchanged, nothing pushed:** branch `usb-c` (low-speed USB keyboard: ISS 13
+  tests, RTL 6/6 on both simulators; final-gate and FPGA-netlist runs in `.claude/worktrees/usb/runs/usb_net.log`),
+  `eth-tx` (10BASE-T send and receive) and `can-c` (CAN 2.0), the last two by subagents. Next: review,
+  merge to local main, full test run, README/info/write-up.
 - **Stretch goals, checked 2026-12-22 evening:** 10BASE-T TRANSMIT works from C on the unchanged chip
   (PERIOD 3 = 20 Mbaud half-bits; two ports as TD+/TD-; 705-byte program; preamble, FCS, link-idle
   pulse correct on the ISS and in RTL lockstep): prototype on local branch `eth-tx`. Low-speed USB
