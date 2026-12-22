@@ -46,6 +46,11 @@ nec_realtime|make -s -C test TB=tb TESTS=test_nec_ir WAVES=0 SIM_BUILD=sim_build
 nec_loop_scaled|make -s -C test TB=tb TESTS=test_nec_ir WAVES=0 SIM_BUILD=sim_build/rtl_nec_s COCOTB_TEST_FILTER=test_nec_loopback_scaled
 nec_remote|make -s -C test TB=tb TESTS=test_nec_ir WAVES=0 SIM_BUILD=sim_build/rtl_nec_r COCOTB_TEST_FILTER=test_nec_remote_to_chip
 dmx512|make -s -C test TB=tb TESTS=test_dmx512 WAVES=0 SIM_BUILD=sim_build/rtl_dmx512
+eth10_raw|make -s -C test TB=tb TESTS=test_eth10 WAVES=0 SIM_BUILD=sim_build/rtl_eth10_raw COCOTB_TEST_FILTER=test_eth10_raw
+eth10_large|make -s -C test TB=tb TESTS=test_eth10 WAVES=0 SIM_BUILD=sim_build/rtl_eth10_large COCOTB_TEST_FILTER=test_eth10_large
+eth10_udp|make -s -C test TB=tb TESTS=test_eth10 WAVES=0 SIM_BUILD=sim_build/rtl_eth10_udp COCOTB_TEST_FILTER=test_eth10_udp
+eth10_timing|make -s -C test TB=tb TESTS=test_eth10 WAVES=0 SIM_BUILD=sim_build/rtl_eth10_timing COCOTB_TEST_FILTER=test_eth10_timing
+eth10_link|make -s -C test TB=tb TESTS=test_eth10 WAVES=0 SIM_BUILD=sim_build/rtl_eth10_link COCOTB_TEST_FILTER=test_eth10_link
 mtload|python -m pytest -q tools/mtload/tests
 fpga_wrapper|make -s -C fpga/sim WAVES=0
 fpga_bridge|make -s -C fpga/sim TB=tb_bridge TESTS=test_bridge WAVES=0
