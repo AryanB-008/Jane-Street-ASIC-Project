@@ -189,10 +189,21 @@ adapter or a second board); 120 Ohm at both ends. TXD is `uio[7]` = C10, RXD is 
 driver/receiver; exact circuit to be written before trying. TD+ A1, TD- A2, RD A9. Seeing the signal needs
 an analyzer with 100 MS/s or more.
 
-- [ ] **G11** `eth_udp` with only the analyzer: link pulses 100 ns wide every 16 ms, then frames. (*)
-- [ ] **G12** On a PC's network port set to 10 Mbit: the link light comes on. (*)
-- [ ] **G13** `nc -ul 5005` or Wireshark shows the numbered messages. (*)
-- [ ] **G14** `eth_rx` counts frames sent by the PC; note how many of 1000 arrive. (*)
+- [ ] **G11** `eth_udp --wait 15 --show sent errors done:1x` with only the analyzer (100 MS/s or more, 200 is
+      better): for 2 s only link pulses on TD+, 100 ns wide, one every 16 ms; then 10 frames, 1 s apart. In
+      a frame the shortest pulse is 50 ns, TD- is always the opposite of TD+, the frame lasts 69.6 us and
+      ends with TD+ high for 300 ns. `sent = 10`, `errors = 0`, `done = 0x600D`. (*)
+- [ ] **G12** `eth_udp --set burst=2 frames=3 --keep`: 9.9 us from the last data bit to the next frame. (*)
+- [ ] **G13** The chip notices its own mistakes: `eth_udp --set period=2 frames=3 --wait 8 --show sent errors`:
+      `errors` equals `sent` (the program cannot keep up at that speed, and says so). (*)
+- [ ] **G14** With transformer and line driver, on a PC's network port set to 10 Mbit/s full duplex: the
+      link light comes on. Some 2.5 Gbit/s ports cannot do 10 Mbit/s at all: try an older one. (*)
+- [ ] **G15** `nc -ul 5005` on the PC prints `Hello from Metronome, packet 0000`, `0001`, ... Wireshark shows
+      no checksum errors. (*)
+- [ ] **G16** `eth_rx --keep` with a line receiver on A9 (the analyzer cannot test this alone; a second board
+      running `eth_udp` also works as the sender): send 1000 frames from the PC, stop, and read `good` and
+      `bad`. Send them at least 1 ms apart: the program handles one frame at a time. In simulation it
+      stands +-5 ns of edge jitter and loses frames from about +-8 ns, so use a short, clean cable. (*)
 
 ## Stage H: the finished chip (Tiny Tapeout demo board)
 
