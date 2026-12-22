@@ -3,7 +3,7 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 11:25; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 11:35; keep this block current)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -105,6 +105,11 @@ Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is
   needed, retirement timing unchanged). Core suites pass; test/lockstep.py adjusted for the write
   stage. STILL TO DO: full regression (regress_rfpipe.done), formal (formal_iso.done, other proofs),
   gate-level, EQY. Owner welcomes RTL changes (2026-12-22); main still needs explicit permission.
+- **`rfpipe` pushed to explore-routing 11:3x as round 14 (66e206d; result runs/ci_rfpipe.done)**,
+  because before routing it was the best build: setup after repair +0.192 ns (m2b -0.027, tgt20
+  +0.033), hold cells 1,085 (m2b 2,388), wire 2.94 m (m2b 3.14, latch 2.75). Pushed while the
+  regression (22 suites passed, 0 failed) and formal proof were still running. Latch build:
+  worst flop/SRAM slack about +0.01 ns (its logged WNS 0.000 is time borrowing, not margin).
 - sizing_test result: setup WNS before routing -0.027 -> +0.151 ns on m2b's layout, wire unchanged.
 - `latch` at post-CTS: 991 hold cells (m2b 2,388).
 - `m2a` stopped 11:15: setup repair before routing gave up at -0.44 ns (m2b: -0.03, tgt20: +0.03).
