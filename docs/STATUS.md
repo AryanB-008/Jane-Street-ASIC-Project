@@ -3,7 +3,7 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 04:26; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 10:30; keep this block current)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -59,6 +59,21 @@ Logs of the failed run: ~/Downloads/GDS_logs.zip, ~/Downloads/logs_137096946320.
 - gl-test rc=0 passed 11/11
 - eqy rc=0 EQY  4:26:45 [metronome] Successfully proved equivalence of partition tt_um_metronome_protocol_emu.u_top.u_dmem.g_1k.u_mem.A_REN EQY  4:26:45 [metronome] Successfully proved designs equivalent EQY  4:26:45 [metronome] DONE (PASS, rc=0) 
 - Next: read the official CI of main (scripts/ci-watch.sh <sha> gds) and the split-margin CI (explore-routing 148132a, run 50873792132); owner decides which to keep.
+
+**CI results 2026-12-22 (read 10:20): NEITHER hold fix has passed CI.**
+- main 73affe8 (tgt20), gds run 50911696002: CANCELLED at GitHub's 6 h job limit inside Build GDS;
+  precheck, gl_test, viewer skipped. The same config passes locally (rc=0, GL 11/11, EQY PASS).
+- explore-routing 148132a (split margin), gds run 50873792132: FAILED, exit code 1 after 5 h 59 min
+  48 s (not a cancel). Cause unknown until its log is downloaded.
+- Last main commit with every CI job green is still 1cd0faa (before the target roles).
+- Detailed-routing CPU (sum of DRT-0267 lines, relative use only): tgt20 39.3 h, tgt10 36.5 h,
+  0.08 52.5 h locally; CI run 0d65261 29.7 h (that whole job took 4.63 h).
+- Corrections: (1) signoff STA DOES include the extra SRAM hold uncertainty (PNR_SDC_FILE is also
+  used at signoff), so it is stricter than normal; the last comment line in src/pnr.sdc is wrong,
+  fix it with the next change. (2) The 0.08 build's hold failures were flop-to-flop, not SRAM
+  inputs (0 of 63 at the fast corner); the earlier probe had no SPEF loaded. (3) tgt20 SRAM-input
+  hold, fast corner, SPEF loaded: +0.066 DMEM / +0.103 IMEM with the extra 0.20, i.e. +0.266 /
+  +0.303 ns under the normal 0.15 uncertainty.
 
 **Next steps**
 1. main pushed 2026-12-21 (owner-approved) -> official CI running; read result with scripts/ci-watch.sh (~3-3.5 h on
