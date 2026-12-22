@@ -3,7 +3,7 @@
 Newest entries at the top. Each session: add what was done, decisions made, and the exact next
 step, so a fresh session (possibly on another account) can continue.
 
-## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 14:00; keep this block current)
+## ▶ CURRENT STATE — READ THIS FIRST (updated 2026-12-22 14:25; keep this block current)
 
 **For a new session / account:** read `CLAUDE.md` (rules: GitHub permission per action, no AI
 attribution, C only, no installs, no feature cuts without asking, long runs via
@@ -127,6 +127,16 @@ Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is
   re-measured (rfpipe +0.026, latch +0.01, m2b -0.11). Wire 3.12 m (rfpipe 2.94), overflow 0.
   Only quick suites + the adder proof done so far: full regression, riscv-formal, GL, EQY to do.
 - Routing CPU, first 3 passes: tgt20 13.8 h, m2b 4.9, latch 3.9, rfpipe 4.1 (local, machine shared).
+- **FINAL DESIGN MERGED INTO main AND PUSHED (2026-12-22 ~14:25, owner-approved).** main = rfpipe:
+  same RTL/config as explore-routing 66e206d (all CI green), plus one corrected SDC comment. Local
+  checks on it: gate-level 11/11, EQY 1,034/1,034, riscv-formal 44/44, isolation proof, regression,
+  2,050 random port programs, full TT precheck, coverage 99.7/91.8/99.5, mutation mt_core 93.0%.
+  WAITING FOR: main's own CI (gds ~2 h 10 min; result to runs/ci_main_final.done) and the FPGA
+  netlist suites (rfpipe/runs/fpga_netlist.done). Then: shut the laptop down (owner's request).
+  NEXT for the owner: board bring-up (fpga/README.md sections 2-3), demo video, write-up section 9,
+  then tag v1.0 on a green main and the two forms (docs/SUBMISSION_CHECKLIST.md), by Jan 17.
+  Small open items: write-up section 7 / README FPGA row once fpga_netlist is done; two small debug
+  test gaps (mutation/RESULTS.txt #89, #130).
 - **OWNER APPROVED (2026-12-22, ~14:05): merge rfpipe into main and push main (this one push) once
   the remaining checks pass** (gl_rfpipe, quality_rfpipe; pc_fwd PASSED, riscv-formal 44/44), then
   shut the laptop down after everything is done (main's CI result read, fpga_netlist finished).
