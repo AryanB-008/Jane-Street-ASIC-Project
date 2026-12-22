@@ -741,7 +741,7 @@ def _port_tick(self):
     n1 = (n + 1) & M
     hit = lambda m, f: self._hit(m.any(1), PF[f])  # noqa: E731
     cfg = P["cfg"]
-    inpin = (cfg >> 5) & 31
+    inpin = (P["ecfg"] >> 5) & 31        # CFG as it was at the start of this cycle, as in the RTL
     pin_in = torch.where(inpin < 7, (self.pad_val.unsqueeze(1) >> inpin) & 1,
                          torch.where(inpin < 20, (self.gpio_in.unsqueeze(1) >> inpin) & 1, 0))
     # ---- external clock (Plan 3 Task 3): clock pin and mode bits from CFG as it was at the
@@ -801,7 +801,7 @@ def _port_tick(self):
     c1 = torch.where(xon, xb & e_samp, tb & (ph == 0)) & (feed == 1)
     crc_bit = torch.where(c1, (P["word"] >> pos) & 1, 0)
     samp = torch.where(xon, xb & e_samp, tb & (ph == per // 2))
-    conn = inpin != 31
+    conn = ((cfg >> 5) & 31) != 31
     P["rxword"] = torch.where(samp & conn, P["rxword"] | (pin_in << pos), P["rxword"])
     c2 = samp & (feed == 2)
     crc_bit = torch.where(c2, pin_in, crc_bit)

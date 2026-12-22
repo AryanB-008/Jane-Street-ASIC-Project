@@ -53,8 +53,11 @@ Edge capture ("sniffer", Plan 3 Task 2), CFG[30] = SNIFF:
   ENABLE (bit 31): a capture-only port with ENABLE = 0 claims no pins.
 - Setting SNIFF compares from the write cycle on, against the previous cycle's level, so no
   word appears unless the pin really changed. Rule: do not change the in pin in a CFG write
-  whose result has SNIFF set (select the pin with SNIFF clear first, then set SNIFF; the
-  RTL's pin select follows CFG one cycle later than the ISS's, undefined otherwise).
+  whose result has SNIFF set (select the pin with SNIFF clear first, then set SNIFF;
+  undefined otherwise).
+- In pin and clock pin selection use CFG as it was at the start of the cycle, as the RTL's
+  registers do: after a CFG write in cycle n the new pin is seen from n+1 on, and prev_in is
+  then still the old pin's level.
 - Relation to the pads: in pins 0..6 read back the pin-mux output, which the pad shows one
   cycle later, so pad edge = word time + 1. Pins 7..19 are the synchronized pad inputs: the
   word time is the cycle the synchronized level changed (2-3 cycles after the pad).
@@ -90,6 +93,8 @@ External clock ("target" roles, Plan 3 Task 3), CFG[21] EXTCLK and CFG[22] FRAME
   same-cycle clear), and the running transfer is aborted in that cycle (its TX word is lost, its
   partial RX word discarded); a queued word starts at n+1. This is I2C's START/STOP. A framing
   cycle is never a clock edge. (Without FRAME, the flags never set and nothing aborts.)
+  Changing the in pin or the clock pin with FRAME set in the result can itself look like a
+  framing event in n+1 (new pin's level against the old one's): clear STATUS[11]/[12] after it.
 - Clock stretching: `stretch` (one bit) holds the clock pin low while the target is not ready.
   ph counts the cycles of an EXTCLK transfer from 0 at t0, modulo PERIOD (the timed phase
   counter; only its first PERIOD//2 matters).
@@ -461,5 +466,5 @@ class Ports:
     def tick(self, n, pin_levels):
         """pin_levels(i) -> synchronized level of pin i (0..19) during cycle n."""
         for p in self.ports:
-            ip, cp = cfg_in_pin(p.cfg), cfg_clk_pin(p.ecfg)
+            ip, cp = cfg_in_pin(p.ecfg), cfg_clk_pin(p.ecfg)
             p.tick(n, pin_levels(ip) if ip < NPINS else 0, pin_levels(cp) if cp < NPINS else 0)

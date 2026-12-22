@@ -253,6 +253,19 @@ def test_flags_need_frame_and_clear_by_write_one():
     assert m.ports.ports[0].st_start == 0 and m.ports.ports[0].st_stop == 1
 
 
+def test_in_pin_change_follows_cfg_one_cycle_later():
+    """A CFG write in cycle n selects the new in pin from n+1 (as the RTL's registered select).
+    Found by random programs 15, 19, 24, 31, 34, 40 of rgen_ports: the ISS switched in n."""
+    high = {0: 1 << SCL | 1 << SDA}                    # clock and SDA high, MOSI low, no edges
+    on = cfg(out=31, inp=SDA, clk=SCL) | EXT | FRAME
+    for new, start in ((cfg(out=31, inp=MOSI, clk=SCL), 0),              # leaves FRAME: no event
+                       (cfg(out=31, inp=MOSI, clk=SCL) | EXT | FRAME, 1)):   # stays: START
+        m, _ = run(prog(setreg(P.CFG, on), setreg(P.STATUS, P.ST_START | P.ST_STOP),
+                        setreg(P.CFG, new)), 400, high)
+        p = m.ports.ports[0]
+        assert (p.st_start, p.st_stop) == (start, 0)
+
+
 def test_extclk_off_ignores_clock_pin():
     """Without EXTCLK the clock pin is not an input: a timed transfer is unchanged."""
     c = cfg(out=MISO, inp=MOSI, clk=SCK)

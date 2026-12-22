@@ -86,7 +86,8 @@ pin in CFG[14:10] (any of the 20 pins, as an input) instead of its PERIOD timer.
 level !(CPOL^CPHA) samples the in pin, the opposite edge shows the next bit (only after the
 current bit was sampled). Bit 0 shows as soon as a word is loaded; a word is clocked only
 while one is queued. CFG[22] FRAME: an in-pin change while the clock pin is high (I2C START /
-STOP) sets STATUS[11] / [12] and aborts the running word. With clock out enabled (open-drain)
+STOP) sets STATUS[11] / [12] and aborts the running word. Selecting another in pin or clock
+pin with FRAME set can itself set one of these flags: clear them after such a CFG write. With clock out enabled (open-drain)
 the port stretches the clock: it holds it low after a drive edge that leaves it without a
 word, and lets go PERIOD/2 + 1 cycles after the next word's first bit shows. Timing: from the
 clock's pad edge to our data pad change is more than 3 and at most 4 clocks; each clock level
