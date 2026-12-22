@@ -130,10 +130,13 @@ Logs of the failed run: ~/Downloads/logs_137096946320.zip (GDS_logs.zip there is
 - **Hardware checks: `fpga/HARDWARE_TESTS.md`** is the one list (owner's request, 2026-12-22): add every
   new check that needs the board, logic analyzer or USB cable there. Owner tests later. Open on the PC:
   `dialout` group, PulseView.
-- **In progress, C only, chip unchanged, nothing pushed:** branch `usb-c` (low-speed USB keyboard: ISS 13
-  tests, RTL 6/6 on both simulators; final-gate and FPGA-netlist runs in `.claude/worktrees/usb/runs/usb_net.log`),
-  `eth-tx` (10BASE-T send and receive) and `can-c` (CAN 2.0), the last two by subagents. Next: review,
-  merge to local main, full test run, README/info/write-up.
+- **In progress, C only, chip unchanged, nothing pushed (19:45):** local branch `new-protocols`
+  (worktree `.claude/worktrees/proto`) = main + `usb-c` + `eth-tx`, merged and tested together: model
+  tests 825/825, RTL (Verilator) USB 3/3 and Ethernet 18/18. USB on the final layout's gates: typing and
+  configuration PASS, descriptors running (`.claude/worktrees/usb/runs/usb_net.log`, also the FPGA
+  netlist); Ethernet likewise (`.claude/worktrees/eth/runs/eth_net.log`). CAN: subagent on branch `can-c`.
+  Next: merge CAN, full `scripts/run-tests.sh`, README/info/write-up texts (Ethernet receive: only
+  +-5 ns edge jitter, so "short, clean link", not "standard-compliant"), merge to local main.
 - **Stretch goals, checked 2026-12-22 evening:** 10BASE-T TRANSMIT works from C on the unchanged chip
   (PERIOD 3 = 20 Mbaud half-bits; two ports as TD+/TD-; 705-byte program; preamble, FCS, link-idle
   pulse correct on the ISS and in RTL lockstep): prototype on local branch `eth-tx`. Low-speed USB
